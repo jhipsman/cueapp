@@ -1,7 +1,7 @@
 #!/bin/sh
 # After the screenshots (Robolectric tests) fail: each failure's reason at
 # the top of the run page (GitHub's Annotations). Run from android/.
-for f in app/build/test-results/testDebugUnitTest/*.xml; do
+for f in app/build/test-results/test*DebugUnitTest/*.xml; do
   [ -f "$f" ] || continue
   grep -o '<failure message="[^"]*"' "$f" | head -3 |
     sed -e 's/^<failure message="//' -e 's/"$//' -e 's/&#10;/ /g' -e 's/&quot;/"/g' -e 's/&amp;/\&/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' |

@@ -46,7 +46,7 @@
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="Cue"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Cue"
         android:usesCleartextTraffic="true">

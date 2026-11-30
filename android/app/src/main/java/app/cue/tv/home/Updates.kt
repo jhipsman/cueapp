@@ -84,7 +84,7 @@ object AppUpdate {
     /** The newest build's number on offer, or null when it can't be told. */
     suspend fun latest(server: String): Long? = withContext(Dispatchers.IO) {
         runCatching {
-            val c = open("$server/tv.version")
+            val c = open(Flavor.updateVersion(server))
             try {
                 if (c.responseCode !in 200..299) return@runCatching null
                 c.inputStream.bufferedReader().use { it.readText() }.trim().toLongOrNull()
@@ -98,8 +98,8 @@ object AppUpdate {
     suspend fun download(ctx: Context, server: String, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "cue-tv.apk")
-        val c = open("$server/tv.apk")
+        val file = File(dir, if (Flavor.launcher) "cue-home.apk" else "cue-tv.apk")
+        val c = open(Flavor.updateApk(server))
         try {
             if (c.responseCode !in 200..299) throw IllegalStateException("The download answered ${c.responseCode}.")
             val total = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
@@ -217,7 +217,7 @@ fun UpdateCard(api: CueApi, offer: UpdateOffer, later: () -> Unit) {
                     offer.problem = ""
                     if (Build.VERSION.SDK_INT < 24) {
                         // Android 6's installer can't open a file another app shares.
-                        offer.problem = "This TV can't install it from inside Cue. Install the update with Downloader from ${api.server}/tv.apk."
+                        offer.problem = "This TV can't install it from inside Cue. Install the update with Downloader from ${Flavor.updateApk(api.server)}."
                         return@Pill
                     }
                     if (!AppUpdate.allowedToInstall(ctx)) {
@@ -232,9 +232,9 @@ fun UpdateCard(api: CueApi, offer: UpdateOffer, later: () -> Unit) {
                             offer.progress = 1f
                             AppUpdate.install(ctx, apk)
                         } catch (e: ActivityNotFoundException) {
-                            offer.problem = "This TV has no installer Cue can open. Install the update with Downloader from ${api.server}/tv.apk."
+                            offer.problem = "This TV has no installer Cue can open. Install the update with Downloader from ${Flavor.updateApk(api.server)}."
                         } catch (e: Exception) {
-                            offer.problem = "Couldn't download the update (${e.message ?: "no answer"}). Try again, or install it with Downloader from ${api.server}/tv.apk."
+                            offer.problem = "Couldn't download the update (${e.message ?: "no answer"}). Try again, or install it with Downloader from ${Flavor.updateApk(api.server)}."
                         } finally {
                             offer.progress = null
                         }

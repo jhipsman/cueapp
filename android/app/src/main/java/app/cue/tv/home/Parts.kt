@@ -204,7 +204,14 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                         Box(Modifier.fillMaxWidth(p.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(accent)) // the theme's colour, not the picture's
                     }
                 }
-                if (card.isNew) Chip("NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
+                // Badges, as the big streaming apps have them: what's new, the
+                // Top 10, and a very well rated title's score.
+                val top = card.top10 // the server's mark (not on the Top 10 row itself)
+                if (card.isNew) Chip(if (card.kind == "tv") "NEW EPISODE" else "NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
+                else if (top && !card.inTheaters && !card.outNow && !card.soon) Chip("TOP 10", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
+                card.rating?.takeIf { it >= 8.0 && !wide }?.let {
+                    Chip("★ " + String.format(java.util.Locale.US, "%.1f", it), Modifier.align(Alignment.TopEnd).padding(7.dp))
+                }
                 if (card.inTheaters) Chip("IN THEATERS", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color(0xFFF5C518), fg = Color.Black)
                 if (card.outNow) Chip("OUT NOW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
                 if (card.soon) Chip(card.outDate?.let { "Streaming ${shortDay(it)}" } ?: "COMING SOON", Modifier.align(Alignment.TopStart).padding(7.dp),
@@ -264,8 +271,8 @@ fun HGap(w: Dp) = Spacer(Modifier.width(w))
 val PivotSpec = object : BringIntoViewSpec {
     // Gliding there with a short, soft settle (a long glide stutters on a
     // TV's slow processor).
-    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-        androidx.compose.animation.core.tween(320, easing = Settle)
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = scrollSpec(320)
 
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
         offset - containerSize * 0.04f
@@ -280,8 +287,8 @@ fun rememberRowsSpec(): BringIntoViewSpec {
     val slack = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
     return remember(above, slack) {
         object : BringIntoViewSpec {
-            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-                androidx.compose.animation.core.tween(320, easing = Settle)
+            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+                get() = scrollSpec(320)
 
             // Already in place, give or take the highlighted poster's lift
             // (it grows a little, which moved the row by a few pixels and
@@ -298,8 +305,8 @@ fun rememberRowsSpec(): BringIntoViewSpec {
 // Play highlighted leaves the logo, scores and story in view, and going down
 // to More Like This lifts the page just enough to show the row.
 val GentleSpec = object : BringIntoViewSpec {
-    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-        androidx.compose.animation.core.tween(420, easing = Settle)
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = scrollSpec(420)
 
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val top = containerSize * 0.08f
@@ -378,3 +385,8 @@ fun shortDay(day: String): String = runCatching {
     val s = "${months[m - 1]} $d$suffix"
     if (y == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) s else "$s, $y"
 }.getOrDefault(day)
+
+// Gliding to the highlight, or (Light mode: a slow TV draws a glide as a few
+// stuttering frames) jumping there at once.
+fun scrollSpec(ms: Int): androidx.compose.animation.core.AnimationSpec<Float> =
+    if (LightMode.now) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(ms, easing = Settle)

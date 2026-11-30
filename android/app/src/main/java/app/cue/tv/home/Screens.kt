@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -544,17 +546,20 @@ private class NavItem(val name: String, val icon: Int, val page: Int)
 
 // Kept short, as the TV apps do: Ask Cue opens from Search, Sports leads
 // Live TV, and My List is in Browse.
-private val navItems = listOf(
+private val navItems = listOfNotNull(
     NavItem("Search", app.cue.tv.R.drawable.ic_nav_search, 4),
     NavItem("Home", app.cue.tv.R.drawable.ic_nav_home, 0),
     NavItem("Movies", app.cue.tv.R.drawable.ic_nav_movies, 2),
     NavItem("Shows", app.cue.tv.R.drawable.ic_nav_shows, 1),
     NavItem("Live TV", app.cue.tv.R.drawable.ic_nav_live, 3),
     NavItem("Browse", app.cue.tv.R.drawable.ic_nav_browse, 9),
+    // Cue Home: every app on the TV.
+    if (Flavor.launcher) NavItem("Apps", app.cue.tv.R.drawable.ic_nav_apps, AppsPage) else null,
 )
 private const val ProfilePage = 10
 private const val SettingsPage = 12
-private const val PageCount = 13
+private const val AppsPage = 13 // Cue Home: every app on the TV
+private const val PageCount = 14
 private val RailWidth = 72.dp
 private val RailOpenWidth = 212.dp // the rail's box, closed too (only its names fade in)
 
@@ -584,6 +589,15 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     // app and on coming back from a title, but not while the remote moves
     // along the rail (each place's page shows as the highlight passes it).
     var pageTakesFocus by remember { mutableStateOf(true) }
+    // The Home button (Cue Home is the TV's home screen): Home, with nothing
+    // open over it.
+    LaunchedEffect(HomeSignal.presses) {
+        if (HomeSignal.presses == 0) return@LaunchedEffect
+        open.clear()
+        asking = false
+        tab = 0
+        pageTakesFocus = true
+    }
     BackHandler(enabled = open.isNotEmpty()) {
         open.removeAt(open.lastIndex)
         pageTakesFocus = true
@@ -679,11 +693,21 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 modifier = Modifier.fillMaxSize(),
             ) { showing ->
                 // Shown from the side menu: no rising into place (see rise).
-                CompositionLocalProvider(LocalCalm provides tabsFocused) {
+                CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)]) {
                 when (showing) {
-                    0 -> HomeScreen(api, null, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
-                    1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard)
-                    2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard)
+                    // Cue's Home; in the Cue Home build, the TV's home screen (Launcher.kt).
+                    0 -> Flavor.HomePage(api, playback, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard,
+                        openService = { svc ->
+                            browseState.open(BrowseAt.Service(svc))
+                            pageTakesFocus = true
+                            tab = 9
+                        },
+                        openLive = {
+                            pageTakesFocus = true
+                            tab = 3
+                        })
+                    1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
                     4 -> if (asking) AskScreen(api, memories[11], onCard, takeFocus = true, onClose = { asking = false; askedBack = true })
                     else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false }, onAsk = { asking = true }, askFocus = askedBack, askFocused = { askedBack = false }, onCard = onCard)
@@ -693,6 +717,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                     8 -> TopScreen(api, memories[8], onCard)
                     9 -> BrowseScreen(api, memories[9], browseState, onCard)
                     11 -> AskScreen(api, memories[11], onCard)
+                    AppsPage -> Flavor.AppsPage(memories[AppsPage], pageTakesFocus, tookFocus)
                     SettingsPage -> SettingsScreen(api, switchProfile, changeServer, openWeb)
                     else -> ProfileScreen(api, switchProfile, changeServer, openWeb) {
                         tab = SettingsPage
@@ -870,7 +895,19 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     LaunchedEffect(rows.size, takeFocus) {
         if (!takeFocus || rows.isEmpty()) return@LaunchedEffect
         delay(80)
-        if (memory.restore(rows.firstOrNull()?.let { r -> "${r.key}/${r.items.first().key}" })) tookFocus()
+        // Opening on the featured title's Play, as the big streaming apps do
+        // (its row is laid out a moment after the page: wait for it, then
+        // the first row's first card if it never comes).
+        val firstCard = rows.firstOrNull()?.let { r -> "${r.key}/${r.items.first().key}" }
+        val first = if (featured != null && playback != null) "featured/play" else firstCard
+        repeat(12) {
+            if (memory.restore(first)) {
+                tookFocus()
+                return@LaunchedEffect
+            }
+            delay(50)
+        }
+        if (memory.restore(firstCard)) tookFocus()
     }
     Column(Modifier.fillMaxSize().rise(0, 10.dp)) {
         settled?.let { Banner(api, it) } ?: Gap(16.dp)
@@ -878,6 +915,11 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
         // highlighted poster stays near the left, as in the TV's own apps.
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowsSpec()) {
             LazyColumn(state = listState, contentPadding = PaddingValues(top = 10.dp, bottom = 120.dp)) {
+                // The featured title's own buttons, right under its banner:
+                // Play, and My List. On them, the banner shows it again.
+                if (featured != null && playback != null) item(key = "featured") {
+                    FeaturedActions(api, featured, playback, memory, listState, onFocus = { spot.value = featured }, openTitle = onCard)
+                }
                 if (only == null && playback != null) item(key = "parties") { PartiesNow(api, playback) }
                 // The Movies and Shows tabs open with their own Top 10.
                 if (only != null && h.top10.isNotEmpty()) item(key = "top10-first") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
@@ -888,6 +930,57 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                     if (only == null && i == topAt && h.top10.isNotEmpty()) item(key = "top10") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 }
             }
+        }
+    }
+}
+
+// The side menu's place for the page showing, for a page's Left to go to.
+val LocalMenuFocus = androidx.compose.runtime.compositionLocalOf<FocusRequester?> { null }
+
+// The featured title's buttons, as on the big streaming apps: Play (a film
+// from the start or where you were; a show from where you are, or its first
+// episode) and My List.
+@Composable
+private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: FocusMemory, list: androidx.compose.foundation.lazy.LazyListState,
+                            onFocus: () -> Unit, openTitle: (Tile) -> Unit) {
+    // Shown only with the page at its top: down in the rows, the banner is
+    // about the highlighted title, and half a row of buttons would be in the way.
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
+    var info by remember(t.key) { mutableStateOf<Title?>(null) }
+    var inList by remember(t.key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(t.key) {
+        runCatching { api.title(t.kind, t.tmdbId) }.getOrNull()?.let {
+            info = it
+            inList = it.inList
+        }
+    }
+    val resuming = t.resumes || info?.resumePosition?.let { it > 0 } == true || info?.resumeEpisode != null
+    val note = Modifier.onFocusChanged { if (it.hasFocus) onFocus() }
+    val menu = LocalMenuFocus.current
+    Row(Modifier.padding(start = Gutter, top = 2.dp, bottom = 12.dp).graphicsLayer { alpha = if (atTop) 1f else 0f }.then(note),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Pill(if (resuming) "Resume" else "Play", primary = true, icon = app.cue.tv.R.drawable.ic_cue_play,
+            // Left goes to the side menu (the TV's own search for what's to
+            // the left misses it from here).
+            modifier = Modifier.focusRequester(memory.requester("featured/play")).onFocusChanged { if (it.isFocused) memory.key = "featured/play" }
+                .focusProperties { menu?.let { m -> left = m } }) {
+            when {
+                t.kind == "movie" -> playback.playTitle("movie", t.tmdbId, 0, 0, info?.resumePosition)
+                t.season != null && t.episode != null -> playback.play(t)
+                info?.resumeEpisode != null -> playback.playTitle("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1, info?.resumePosition)
+                info != null -> playback.playTitle("tv", t.tmdbId, 1, 1)
+                else -> openTitle(t)
+            }
+        }
+        Pill(if (inList) "In My List" else "My List", icon = if (inList) app.cue.tv.R.drawable.ic_cue_check else app.cue.tv.R.drawable.ic_cue_add,
+            modifier = Modifier.focusRequester(memory.requester("featured/list")).onFocusChanged { if (it.isFocused) memory.key = "featured/list" }) {
+            val want = !inList
+            inList = want
+            scope.launch { runCatching { api.setInList(t.kind, t.tmdbId, want) }.onFailure { inList = !want } }
+        }
+        Pill("More info", modifier = Modifier.focusRequester(memory.requester("featured/info")).onFocusChanged { if (it.isFocused) memory.key = "featured/info" }) {
+            openTitle(t)
         }
     }
 }
@@ -930,9 +1023,29 @@ fun Banner(api: CueApi, c: Tile) {
 // preview clip fades in over the picture, muted (not in Light mode).
 @Composable
 fun HomeBackdrop(api: CueApi, c: Tile?) {
+    if (lightMode()) {
+        // Light mode (a slow TV): the picture only behind the top of the
+        // page, changed without a fade, and faded into the background by
+        // one drawing pass over just that part (not the screen-wide fades).
+        Box(Modifier.fillMaxSize().background(Background)) {
+            val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.62f)
+            c?.backdrop?.let { u ->
+                AsyncImage(model = small(u) ?: u, contentDescription = null, contentScale = ContentScale.Crop, modifier = area)
+            }
+            Box(area.drawWithCache {
+                val side = Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.55f), 1f to Color.Transparent)
+                val below = Brush.verticalGradient(0.45f to Color.Transparent, 1f to Background)
+                onDrawBehind {
+                    drawRect(side)
+                    drawRect(below)
+                }
+            })
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Background)) {
         val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).fillMaxHeight(0.8f)
-        Crossfade(targetState = c?.backdrop, animationSpec = tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
+        Crossfade(targetState = c?.backdrop, animationSpec = if (lightMode()) snap() else tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
             if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         if (c != null) key(c.key) { BannerPreview(api, c, area) }

@@ -24,15 +24,16 @@ Viewed from 3 m away and driven by a D-pad: focus is the main character.
 | | Rule |
 |---|---|
 | **T1** | **Focus is always visible.** Exactly one thing has the highlight at every moment, including mid-transition and after Back. A frame with no highlight, or with two, is a bug. |
-| **T2** | **The highlight lifts.** A focused card grows, rises a little, and its shadow deepens over **190–240 ms** with Settle. Losing focus reverses it in about two-thirds of that time. |
+| **T2** | **The highlight lifts in place.** A focused card grows and its shadow deepens over **190–240 ms** with Settle; losing focus reverses it in about two-thirds of that time. It does **not** rise: a card moved up counts its row-neighbours as "below" it, and Down goes sideways (DESIGN.md, Focus). |
 | **T3** | **Lift by size.** Posters and small cards use 1.08–1.10×, wide (16:9) cards 1.05–1.06×, very wide banners and buttons 1.02–1.04×, and avatars up to 1.15×. A lifted card must not be clipped by its row: the row keeps vertical room for it. |
-| **T4** | **Rows glide; they don't jump.** Moving along a row scrolls it with Settle over **320–450 ms**, keeping the highlight near the start of the row (the pivot). Moving between rows scrolls the page the same way. Holding a direction may speed up, but it never skips frames to empty. |
+| **T4** | **Rows glide; they don't jump** (except in Light mode, below). Moving along a row scrolls it with Settle over **320–450 ms**, keeping the highlight near the start of the row (the pivot). Moving between rows scrolls the page the same way. Holding a direction may speed up, but it never skips frames to empty. |
 | **T5** | **Rows remember.** Coming back to a row (up, down, or from the side menu) lands on the card that last had the highlight when it is still in view, otherwise on the nearest one (`keepRowFocus`). |
 | **T6** | **Screens cross-fade.** Opening a title or a page fades the new screen in over 320–420 ms, with the backdrop fading in last. Back returns to the same card, already highlighted, with no visible re-layout. |
 | **T7** | **Side menu.** Moving onto the menu opens it with labels over 240–320 ms. The content behind dims but does not move. Leaving closes it in about 200 ms. |
 | **T8** | **Hero and backdrop.** Backdrops change with a 500–700 ms cross-fade, never a cut. A slow drift (Ken Burns) is linear, at most 1.05× over 9 s or more. |
 | **T9** | **Text never animates position on its own.** Titles and descriptions fade. They don't slide letter by letter, scale, or marquee unless the text is truncated and focused (then marquee after a 1 s pause). |
 | **T10** | **Smooth on a Fire TV Stick.** No transition may drop below about 50 fps in the recording. Blur, large shadows and full-screen alpha layers are the usual causes. |
+| **T11** | **Light mode jumps.** On TVs with Google TV built in (TCL, Hisense…) a frame can take 90–125 ms, so a glide or fade is a few stuttering frames. In Light mode, rows and pages move to the highlight at once, the lift is instant, backdrops and the top's words change without a fade, and the screensaver holds still. Light mode is on by itself on those TVs and on any with under 2.6 GB of memory (DESIGN.md, Performance). |
 
 ## Web
 

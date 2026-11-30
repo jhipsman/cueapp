@@ -115,6 +115,7 @@ export interface Card {
   episodeTitle?: string
   new?: boolean
   quiet?: boolean
+  top10?: boolean // in a Top 10 today (the server marks it)
 }
 export interface Row {
   key: string
