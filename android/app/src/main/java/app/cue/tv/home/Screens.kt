@@ -677,11 +677,11 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 modifier = Modifier.fillMaxSize(),
             ) { showing ->
                 // Shown from the side menu: no rising into place (see rise).
-                CompositionLocalProvider(LocalCalm provides tabsFocused) {
+                CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)]) {
                 when (showing) {
                     0 -> HomeScreen(api, null, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
-                    1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard)
-                    2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard)
+                    1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
                     4 -> if (asking) AskScreen(api, memories[11], onCard, takeFocus = true, onClose = { asking = false; askedBack = true })
                     else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false }, onAsk = { asking = true }, askFocus = askedBack, askFocused = { askedBack = false }, onCard = onCard)
@@ -868,14 +868,34 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     LaunchedEffect(rows.size, takeFocus) {
         if (!takeFocus || rows.isEmpty()) return@LaunchedEffect
         delay(80)
-        if (memory.restore(rows.firstOrNull()?.let { r -> "${r.key}/${r.items.first().key}" })) tookFocus()
+        // Opening on the featured title's Play, as the big streaming apps do
+        // (its row is laid out a moment after the page: wait for it, then
+        // the first row's first card if it never comes).
+        val firstCard = rows.firstOrNull()?.let { r -> "${r.key}/${r.items.first().key}" }
+        val first = if (featured != null && playback != null) "featured/play" else firstCard
+        repeat(12) {
+            if (memory.restore(first)) {
+                tookFocus()
+                return@LaunchedEffect
+            }
+            delay(50)
+        }
+        if (memory.restore(firstCard)) tookFocus()
     }
+    // Titles in a Top 10, for the posters' TOP 10 badge.
+    val topTen = remember(h.top10) { h.top10.flatMap { it.items }.map { "${it.kind}-${it.tmdbId}" }.toSet() }
     Column(Modifier.fillMaxSize().rise(0, 10.dp)) {
         settled?.let { Banner(api, it) } ?: Gap(16.dp)
         // The highlighted row moves up to just under the banner, and the
         // highlighted poster stays near the left, as in the TV's own apps.
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowsSpec()) {
+            CompositionLocalProvider(LocalTopTen provides topTen) {
             LazyColumn(state = listState, contentPadding = PaddingValues(top = 10.dp, bottom = 120.dp)) {
+                // The featured title's own buttons, right under its banner:
+                // Play, and My List. On them, the banner shows it again.
+                if (featured != null && playback != null) item(key = "featured") {
+                    FeaturedActions(api, featured, playback, memory, listState, onFocus = { spot.value = featured }, openTitle = onCard)
+                }
                 if (only == null && playback != null) item(key = "parties") { PartiesNow(api, playback) }
                 // The Movies and Shows tabs open with their own Top 10.
                 if (only != null && h.top10.isNotEmpty()) item(key = "top10-first") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
@@ -886,6 +906,58 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                     if (only == null && i == topAt && h.top10.isNotEmpty()) item(key = "top10") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 }
             }
+            }
+        }
+    }
+}
+
+// The side menu's place for the page showing, for a page's Left to go to.
+val LocalMenuFocus = androidx.compose.runtime.compositionLocalOf<FocusRequester?> { null }
+
+// The featured title's buttons, as on the big streaming apps: Play (a film
+// from the start or where you were; a show from where you are, or its first
+// episode) and My List.
+@Composable
+private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: FocusMemory, list: androidx.compose.foundation.lazy.LazyListState,
+                            onFocus: () -> Unit, openTitle: (Tile) -> Unit) {
+    // Shown only with the page at its top: down in the rows, the banner is
+    // about the highlighted title, and half a row of buttons would be in the way.
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
+    var info by remember(t.key) { mutableStateOf<Title?>(null) }
+    var inList by remember(t.key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(t.key) {
+        runCatching { api.title(t.kind, t.tmdbId) }.getOrNull()?.let {
+            info = it
+            inList = it.inList
+        }
+    }
+    val resuming = t.resumes || info?.resumePosition?.let { it > 0 } == true || info?.resumeEpisode != null
+    val note = Modifier.onFocusChanged { if (it.hasFocus) onFocus() }
+    val menu = LocalMenuFocus.current
+    Row(Modifier.padding(start = Gutter, top = 2.dp, bottom = 12.dp).graphicsLayer { alpha = if (atTop) 1f else 0f }.then(note),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Pill(if (resuming) "Resume" else "Play", primary = true, icon = app.cue.tv.R.drawable.ic_cue_play,
+            // Left goes to the side menu (the TV's own search for what's to
+            // the left misses it from here).
+            modifier = Modifier.focusRequester(memory.requester("featured/play")).onFocusChanged { if (it.isFocused) memory.key = "featured/play" }
+                .focusProperties { menu?.let { m -> left = m } }) {
+            when {
+                t.kind == "movie" -> playback.playTitle("movie", t.tmdbId, 0, 0, info?.resumePosition)
+                t.season != null && t.episode != null -> playback.play(t)
+                info?.resumeEpisode != null -> playback.playTitle("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1, info?.resumePosition)
+                info != null -> playback.playTitle("tv", t.tmdbId, 1, 1)
+                else -> openTitle(t)
+            }
+        }
+        Pill(if (inList) "In My List" else "My List", icon = if (inList) app.cue.tv.R.drawable.ic_cue_check else app.cue.tv.R.drawable.ic_cue_add,
+            modifier = Modifier.focusRequester(memory.requester("featured/list")).onFocusChanged { if (it.isFocused) memory.key = "featured/list" }) {
+            val want = !inList
+            inList = want
+            scope.launch { runCatching { api.setInList(t.kind, t.tmdbId, want) }.onFailure { inList = !want } }
+        }
+        Pill("More info", modifier = Modifier.focusRequester(memory.requester("featured/info")).onFocusChanged { if (it.isFocused) memory.key = "featured/info" }) {
+            openTitle(t)
         }
     }
 }

@@ -163,7 +163,8 @@ class ScreensTest {
         press(KeyEvent.KEYCODE_BACK) // to the menu
         press(KeyEvent.KEYCODE_BACK) // Home
         see("Continue watching")
-        press(KeyEvent.KEYCODE_DPAD_RIGHT) // into Home: its first card
+        press(KeyEvent.KEYCODE_DPAD_RIGHT) // into Home: the featured title's Play
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // its first card
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         see("Add to My List")
         shot("title")

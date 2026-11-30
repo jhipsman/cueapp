@@ -204,7 +204,14 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                         Box(Modifier.fillMaxWidth(p.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(accent)) // the theme's colour, not the picture's
                     }
                 }
-                if (card.isNew) Chip("NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
+                // Badges, as the big streaming apps have them: what's new, the
+                // Top 10, and a very well rated title's score.
+                val top = card.kind + "-" + card.tmdbId in LocalTopTen.current
+                if (card.isNew) Chip(if (card.kind == "tv") "NEW EPISODE" else "NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
+                else if (top && !card.inTheaters && !card.outNow && !card.soon) Chip("TOP 10", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
+                card.rating?.takeIf { it >= 8.0 && !wide }?.let {
+                    Chip("★ " + String.format(java.util.Locale.US, "%.1f", it), Modifier.align(Alignment.TopEnd).padding(7.dp))
+                }
                 if (card.inTheaters) Chip("IN THEATERS", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color(0xFFF5C518), fg = Color.Black)
                 if (card.outNow) Chip("OUT NOW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
                 if (card.soon) Chip(card.outDate?.let { "Streaming ${shortDay(it)}" } ?: "COMING SOON", Modifier.align(Alignment.TopStart).padding(7.dp),
@@ -223,6 +230,9 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         }
     }
 }
+
+// The titles in a Top 10 now ("movie-603"), for the posters' TOP 10 badge.
+val LocalTopTen = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 // A row's name and its cards, sideways.
 @Composable
