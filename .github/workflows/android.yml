@@ -1,7 +1,9 @@
-# Builds Cue's TV app (Fire TV, Google TV, Android TV) and publishes the APK
-# as the "tv-latest" release, so a TV can install it with the Downloader app:
+# Builds Cue's TV app in its two builds, Cue for TV (Fire TV, Google TV,
+# Android TV) and Cue Home (the same app as the TV's home screen), and
+# publishes each APK as a release, so a TV can install it with Downloader:
 #   https://github.com/<owner>/<repo>/releases/download/tv-latest/cue-tv.apk
-# (Cue's own server forwards http://<server>:8264/tv.apk there.)
+#   https://github.com/<owner>/<repo>/releases/download/home-latest/cue-home.apk
+# (Cue's own server forwards http://<server>:8264/tv.apk and /home.apk there.)
 name: TV app
 
 on:
@@ -33,20 +35,28 @@ jobs:
           distribution: temurin
           java-version: "21" # the screenshots run Robolectric's Android 15, which needs Java 21
 
-      - name: Build the APK
+      - name: Build the APKs
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk ../cue-tv.apk
-          # The build number (the APK's versionCode), beside it, so the app
-          # on a TV can tell a newer build is out (Cue forwards /tv.version here).
+          ./gradlew --no-daemon --stacktrace assembleTvRelease assembleHomeRelease
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk ../cue-tv.apk
+          cp app/build/outputs/apk/home/release/app-home-release.apk ../cue-home.apk
+          # The build number (the APKs' versionCode), beside them, so the app
+          # on a TV can tell a newer build is out (Cue forwards /tv.version
+          # and /home.version here).
           echo "${{ github.run_number }}" > ../cue-tv.version
+          echo "${{ github.run_number }}" > ../cue-home.version
 
       - uses: actions/upload-artifact@v4
         with:
           name: cue-tv
           path: cue-tv.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cue-home
+          path: cue-home.apk
 
       - name: Publish as the tv-latest release
         if: github.ref == 'refs/heads/main'
@@ -63,23 +73,38 @@ jobs:
             cue-tv.apk
             cue-tv.version
 
+      - name: Publish as the home-latest release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: home-latest
+          name: Cue Home (latest)
+          body: |
+            The latest build of Cue Home, Cue as the home screen of a Google TV or Android TV (build ${{ github.run_number }}).
+            On the TV, install it with the Downloader app from http://<your Cue server>:8264/home.apk or this release's cue-home.apk link, then make it the home screen (android/README.md, Cue Home).
+          prerelease: true
+          make_latest: false
+          files: |
+            cue-home.apk
+            cue-home.version
+
       # After publishing, so a lint error shows red without holding back the
       # APK on main; on a pull request it is the check.
       - name: Lint
         working-directory: android
-        run: ./gradlew --no-daemon lintRelease
+        run: ./gradlew --no-daemon lintTvRelease lintHomeRelease
 
       - name: Why lint failed
         if: failure()
         working-directory: android
         run: |
-          grep -o '<issue[^>]*severity="\(Error\|Fatal\)"[^>]*message="[^"]*"' app/build/reports/lint-results-release.xml 2>/dev/null | sed -e 's/.*id="\([^"]*\)".*message="\([^"]*\)"/::error title=Lint \1::\2/' | head -5 || true
+          cat app/build/reports/lint-results-*release.xml 2>/dev/null | grep -o '<issue[^>]*severity="\(Error\|Fatal\)"[^>]*message="[^"]*"'  | sed -e 's/.*id="\([^"]*\)".*message="\([^"]*\)"/::error title=Lint \1::\2/' | head -5 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report
-          path: android/app/build/reports/lint-results-release.html
+          path: android/app/build/reports/lint-results-*release.html
           if-no-files-found: ignore
 
       # Every main screen as a picture, drawn on the build machine
@@ -88,7 +113,7 @@ jobs:
       # kept with the run, to look at without a TV.
       - name: Screens
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testTvDebugUnitTest testHomeDebugUnitTest
 
       - name: Why the screens failed
         if: failure()
@@ -99,7 +124,9 @@ jobs:
         if: always()
         with:
           name: screens
-          path: android/app/build/screens
+          path: |
+            android/app/build/screens
+            android/app/build/screens-home
           if-no-files-found: ignore
 
   # The app on an Android TV emulator, walked through with the remote's keys
@@ -135,7 +162,7 @@ jobs:
           working-directory: android
           script: |
             chmod +x gradlew
-            ./gradlew --no-daemon connectedDebugAndroidTest || touch ../walkthrough-failed
+            ./gradlew --no-daemon connectedTvDebugAndroidTest || touch ../walkthrough-failed
             mkdir -p ../walkthrough && adb pull /data/local/tmp/cue-shots ../walkthrough/ || true
             adb logcat -d > ../walkthrough/logcat.txt || true
             grep -E "AndroidRuntime|FATAL|CueWalkThrough" ../walkthrough/logcat.txt | tail -60 || true

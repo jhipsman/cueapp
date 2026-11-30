@@ -34,6 +34,24 @@ android {
         buildConfigField("String", "DEFAULT_SERVER", "\"" + (project.findProperty("cueServer") ?: "https://cuetv.me") + "\"")
     }
 
+    // Two builds of the one app: Cue for TV (Fire TV, Google TV, Android
+    // TV), and Cue Home, the same app as the TV's home screen (Google TV and
+    // Android TV; src/home adds its Home page, Apps page and Home button).
+    // They install side by side.
+    flavorDimensions += "product"
+    productFlavors {
+        create("tv") {
+            dimension = "product"
+            applicationId = "app.cue.tv"
+            manifestPlaceholders["appLabel"] = "Cue"
+        }
+        create("home") {
+            dimension = "product"
+            applicationId = "app.cue.home"
+            manifestPlaceholders["appLabel"] = "Cue Home"
+        }
+    }
+
     // One fixed key, so every new APK can update the one already installed.
     // See README.md for why it lives in the repository.
     signingConfigs {
@@ -73,6 +91,8 @@ android {
     sourceSets {
         getByName("test").java.srcDir("src/sharedTest/java")
         getByName("androidTest").java.srcDir("src/sharedTest/java")
+        // The emulator walk-through and the Cue build's screen pictures are
+        // the Cue build's; Cue Home's screen pictures are its own (src/testHome).
     }
     // Screenshots of the real screens on the build machine (no emulator):
     // Robolectric runs the app, drawing with Android's own graphics, and

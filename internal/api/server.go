@@ -335,6 +335,8 @@ func (s *Server) Routes() http.Handler {
 	// forwards to the latest build (watch_tv.go). Outside /api/, so here.
 	root.HandleFunc("GET /tv.apk", s.handleTVApp)
 	root.HandleFunc("GET /tv.version", s.handleTVAppVersion)
+	root.HandleFunc("GET /home.apk", s.handleHomeApp)
+	root.HandleFunc("GET /home.version", s.handleHomeAppVersion)
 	root.Handle("/", frontendHandler())
 	return s.harden(root)
 }

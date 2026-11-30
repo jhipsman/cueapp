@@ -60,11 +60,47 @@ one. The first time, Android asks you to allow Cue to install apps (on a Fire
 TV: Settings > My Fire TV > Developer options > Install unknown apps > Cue).
 Or do step 3 again: each new build installs over the last.
 
+## Cue Home: Cue as the TV's home screen
+
+The same app in a second build, `cue-home.apk` (it installs beside Cue,
+signed in the same way), for Google TV and Android TV: the remote's Home
+button opens it, and its Home page has what you were watching (from Cue,
+and from Netflix and the other apps), Live TV on now, your services, your
+apps, and Cue's rows; the side menu adds **Apps** (everything on the TV).
+Not for Fire TV: Amazon doesn't let another app be the home screen. What
+differs from Cue is in `app/src/home` (and `app/src/tv` for Cue's side).
+
+1. Install it with Downloader from `http://<your Cue server>:8264/home.apk`.
+2. **From the TV alone**: open Cue Home, then Settings > Cue Home > **Turn on
+   the Home button** (Accessibility > *Cue Home: the Home button*). The
+   remote's Home button then opens Cue Home.
+3. **Once, from a computer** on the same Wi-Fi, for the rest (starting on
+   Cue Home after the TV restarts, and the other apps' Continue watching):
+   - On the TV: Settings > System > About, press **Android TV OS build**
+     seven times; then Settings > System > Developer options > **USB
+     debugging** on. (Many Google TVs, TCL's among them, have no *Wireless
+     debugging*: USB debugging also works over Wi-Fi.)
+   - On the computer, with Android's platform-tools (on Windows: `winget
+     install Google.PlatformTools`): `adb connect <the TV's address>` and
+     allow the computer on the TV, then run `scripts/use-cue-home.sh <the
+     TV's address>` (or `scripts\use-cue-home.bat`). `use-original-home`
+     puts the TV's own home screen back.
+4. **On a slow TV** (most TVs with Google TV built in): a new install runs
+   uncompiled for days. `adb shell cmd package compile -m speed -f
+   app.cue.home`, then `adb shell am force-stop app.cue.home`, makes it
+   smooth at once. Cue Home starts in Light mode on these TVs (Settings).
+
+The Home button service and the setup scripts follow Horizon Home Kit's
+(github.com/jyotiprakash101/horizon-home-kit, MIT licence).
+
 ## How it is built
 
-GitHub Actions (`.github/workflows/android.yml`) builds it on every change in
-this folder and publishes `cue-tv.apk` as the `tv-latest` release. To build it
-yourself: Android Studio, or `./gradlew assembleRelease` with the Android SDK.
+GitHub Actions (`.github/workflows/android.yml`) builds both on every change in
+this folder and publishes `cue-tv.apk` as the `tv-latest` release and
+`cue-home.apk` as `home-latest`. To build them yourself: Android Studio, or
+`./gradlew assembleTvRelease assembleHomeRelease` with the Android SDK. The
+screen pictures: `./gradlew testTvDebugUnitTest testHomeDebugUnitTest`
+(`app/build/screens`, `app/build/screens-home`).
 
 `app/cue-tv.keystore` signs every build with the same key, so updates
 install over the app already there. It is in the repository on purpose, for

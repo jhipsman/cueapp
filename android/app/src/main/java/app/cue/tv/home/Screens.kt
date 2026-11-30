@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -542,17 +544,20 @@ private class NavItem(val name: String, val icon: Int, val page: Int)
 
 // Kept short, as the TV apps do: Ask Cue opens from Search, Sports leads
 // Live TV, and My List is in Browse.
-private val navItems = listOf(
+private val navItems = listOfNotNull(
     NavItem("Search", app.cue.tv.R.drawable.ic_nav_search, 4),
     NavItem("Home", app.cue.tv.R.drawable.ic_nav_home, 0),
     NavItem("Movies", app.cue.tv.R.drawable.ic_nav_movies, 2),
     NavItem("Shows", app.cue.tv.R.drawable.ic_nav_shows, 1),
     NavItem("Live TV", app.cue.tv.R.drawable.ic_nav_live, 3),
     NavItem("Browse", app.cue.tv.R.drawable.ic_nav_browse, 9),
+    // Cue Home: every app on the TV.
+    if (Flavor.launcher) NavItem("Apps", app.cue.tv.R.drawable.ic_nav_apps, AppsPage) else null,
 )
 private const val ProfilePage = 10
 private const val SettingsPage = 12
-private const val PageCount = 13
+private const val AppsPage = 13 // Cue Home: every app on the TV
+private const val PageCount = 14
 private val RailWidth = 72.dp
 private val RailOpenWidth = 212.dp // the rail's box, closed too (only its names fade in)
 
@@ -582,6 +587,15 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     // app and on coming back from a title, but not while the remote moves
     // along the rail (each place's page shows as the highlight passes it).
     var pageTakesFocus by remember { mutableStateOf(true) }
+    // The Home button (Cue Home is the TV's home screen): Home, with nothing
+    // open over it.
+    LaunchedEffect(HomeSignal.presses) {
+        if (HomeSignal.presses == 0) return@LaunchedEffect
+        open.clear()
+        asking = false
+        tab = 0
+        pageTakesFocus = true
+    }
     BackHandler(enabled = open.isNotEmpty()) {
         open.removeAt(open.lastIndex)
         pageTakesFocus = true
@@ -679,7 +693,17 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 // Shown from the side menu: no rising into place (see rise).
                 CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)]) {
                 when (showing) {
-                    0 -> HomeScreen(api, null, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    // Cue's Home; in the Cue Home build, the TV's home screen (Launcher.kt).
+                    0 -> Flavor.HomePage(api, playback, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard,
+                        openService = { svc ->
+                            browseState.open(BrowseAt.Service(svc))
+                            pageTakesFocus = true
+                            tab = 9
+                        },
+                        openLive = {
+                            pageTakesFocus = true
+                            tab = 3
+                        })
                     1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
                     2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
@@ -691,6 +715,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                     8 -> TopScreen(api, memories[8], onCard)
                     9 -> BrowseScreen(api, memories[9], browseState, onCard)
                     11 -> AskScreen(api, memories[11], onCard)
+                    AppsPage -> Flavor.AppsPage(memories[AppsPage], pageTakesFocus, tookFocus)
                     SettingsPage -> SettingsScreen(api, switchProfile, changeServer, openWeb)
                     else -> ProfileScreen(api, switchProfile, changeServer, openWeb) {
                         tab = SettingsPage
@@ -1000,9 +1025,29 @@ fun Banner(api: CueApi, c: Tile) {
 // preview clip fades in over the picture, muted (not in Light mode).
 @Composable
 fun HomeBackdrop(api: CueApi, c: Tile?) {
+    if (lightMode()) {
+        // Light mode (a slow TV): the picture only behind the top of the
+        // page, changed without a fade, and faded into the background by
+        // one drawing pass over just that part (not the screen-wide fades).
+        Box(Modifier.fillMaxSize().background(Background)) {
+            val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(0.62f)
+            c?.backdrop?.let { u ->
+                AsyncImage(model = small(u) ?: u, contentDescription = null, contentScale = ContentScale.Crop, modifier = area)
+            }
+            Box(area.drawWithCache {
+                val side = Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.55f), 1f to Color.Transparent)
+                val below = Brush.verticalGradient(0.45f to Color.Transparent, 1f to Background)
+                onDrawBehind {
+                    drawRect(side)
+                    drawRect(below)
+                }
+            })
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Background)) {
         val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).fillMaxHeight(0.8f)
-        Crossfade(targetState = c?.backdrop, animationSpec = tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
+        Crossfade(targetState = c?.backdrop, animationSpec = if (lightMode()) snap() else tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
             if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         if (c != null) key(c.key) { BannerPreview(api, c, area) }

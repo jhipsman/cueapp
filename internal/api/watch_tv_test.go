@@ -34,3 +34,16 @@ func TestTVAppVersionForwardsBesideTheApp(t *testing.T) {
 		t.Fatalf("GET /tv.version with an APK address not ending .apk: %d, want 404", w.Code)
 	}
 }
+
+// Cue Home (the TV app as the home screen) is installed the same way, from
+// /home.apk, and finds its updates at /home.version.
+func TestHomeAppAddressesForward(t *testing.T) {
+	s := newBareServer(t)
+	for path, want := range map[string]string{"/home.apk": "/home-latest/cue-home.apk", "/home.version": "/home-latest/cue-home.version"} {
+		w := httptest.NewRecorder()
+		s.Routes().ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != http.StatusFound || !strings.HasSuffix(w.Header().Get("Location"), want) {
+			t.Fatalf("GET %s: %d, Location %q", path, w.Code, w.Header().Get("Location"))
+		}
+	}
+}

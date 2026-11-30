@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cue Home: the Cue app as the TV's home screen (added to src/main's). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Continue watching from the other apps: Android's Watch Next list (what
+         Netflix and the rest put there). Granted once with ADB at setup
+         (android/scripts/), where the device allows it. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+
+    <queries>
+        <!-- The apps on the TV, for the Apps row and the Apps page. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <activity
+            android:name=".home.HomeActivity"
+            android:exported="true">
+            <!-- A home screen: the remote's Home button and the TV starting up. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Home goes to Cue Home on TVs that send it to Google's home screen
+             anyway: it only watches the Home key and which app comes to the
+             front (switched on at setup, android/scripts/). -->
+        <service
+            android:name=".home.HomeButtonService"
+            android:exported="false"
+            android:label="Cue Home: the Home button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_button_service" />
+        </service>
+    </application>
+</manifest>
