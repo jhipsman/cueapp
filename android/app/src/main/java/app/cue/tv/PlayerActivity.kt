@@ -100,9 +100,7 @@ class PlayerActivity : Activity() {
     // Live TV the server keeps a while (its "timeshift"): playing its copy,
     // the channel can be paused, moved back in and caught up. viewer is this
     // player's id with the server, so changing channel stops the old copy.
-    private var shifting = false
-    private var shiftUrl = ""
-    private val viewer = java.util.UUID.randomUUID().toString()
+    private val shift by lazy { TimeShift({ server }, { info.optString("token") }, main) } // TimeShift.kt
     private var liveBadgeText: TextView? = null
     private val liveButtons = mutableListOf<View>()
 
@@ -532,7 +530,7 @@ class PlayerActivity : Activity() {
             // The server's copy first (pausing, going back); the provider's
             // own address if it doesn't answer.
             Thread {
-                val got = shiftAddress(shiftPath)
+                val got = shift.address(shiftPath)
                 runOnUiThread {
                     if (finished) return@runOnUiThread
                     if (got != null) {
@@ -996,7 +994,7 @@ class PlayerActivity : Activity() {
                 liveButtons += pill("", R.drawable.ic_cue_forward) { seekBy(10_000) }
                 liveButtons += pill("Live", R.drawable.ic_cue_next) { goLive() }
                 liveButtons.forEach { b ->
-                    b.visibility = if (shifting) View.VISIBLE else View.GONE
+                    b.visibility = if (shift.on) View.VISIBLE else View.GONE
                     addView(b)
                 }
             }
@@ -1496,101 +1494,31 @@ class PlayerActivity : Activity() {
 
     // ---- Kept live TV ----
 
-    // shiftAddress asks Cue for its copy of the channel (blocking: call it
-    // off the main thread): the playlist's address, or null.
-    private fun shiftAddress(path: String): String? {
-        if (server.isEmpty()) return null
-        return try {
-            val h = URL("$server$path?v=$viewer").openConnection() as HttpURLConnection
-            h.connectTimeout = 8000
-            h.readTimeout = 25000
-            h.setRequestProperty("User-Agent", "CueTV/1 (native)")
-            CookieManager.getInstance().getCookie(server)?.let { h.setRequestProperty("Cookie", it) }
-            info.optString("token").takeIf { it.isNotEmpty() }?.let { h.setRequestProperty("X-Cue-Profile", it) }
-            val ok = h.responseCode == 200
-            val body = if (ok) h.inputStream.bufferedReader().use { it.readText() } else ""
-            h.disconnect()
-            if (ok) JSONObject(body).optString("url").takeIf { it.isNotEmpty() }?.let { server + it } else null
-        } catch (_: Exception) {
-            null
-        }
-    }
-
+    // Playing the server's copy (or not): its buttons show or hide.
     private fun useShift(url: String) {
-        shifting = url.isNotEmpty()
-        shiftUrl = url
-        liveButtons.forEach { it.visibility = if (shifting) View.VISIBLE else View.GONE }
-        main.removeCallbacks(shiftKeeper)
-        if (shifting) main.postDelayed(shiftKeeper, 30_000)
+        shift.use(url)
+        liveButtons.forEach { it.visibility = if (shift.on) View.VISIBLE else View.GONE }
         refreshLiveBadge()
     }
 
-    // While paused the player may fetch nothing: a word now and then keeps
-    // the server's copy going.
-    private val shiftKeeper = object : Runnable {
-        override fun run() {
-            val u = shiftUrl
-            if (u.isEmpty() || finished) return
-            Thread {
-                runCatching {
-                    val h = URL(u).openConnection() as HttpURLConnection
-                    h.connectTimeout = 8000
-                    h.readTimeout = 8000
-                    h.responseCode
-                    h.disconnect()
-                }
-            }.start()
-            main.postDelayed(this, 30_000)
-        }
-    }
-
-    // leaveShift tells Cue this player is done with its copy.
     private fun leaveShift() {
-        if (!live || server.isEmpty()) return
-        val cookie = CookieManager.getInstance().getCookie(server)
-        val token = info.optString("token")
-        Thread {
-            runCatching {
-                val h = URL("$server/api/live/timeshift?v=$viewer").openConnection() as HttpURLConnection
-                h.requestMethod = "DELETE"
-                h.connectTimeout = 5000
-                h.readTimeout = 5000
-                h.setRequestProperty("User-Agent", "CueTV/1 (native)")
-                if (cookie != null) h.setRequestProperty("Cookie", cookie)
-                if (token.isNotEmpty()) h.setRequestProperty("X-Cue-Profile", token)
-                h.responseCode
-                h.disconnect()
-            }
-        }.start()
-    }
-
-    // How far behind live the picture is (ms), on the server's copy.
-    private fun behindLive(): Long {
-        if (!shifting) return 0
-        val off = player.currentLiveOffset
-        if (off == C.TIME_UNSET) return 0
-        return maxOf(0L, off - LIVE_OFFSET_SLACK)
+        if (live) shift.leave()
     }
 
     private fun liveSeek(ms: Long) {
-        if (!shifting) return
-        val dur = player.duration
-        if (dur == C.TIME_UNSET || dur <= 0) return
-        val to = (player.currentPosition + ms).coerceIn(0, maxOf(0L, dur - 8_000))
-        player.seekTo(to)
+        shift.seek(player, ms)
         refreshLiveBadge()
     }
 
     private fun goLive() {
-        player.seekToDefaultPosition()
-        player.play()
+        shift.goLive(player)
         refreshLiveBadge()
     }
 
     private fun refreshLiveBadge() {
         val b = liveBadgeText ?: return
-        val behind = behindLive()
-        val text = if (shifting && (behind > 10_000 || !player.playWhenReady)) {
+        val behind = shift.behind(player)
+        val text = if (shift.on && (behind > 10_000 || !player.playWhenReady)) {
             if (behind > 10_000) "−" + clock(behind) else "❚❚  PAUSED"
         } else "●  LIVE"
         if (b.text.toString() != text) b.text = text
@@ -2432,26 +2360,11 @@ class PlayerActivity : Activity() {
     private fun tune(id: String) {
         if (id.isEmpty() || server.isEmpty()) return
         val c = channelList().firstOrNull { it.optString("id") == id } ?: return
-        val cookie = CookieManager.getInstance().getCookie(server)
         val token = info.optString("token")
         Thread {
-            val answer = try {
-                val u = URL("$server/api/live/play/${java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
-                val h = u.openConnection() as HttpURLConnection
-                h.connectTimeout = 8000
-                h.readTimeout = 15000
-                h.setRequestProperty("User-Agent", "CueTV/1 (native)")
-                if (cookie != null) h.setRequestProperty("Cookie", cookie)
-                if (token.isNotEmpty()) h.setRequestProperty("X-Cue-Profile", token)
-                val ok = h.responseCode == 200
-                val body = (if (ok) h.inputStream else h.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                h.disconnect()
-                if (ok) JSONObject(body) else null
-            } catch (_: Exception) {
-                null
-            }
+            val answer = CueHttp.json(server, "/api/live/play/${CueHttp.part(id)}", token)
             // The server's copy, for pausing (and its own address after it).
-            val shifted = answer?.optString("timeshift")?.takeIf { it.isNotEmpty() && id == zapTarget }?.let { shiftAddress(it) }
+            val shifted = answer?.optString("timeshift")?.takeIf { it.isNotEmpty() && id == zapTarget }?.let { shift.address(it) }
             runOnUiThread {
                 if (finished || id != zapTarget) return@runOnUiThread
                 val direct = answer?.optString("direct").orEmpty()
@@ -2870,9 +2783,6 @@ class PlayerActivity : Activity() {
         @JvmStatic var autoInARow = 0
         const val STILL_WATCHING_AFTER = 3
         private const val MULTIVIEW = 41
-        // ExoPlayer sits this far behind the newest piece when "at live"
-        // (three four-second pieces).
-        const val LIVE_OFFSET_SLACK = 12_000L
         const val EXTRA_JSON = "json"
         const val EXTRA_SERVER = "server"
         const val RESULT_REASON = "reason"

@@ -103,7 +103,7 @@ class MultiviewActivity : Activity() {
                 (if (now.isNotEmpty()) "\n$now" else "")
             note.text = "Tuning in…"
             Thread {
-                val answer = fetch("/api/live/play/" + java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20"))
+                val answer = fetch("/api/live/play/" + CueHttp.part(id))
                 runOnUiThread {
                     if (isFinishing || channel != id) return@runOnUiThread
                     val direct = answer?.optString("direct").orEmpty()
@@ -297,20 +297,7 @@ class MultiviewActivity : Activity() {
         if (id.isEmpty()) null else (0 until channels.length()).mapNotNull { channels.optJSONObject(it) }.firstOrNull { it.optString("id") == id }
 
     // fetch GETs a Cue address as this TV (blocking: off the main thread).
-    private fun fetch(path: String): JSONObject? = try {
-        val h = URL(server + path).openConnection() as HttpURLConnection
-        h.connectTimeout = 8000
-        h.readTimeout = 15000
-        h.setRequestProperty("User-Agent", "CueTV/1 (native)")
-        CookieManager.getInstance().getCookie(server)?.let { h.setRequestProperty("Cookie", it) }
-        if (token.isNotEmpty()) h.setRequestProperty("X-Cue-Profile", token)
-        val ok = h.responseCode == 200
-        val body = if (ok) h.inputStream.bufferedReader().use { it.readText() } else ""
-        h.disconnect()
-        if (ok) JSONObject(body) else null
-    } catch (_: Exception) {
-        null
-    }
+    private fun fetch(path: String): JSONObject? = CueHttp.json(server, path, token)
 
     override fun onStop() {
         super.onStop()
