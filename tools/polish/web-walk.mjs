@@ -1,6 +1,6 @@
 // The nightly polish walk of the web app: signs in to a throwaway Cue, turns
-// on demo mode (sample titles in every state), and visits the main pages on a
-// desktop and a phone, with video recording on. Each move is marked in
+// on demo mode (made-up titles and channels), and goes through Watch, the
+// streaming side, on a desktop and a phone, with video recording on. Each move is marked in
 // marks.json with its time in the video, so a reviewer can cut out each
 // transition. Console errors and page crashes go to errors.json.
 //
@@ -20,31 +20,51 @@ const out = path.resolve(process.argv[3] ?? 'polish-out/web')
 const password = process.env.POLISH_PASSWORD ?? 'polish-walk-2026'
 mkdirSync(out, { recursive: true })
 
-// Where to go, in order: [name, how]. A string is a path; a function acts on the page.
+// go moves to a Watch page the way a person does: by its link on screen
+// (the menu, a card), so the recording shows Cue's own page change. Only
+// when no such link is showing does it load the address.
+async function go(page, href) {
+  const link = page.locator(`a[href="${href}"]:visible`).first()
+  if (await link.count()) await link.click()
+  else await page.goto(base + href, { waitUntil: 'domcontentloaded' })
+}
+
+// clickFirst opens the first visible link matching the selector (a title's
+// card, a service), else loads the fallback address.
+async function clickFirst(page, selector, fallback) {
+  const link = page.locator(selector).filter({ visible: true }).first()
+  if (await link.count()) await link.click()
+  else await page.goto(base + fallback, { waitUntil: 'domcontentloaded' })
+}
+
+// Where to go, in order: [name, how]. A string is a path (loaded); a
+// function acts on the page. The walk is Watch, the streaming side people
+// use every day: Home, Movies and Shows, a title and back, Live TV, Browse
+// and a service, My List, Search, Ask Cue, Settings, and a menu. (Demo mode
+// fills it with made-up titles and channels: src/demo.ts.)
 const STEPS = [
-  ['dashboard', '/'],
-  ['discover', '/discover'],
-  ['open-a-title', async (page) => {
-    const card = page.locator('a[href^="/title/"], a[href^="/show/"]').first()
-    if (await card.count()) await card.click()
-    else await page.goto(base + '/title/603')
+  ['home', '/watch'],
+  ['close-the-tour', async (page) => {
+    const skip = page.getByRole('button', { name: /^skip$/i }).first()
+    if (await skip.count()) await skip.click()
   }],
+  ['movies', (page) => go(page, '/watch/movies')],
+  ['shows', (page) => go(page, '/watch/shows')],
+  ['open-a-title', (page) => clickFirst(page, 'a[href^="/watch/movie/"], a[href^="/watch/tv/"]', '/watch/movie/9302')],
   ['back', async (page) => page.goBack()],
-  ['library', '/library'],
-  ['calendar', '/calendar'],
-  ['queue', '/queue'],
+  ['live-tv', (page) => go(page, '/watch/live')],
+  ['browse', (page) => go(page, '/watch/browse')],
+  ['a-service', (page) => clickFirst(page, 'a[href^="/watch/browse/service/"]', '/watch/browse/service/netflix')],
+  ['my-list', (page) => go(page, '/watch/list')],
   ['search', async (page) => {
-    await page.goto(base + '/search')
+    await go(page, '/watch/search')
     const box = page.locator('input[type="search"], input[type="text"]').first()
-    if (await box.count()) await box.pressSequentially('matrix', { delay: 60 })
+    if (await box.count()) await box.pressSequentially('harbor', { delay: 60 })
   }],
-  ['watch-home', '/watch'],
-  ['settings', '/settings/streaming'],
-  ['settings-notifications', '/settings/notifications'],
-  ['settings-problems', '/settings/problems'],
-  ['settings-logs', '/settings/logs'],
+  ['ask-cue', (page) => go(page, '/watch/ask')],
+  ['settings', (page) => go(page, '/watch/settings/playback')],
   ['open-a-menu', async (page) => {
-    const more = page.getByRole('button', { name: /more|menu|account/i }).first()
+    const more = page.getByRole('button', { name: /more|menu|account|profile/i }).first()
     if (await more.count()) await more.click()
   }],
 ]
@@ -71,6 +91,11 @@ for (const [vpName, viewport] of VIEWPORTS) {
   const page = await context.newPage()
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push({ viewport: vpName, url: page.url(), kind: 'console', text: m.text().slice(0, 2000) })
+  })
+  // A request the server failed (5xx): its address, which the console's
+  // "Failed to load resource" doesn't say.
+  page.on('response', (r) => {
+    if (r.status() >= 500) errors.push({ viewport: vpName, url: page.url(), kind: 'http', text: `${r.status()} ${r.request().method()} ${r.url().replace(base, '')}` })
   })
   page.on('pageerror', (e) => errors.push({ viewport: vpName, url: page.url(), kind: 'crash', text: `${e.name}: ${e.message}\n${e.stack ?? ''}`.slice(0, 4000) }))
 
