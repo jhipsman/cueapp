@@ -399,6 +399,7 @@ export interface WatchCard {
   reminding?: boolean // this profile asked to be told when it's out
   outNow?: boolean // on "Out now": a title this profile asked about came out
   recap?: string // Continue Watching, away a while: what happened last time
+  top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
 }
 // What brings a title's artwork alive: its logo, the main colour of its
 // picture ("r, g, b") and a YouTube trailer id.

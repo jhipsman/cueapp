@@ -907,14 +907,11 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
         }
         if (memory.restore(firstCard)) tookFocus()
     }
-    // Titles in a Top 10, for the posters' TOP 10 badge.
-    val topTen = remember(h.top10) { h.top10.flatMap { it.items }.map { "${it.kind}-${it.tmdbId}" }.toSet() }
     Column(Modifier.fillMaxSize().rise(0, 10.dp)) {
         settled?.let { Banner(api, it) } ?: Gap(16.dp)
         // The highlighted row moves up to just under the banner, and the
         // highlighted poster stays near the left, as in the TV's own apps.
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowsSpec()) {
-            CompositionLocalProvider(LocalTopTen provides topTen) {
             LazyColumn(state = listState, contentPadding = PaddingValues(top = 10.dp, bottom = 120.dp)) {
                 // The featured title's own buttons, right under its banner:
                 // Play, and My List. On them, the banner shows it again.
@@ -930,7 +927,6 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                     item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, onClick = onCard) }
                     if (only == null && i == topAt && h.top10.isNotEmpty()) item(key = "top10") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 }
-            }
             }
         }
     }

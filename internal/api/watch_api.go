@@ -58,6 +58,9 @@ type watchCard struct {
 	OutDate   string `json:"outDate,omitempty"`
 	Reminding bool   `json:"reminding,omitempty"`
 	OutNow    bool   `json:"outNow,omitempty"`
+	// Top10: the title is in a Top 10 today (the apps' TOP 10 badge; not set
+	// on the Top 10 lists themselves, which have their numbers).
+	Top10 bool `json:"top10,omitempty"`
 	// Recap, on Continue Watching for a show not watched in a few weeks:
 	// what happened in the last episode seen ("Previously…").
 	Recap string `json:"recap,omitempty"`
@@ -391,6 +394,7 @@ func (s *Server) handleWatchHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rememberForTonight(r, later)
+	markTop10(home.Rows, home.Hero, home.Top10)
 	writeJSON(w, http.StatusOK, home)
 }
 
@@ -1451,4 +1455,30 @@ func (s *Server) filmSeries(r *http.Request, ref *metadata.CollectionRef, tmdbID
 		}
 	}
 	return out
+}
+
+// markTop10 marks the cards in Home's rows (and the featured title) that are
+// in one of today's Top 10s, for the apps' TOP 10 badge. The badge is the
+// server's to give, so every app shows the same.
+func markTop10(rows []watchRow, hero *watchCard, top []topList) {
+	in := map[string]bool{}
+	for _, l := range top {
+		for _, list := range [][]watchCard{l.Items, l.Movies, l.Shows} {
+			for _, c := range list {
+				in[c.Kind+"-"+strconv.Itoa(c.TMDBID)] = true
+			}
+		}
+	}
+	if len(in) == 0 {
+		return
+	}
+	for i := range rows {
+		for j := range rows[i].Items {
+			c := &rows[i].Items[j]
+			c.Top10 = in[c.Kind+"-"+strconv.Itoa(c.TMDBID)]
+		}
+	}
+	if hero != nil {
+		hero.Top10 = in[hero.Kind+"-"+strconv.Itoa(hero.TMDBID)]
+	}
 }

@@ -58,12 +58,7 @@ fun topLists(o: JSONObject): List<TopList> {
 }
 
 @Composable
-fun TopTenRow(lists: List<TopList>, only: String?, memory: FocusMemory, onFocus: (Tile) -> Unit, onClick: (Tile) -> Unit) =
-    // Its posters have their big numbers: no TOP 10 badge on them too.
-    androidx.compose.runtime.CompositionLocalProvider(LocalTopTen provides emptySet()) { TopTenRowInner(lists, only, memory, onFocus, onClick) }
-
-@Composable
-private fun TopTenRowInner(lists: List<TopList>, only: String?, memory: FocusMemory, onFocus: (Tile) -> Unit, onClick: (Tile) -> Unit) {
+fun TopTenRow(lists: List<TopList>, only: String?, memory: FocusMemory, onFocus: (Tile) -> Unit, onClick: (Tile) -> Unit) {
     val shown = lists.map { l ->
         when (only) {
             null -> l

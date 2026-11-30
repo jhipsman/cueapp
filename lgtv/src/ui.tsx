@@ -52,7 +52,9 @@ export function Poster({ c, onPick, onFocus, n }: { c: Card; onPick: (c: Card) =
           </i>
         ) : null}
         {c.season && c.episode ? <small className="poster-ep">S{c.season}:E{c.episode}</small> : null}
-        {c.new ? <small className="poster-new">New episode</small> : null}
+        {/* Badges as in docs/DESIGN.md: one top left, the score top right. */}
+        {c.new ? <small className="poster-new">New episode</small> : c.top10 && !n ? <small className="poster-new">Top 10</small> : null}
+        {c.rating && c.rating >= 8 ? <small className="poster-score">★ {c.rating.toFixed(1)}</small> : null}
       </span>
     </button>
   )

@@ -2672,6 +2672,18 @@ html.tv-mode .wx-live-hit-remind:focus {
 }
 
 /* "New episode" on a card. */
+/* A very well rated title's score, top right (docs/DESIGN.md, Badges). */
+.wx-card-score {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.7);
+}
 .wx-card-new {
   position: absolute;
   top: 8px;

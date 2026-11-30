@@ -206,7 +206,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                 }
                 // Badges, as the big streaming apps have them: what's new, the
                 // Top 10, and a very well rated title's score.
-                val top = card.kind + "-" + card.tmdbId in LocalTopTen.current
+                val top = card.top10 // the server's mark (not on the Top 10 row itself)
                 if (card.isNew) Chip(if (card.kind == "tv") "NEW EPISODE" else "NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
                 else if (top && !card.inTheaters && !card.outNow && !card.soon) Chip("TOP 10", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
                 card.rating?.takeIf { it >= 8.0 && !wide }?.let {
@@ -230,9 +230,6 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         }
     }
 }
-
-// The titles in a Top 10 now ("movie-603"), for the posters' TOP 10 badge.
-val LocalTopTen = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 // A row's name and its cards, sideways.
 @Composable

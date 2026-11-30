@@ -386,6 +386,8 @@ data class Tile(
     val reminding: Boolean = false,
     // Continue Watching, away from the show a while: what happened last time.
     val recap: String? = null,
+    // In a Top 10 today (the server marks it, for the TOP 10 badge).
+    val top10: Boolean = false,
 ) {
     val key get() = "$kind-$tmdbId-${season ?: 0}-${episode ?: 0}"
     // Being watched (Continue Watching, new episodes): its page offers Resume.
@@ -406,6 +408,7 @@ data class Tile(
             outNow = o.optBoolean("outNow"),
             reminding = o.optBoolean("reminding"),
             recap = o.str("recap"),
+            top10 = o.optBoolean("top10"),
         )
     }
 }
