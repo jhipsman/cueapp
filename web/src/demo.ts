@@ -40,13 +40,18 @@ export function setDemo(on: boolean) {
   window.location.reload()
 }
 
+// An SVG as a data: address. Brackets are escaped too: encodeURIComponent
+// leaves ( and ), which would end an unquoted CSS url(...) (the banner's
+// background) part-way through.
+const svgData = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg).replace(/\(/g, '%28').replace(/\)/g, '%29')}`
+
 // Abstract, text-free poster art: two seeded hues, a horizon and a light.
 function poster(seed: number): string {
   const h1 = (seed * 47) % 360
   const h2 = (h1 + 40 + ((seed * 13) % 90)) % 360
   const sun = 60 + ((seed * 29) % 120)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h1} 65% 38%)"/><stop offset="1" stop-color="hsl(${h2} 70% 14%)"/></linearGradient></defs><rect width="200" height="300" fill="url(#g)"/><circle cx="${sun}" cy="${90 + (seed % 5) * 12}" r="${34 + (seed % 4) * 6}" fill="hsl(${h1} 90% 78%)" opacity=".55"/><path d="M0 230 L${40 + (seed % 7) * 9} ${150 + (seed % 5) * 8} L${95 + (seed % 3) * 15} 215 L${140 + (seed % 4) * 8} ${160 + (seed % 6) * 6} L200 235 V300 H0Z" fill="hsl(${h2} 60% 8%)" opacity=".85"/></svg>`
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+  return svgData(svg)
 }
 
 // The same art, wide: a title's backdrop.
@@ -55,7 +60,7 @@ function backdrop(seed: number): string {
   const h2 = (h1 + 40 + ((seed * 13) % 90)) % 360
   const sun = 300 + ((seed * 29) % 300)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h1} 65% 40%)"/><stop offset="1" stop-color="hsl(${h2} 70% 12%)"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g)"/><circle cx="${sun}" cy="${220 + (seed % 5) * 20}" r="${110 + (seed % 4) * 15}" fill="hsl(${h1} 90% 78%)" opacity=".5"/><path d="M0 560 L${200 + (seed % 7) * 30} ${380 + (seed % 5) * 20} L${520 + (seed % 3) * 40} 520 L${860 + (seed % 4) * 30} ${360 + (seed % 6) * 15} L1280 540 V720 H0Z" fill="hsl(${h2} 60% 8%)" opacity=".85"/></svg>`
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+  return svgData(svg)
 }
 
 const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString()
@@ -496,9 +501,209 @@ export function installDemo() {
         return json(demoBatch)
       case p === '/api/music/search':
         return json([])
+      // Watch (the streaming side) and Live TV: made-up titles and channels.
+      // A stream for a made-up title: there's none (no frames on hover, and
+      // the player says so), and nothing is asked of the server.
+      case p.startsWith('/api/play/tmdb/'):
+        return u.searchParams.get('prefetch') === '1'
+          ? json(null)
+          : json({ title: 'Demo title', url: '', fileName: '', sizeBytes: 0, release: 'Demo mode: made-up titles don’t play', quality: '', option: 1, options: 0 })
+      case p.startsWith('/api/watch/') || p.startsWith('/api/live/') || p === '/api/settings/streaming/setup': {
+        const answer = watchDemo(p, u)
+        return answer === undefined ? real(input, init) : json(answer)
+      }
       default:
         return real(input, init)
     }
+  }
+}
+
+// ---- Watch and Live TV in demo mode ----
+//
+// The streaming side with made-up titles, artwork and channels (never real
+// films or shows: screenshots and the nightly polish walk use it), so every
+// Watch page has something to show without a TMDB key or a provider.
+
+type Kind = 'movie' | 'tv'
+
+// A made-up title as Watch's card: the catalog entry n of a kind.
+const watchCard = (kind: Kind, n: number, extra: Record<string, unknown> = {}) => {
+  const cat = kind === 'tv' ? CAT_TV : CAT_MOVIES
+  const [title, year, , rating] = cat[n % cat.length]
+  const id = (kind === 'tv' ? 700 : 300) + (n % cat.length)
+  return { kind, tmdbId: (kind === 'tv' ? 9800 : 9300) + id, title, year, rating, overview: OV, posterUrl: poster(id), backdropUrl: backdrop(id), logoUrl: '', ...extra }
+}
+const watchCards = (kind: Kind, from: number, n = 10) => Array.from({ length: n }, (_, i) => watchCard(kind, from + i))
+const mixed = (from: number, n = 10) => Array.from({ length: n }, (_, i) => watchCard(i % 3 === 2 ? 'tv' : 'movie', from + i))
+
+const DEMO_SERVICES = [
+  { key: 'netflix', name: 'Netflix' },
+  { key: 'prime', name: 'Prime Video' },
+  { key: 'max', name: 'Max' },
+  { key: 'disney', name: 'Disney+' },
+]
+
+const watchHomeDemo = () => ({
+  hero: watchCard('movie', 2),
+  rows: [
+    { key: 'continue', title: 'Continue watching', items: [watchCard('tv', 0, { progress: 0.42, season: 2, episode: 4, episodeTitle: 'The Long Night' }), watchCard('movie', 7, { progress: 0.7 }), watchCard('tv', 3, { progress: 0.15, season: 1, episode: 2, episodeTitle: 'Floor Six' })] },
+    { key: 'new-episodes', title: 'New episodes', items: watchCards('tv', 4, 6).map((c) => ({ ...c, new: true, season: 1, episode: 3 })) },
+    { key: 'trending', title: 'Trending this week', items: mixed(0) },
+    { key: 'my-list', title: 'My List', items: [watchCard('movie', 5), watchCard('tv', 1), watchCard('movie', 9), watchCard('tv', 6)] },
+    { key: 'comedy', title: 'Comedy', items: watchCards('movie', 3, 8) },
+    { key: 'shows', title: 'Shows to binge', items: watchCards('tv', 0, 10) },
+  ],
+  top10: DEMO_SERVICES.map((sv, i) => ({ ...sv, items: mixed(i * 2, 10) })),
+})
+
+const watchTitleDemo = (kind: Kind, tmdbId: number) => {
+  const cat = kind === 'tv' ? CAT_TV : CAT_MOVIES
+  const n = Math.max(0, tmdbId - (kind === 'tv' ? 9800 + 700 : 9300 + 300)) % cat.length
+  const [, , genres] = cat[n]
+  return {
+    ...watchCard(kind, n),
+    tagline: 'A sample tagline for demo mode.',
+    runtime: kind === 'movie' ? 118 : 52,
+    genres,
+    certification: kind === 'movie' ? 'PG-13' : 'TV-14',
+    cast: ['Actor One', 'Actor Two', 'Actor Three', 'Actor Four'],
+    people: ['Actor One', 'Actor Two', 'Actor Three', 'Actor Four'].map((name, i) => ({ id: 9900 + i, name, character: ['Lead', 'Friend', 'Rival', 'Mentor'][i] })),
+    directors: kind === 'movie' ? ['A. Director'] : undefined,
+    networks: kind === 'tv' ? ['Sample Network'] : undefined,
+    seasons: kind === 'tv' ? [1, 2, 3].map((number) => ({ number, name: `Season ${number}`, episodes: 8 })) : undefined,
+    ratings: { imdb: '7.6', rottenTomatoes: '91%' },
+    inList: n % 2 === 0,
+    more: mixed(n + 3, 10),
+  }
+}
+
+const seasonDemo = (season: number) =>
+  Array.from({ length: 8 }, (_, i) => ({
+    season,
+    episode: i + 1,
+    title: ['Pilot', 'The Long Night', 'Floor Six', 'Crossing', 'Low Tide', 'The Visitor', 'Embers', 'Homecoming'][i],
+    overview: OV,
+    runtime: 52,
+    stillUrl: backdrop(40 + season * 8 + i),
+    aired: true,
+    progress: season === 1 && i < 2 ? 1 : season === 1 && i === 2 ? 0.4 : undefined,
+    finished: season === 1 && i < 2,
+  }))
+
+// Live TV: a handful of made-up channels with a guide for the next hours.
+const DEMO_CHANNELS: [string, string, string, string][] = [
+  ['News 24', 'news', 'Evening Report', 'Late Edition'],
+  ['World News', 'news', 'The World Tonight', 'The Week Ahead'],
+  ['Sports One', 'sports', 'Football: Harbor City at Northfield', 'Post-Game Live'],
+  ['Sports Two', 'sports', 'College Basketball', 'Sports Desk'],
+  ['Cinema One', 'movies', 'Night Harbor', 'Copper Summer'],
+  ['Cartoon Club', 'kids', 'Saturday Toons', 'Small Weather'],
+  ['Comedy Central Park', 'general', 'Stand-up Hour', 'The Island Resort'],
+  ['Nature & Planet', 'general', 'Wild Country', 'Below Ground'],
+]
+const isoIn = (hours: number) => new Date(Math.floor(Date.now() / 1800000) * 1800000 + hours * 3600000).toISOString()
+const liveChannel = (i: number) => {
+  const [name, topic, now, next] = DEMO_CHANNELS[i]
+  return {
+    id: `demo-${i}`, num: i + 1, name, clean: name, category: topic, favorite: i === 0 || i === 2, country: 'US', topic, rank: i < 4 ? 0 : 1, language: 'English',
+    now: { title: now, desc: OV, start: isoIn(-0.5), stop: isoIn(i % 2 ? 1 : 0.5) },
+    next: { title: next, desc: OV, start: isoIn(i % 2 ? 1 : 0.5), stop: isoIn(2) },
+  }
+}
+const liveGuideDemo = (ids: string[]) => {
+  const programmes: Record<string, { title: string; desc: string; start: string; stop: string }[]> = {}
+  for (const id of ids) {
+    const i = Number(id.replace('demo-', ''))
+    if (!(i >= 0 && i < DEMO_CHANNELS.length)) continue
+    const ch = liveChannel(i)
+    programmes[id] = [
+      { title: 'Earlier Edition', desc: OV, start: isoIn(-1.5), stop: isoIn(-0.5) },
+      { ...ch.now, desc: OV }, { ...ch.next, desc: OV },
+      { title: 'Overnight', desc: OV, start: isoIn(2), stop: isoIn(4) },
+    ]
+  }
+  return { from: isoIn(-0.5), to: isoIn(5), programmes, guideReady: true, guideLoading: false }
+}
+const team = (name: string, short: string, abbr: string, score: string, color: string) => ({ id: abbr, name, short, abbr, score, color, record: '9-2' })
+const sportsDemo = () => {
+  const big = {
+    id: 'g1', league: 'nfl', leagueName: 'NFL', start: isoIn(-1.5), state: 'in', detail: 'Q3 4:12', onNow: true,
+    title: 'Harbor City at Northfield', home: team('Northfield Pioneers', 'Pioneers', 'NOR', '17', '1d6f42'), away: team('Harbor City Gulls', 'Gulls', 'HAR', '21', '00338d'),
+    networks: ['Sports One'], venue: 'Northfield Stadium', channel: liveChannel(2),
+  }
+  const soon = { ...big, id: 'g2', league: 'nba', leagueName: 'NBA', start: isoIn(2), state: 'pre', detail: '8:00 PM', onNow: false, title: 'Lakeside at Riverton', home: team('Riverton Hawks', 'Hawks', 'RIV', '', '6d28d9'), away: team('Lakeside Owls', 'Owls', 'LAK', '', 'c2410c'), channel: liveChannel(3) }
+  return { source: 'espn', big, now: [big], soon: [soon] }
+}
+
+// watchDemo answers a Watch or Live TV request with made-up data, or
+// undefined to leave it to the real server (sign-in, profiles, settings).
+function watchDemo(p: string, u: URL): unknown {
+  let m: RegExpMatchArray | null
+  switch (true) {
+    case p === '/api/settings/streaming/setup':
+      return { movieInfo: true, streams: true, liveTV: true }
+    case p === '/api/watch/home':
+      return watchHomeDemo()
+    case (m = p.match(/^\/api\/watch\/(movie|tv)\/(\d+)$/)) !== null:
+      return watchTitleDemo(m![1] as Kind, Number(m![2]))
+    case (m = p.match(/^\/api\/watch\/tv\/\d+\/season\/(\d+)$/)) !== null:
+      return seasonDemo(Number(m![1]))
+    // Made-up titles have no preview clip or logo artwork: the still picture shows.
+    case p.startsWith('/api/watch/preview/'):
+      return { none: true }
+    case p.startsWith('/api/watch/logo/'):
+      return { url: '' }
+    case p.startsWith('/api/watch/extras/'):
+      return { logo: '', colour: '60, 90, 120' }
+    case p === '/api/watch/search':
+      if (u.searchParams.get('v') === '2') {
+        const q = u.searchParams.get('q') ?? ''
+        return { query: q, understood: `Titles like “${q}”`, sections: [{ key: 'titles', title: 'Titles', items: mixed(1, 8) }, { key: 'intent', title: 'You might like', items: mixed(6, 10) }] }
+      }
+      return mixed(1, 8)
+    case p === '/api/watch/coming-soon':
+      return watchCards('movie', 10, 8).map((c, i) => ({ ...c, soon: true, outDate: isoIn(24 * (3 + i * 4)).slice(0, 10) }))
+    case p === '/api/watch/this-week':
+      return watchCards('tv', 2, 4).map((c, i) => ({ ...c, season: 2, episode: i + 3, airDate: isoIn(24 * (i + 1)).slice(0, 10) }))
+    case p === '/api/watch/browse':
+      return {
+        services: DEMO_SERVICES,
+        collections: [{ key: 'acclaimed', title: 'Critically acclaimed', blurb: 'The best-reviewed films and shows.' }, { key: 'family', title: 'Family movie night', blurb: 'Something for everyone.' }],
+        franchises: [0, 1, 2, 3].map((i) => ({ id: 8800 + i, name: ['The Lighthouse Saga', 'Rust Valley', 'Crown of Embers', 'Caves of Time'][i], poster: poster(60 + i) })),
+      }
+    case p.startsWith('/api/watch/browse/service/'): {
+      const sv = DEMO_SERVICES.find((x) => x.key === p.split('/').pop()) ?? DEMO_SERVICES[0]
+      return { ...sv, rows: [{ key: 'top', title: `Top 10 on ${sv.name} today`, items: mixed(2, 10) }, { key: 'originals', title: `${sv.name} originals`, items: watchCards('tv', 1, 10) }, { key: 'new', title: 'New this month', items: watchCards('movie', 5, 10) }] }
+    }
+    case p.startsWith('/api/watch/browse/collection/'):
+      return { key: 'acclaimed', title: 'Critically acclaimed', blurb: 'The best-reviewed films and shows.', items: mixed(0, 16) }
+    case p.startsWith('/api/watch/browse/franchise/'):
+      return { id: 8800, name: 'The Lighthouse Saga', overview: OV, poster: poster(60), backdrop: backdrop(60), items: watchCards('movie', 0, 5) }
+    case p === '/api/watch/top':
+      return { title: 'Top 10 right now', items: mixed(3, 10), services: DEMO_SERVICES, genres: ['Comedy', 'Drama', 'Action'], countries: { US: 'United States' } }
+    case p === '/api/watch/genre':
+      return mixed(4, 16)
+    case p === '/api/watch/ask':
+      return { ready: true }
+    case (m = p.match(/^\/api\/watch\/person\/(\d+)$/)) !== null:
+      return { id: Number(m![1]), name: 'Actor One', biography: OV, knownFor: 'Acting', credits: mixed(2, 12) }
+    case p === '/api/live/channels':
+      return {
+        configured: true, homeCountry: 'US', channelCount: DEMO_CHANNELS.length, countries: [{ code: 'US', name: 'United States', count: DEMO_CHANNELS.length }],
+        topics: [{ key: 'news', name: 'News' }, { key: 'sports', name: 'Sports' }, { key: 'movies', name: 'Movies' }, { key: 'kids', name: 'Kids' }, { key: 'general', name: 'General' }],
+        languages: [{ name: 'English', count: DEMO_CHANNELS.length }], lists: [],
+        channels: DEMO_CHANNELS.map((_, i) => liveChannel(i)), guideReady: true, guideLoading: false,
+      }
+    case p === '/api/live/guide':
+      return liveGuideDemo((u.searchParams.get('ids') ?? '').split(','))
+    case p === '/api/live/sports':
+      return sportsDemo()
+    case p === '/api/live/search': {
+      const q = (u.searchParams.get('q') ?? '').toLowerCase()
+      return { hits: DEMO_CHANNELS.map((_, i) => liveChannel(i)).filter((c) => c.name.toLowerCase().includes(q) || c.now.title.toLowerCase().includes(q)).map((c) => ({ channel: c, show: c.now, onNow: true })), guideReady: true }
+    }
+    default:
+      return undefined
   }
 }
 
