@@ -10,7 +10,7 @@ crashes, fixes small issues in one pull request and suggests the bigger ones.
 | File | What it does |
 |---|---|
 | `tv-walk.sh` | Inside the emulator: builds, records the screen in 170 s parts, runs the walk-through (`android/app/src/androidTest`), and keeps the log with times. |
-| `web-walk.mjs` | Signs in to a throwaway Cue in demo mode and visits the main pages with video on, marking when each step starts. |
+| `web-walk.mjs` | Signs in to a throwaway Cue in demo mode and goes through **Watch**, the streaming side (Home, Movies, Shows, a title and back, Live TV, Browse and a service, My List, Search, Ask Cue, Settings, a menu), clicking from page to page as a person does, with video on, marking when each step starts. Demo mode fills Watch and Live TV with made-up titles and channels (`web/src/demo.ts`). Failed requests (5xx) are recorded with their address. The library manager's pages (Library, Calendar, Activity, its Settings) are left out: Cue is used as a streaming app. |
 | `sheets.mjs` | Cuts each step out of the recordings onto a contact sheet (frames left to right, top to bottom; `index.json` gives the frame interval). |
 
 ## The `polish` artifact and the `polish-latest` branch
