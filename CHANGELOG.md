@@ -61,6 +61,8 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - Releases are signed with a new update key, held only by the project owner. **Update now** installs only releases signed with it.
 
 ### Fixed
+- **Web: Ask Cue's bar** (the ideas and the box to type in) shows at the bottom of the screen from the start; it used to appear mid-page and jump down half a second later.
+- **Web: Watch Home no longer shifts** when the count of episodes coming this week arrives: its tile keeps its place while it loads.
 - **Web: the side menu no longer changes as a page opens.** On a streaming Cue, opening a page like Library or Calendar showed every page in the menu for a moment before it shrank to Settings; it now shows the right menu from the first frame.
 - **Fire TV / Google TV: opening a title shows it at once.** The title page used to be blank, with nothing highlighted, for a moment while its details loaded; now its picture, name, summary and a highlighted Play show straight away, and the rest fills in without the page moving again.
 - **Fire TV / Google TV:** Back from Ask Cue puts the highlight on its button again (it used to fall onto the side menu); opening a Browse page no longer flashes the side menu open while the page loads; and Back from a service's page lands on that service's tile, not on Coming soon.
