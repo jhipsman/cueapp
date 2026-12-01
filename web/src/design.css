@@ -1,14 +1,14 @@
 /* Cue design layer: section colours, app chrome, bento layout, grouped
    panels. Loaded after index.css so it wins where the two overlap.
 
-   Colour logic: every colour is a hue-rotated sibling of the brand teal at
+   Colour logic: every colour is a hue-rotated sibling of the brand colour at
    the same lightness and saturation, so the app is colourful without any one
    section shouting. A section owns one colour (--sec) which tints its page
    glow, active nav item, primary buttons and hover rings. Movies are always
-   teal and shows always violet, wherever they appear. */
+   white and shows always violet, wherever they appear. */
 
 :root {
-  --c-dashboard: #34d1bf;
+  --c-dashboard: #e4e4e7;
   --c-discover: #a898ff;
   --c-library: #8be072;
   --c-wanted: #f5b544;
@@ -16,15 +16,15 @@
   --c-rose: #ff8fa3;
   --c-activity: #60a5fa;
   --c-settings: #93a4b8;
-  --c-profile: #34d1bf;
-  --c-about: #34d1bf;
-  --c-movie: #34d1bf;
+  --c-profile: #e4e4e7;
+  --c-about: #e4e4e7;
+  --c-movie: #e4e4e7;
   --c-tv: #a898ff;
   --on-sec: #0b0e13;
 }
 
 :root[data-theme='light'] {
-  --c-dashboard: #0b7a6f;
+  --c-dashboard: #3f3f46;
   --c-discover: #6a4fd8;
   --c-library: #2b7217;
   --c-wanted: #a84b06;
@@ -32,15 +32,15 @@
   --c-rose: #be185d;
   --c-activity: #1d4ed8;
   --c-settings: #475569;
-  --c-profile: #0b7a6f;
-  --c-about: #0b7a6f;
-  --c-movie: #0b7a6f;
+  --c-profile: #3f3f46;
+  --c-about: #3f3f46;
+  --c-movie: #3f3f46;
   --c-tv: #6a4fd8;
   --on-sec: #ffffff;
 }
 
 /* One colour for the whole app, as on the TV: the profile's accent (Cue's
-   teal unless the profile picked another) for buttons, chips, focus and the
+   soft white unless the profile picked another) for buttons, chips, focus and the
    glow behind each page. The section colours above stay for the little
    icons and tags that name a kind of thing (movies, shows, music). */
 .app-shell { --sec: var(--accent); }
@@ -402,9 +402,9 @@ a.hero-pill:hover { text-decoration: none; transform: translateY(-2px); }
 .mini-poster.kind-movie .mini-art { border-color: color-mix(in srgb, var(--c-movie) 45%, var(--border)); }
 
 /* ---- Calendar --------------------------------------------------------- */
-/* The calendar wears the brand teal (--accent). Status is a stripe on the
+/* The calendar wears the brand colour (--accent). Status is a stripe on the
    left of each entry; the kind (movie, show, album) is a badge with its own
-   symbol and colour: teal, violet and orange, as everywhere else in the app. */
+   symbol and colour: white, violet and orange, as everywhere else in the app. */
 .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .cal-head h3 { margin: 0 6px; min-width: 150px; font-family: var(--font-display); }
 .cal-legend { margin-left: auto; display: flex; align-items: center; gap: 8px 20px; font-size: 0.82rem; flex-wrap: wrap; color: var(--text); }
@@ -1329,7 +1329,7 @@ fieldset.group .card, fieldset.group table { max-width: 100%; }
 .card { min-width: 0; overflow-wrap: anywhere; }
 .card table { display: block; overflow-x: auto; }
 
-/* Avatar: one letter on the brand teal. */
+/* Avatar: one letter on the brand colour. */
 .avatar { background: var(--accent); color: var(--on-accent); border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--bg)); font-size: 1rem; font-weight: 700; }
 .avatar:hover, .avatar:focus-visible, .avatar[aria-expanded='true'] { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); }
 
@@ -2908,7 +2908,7 @@ a.bar-label:hover { color: var(--accent); }
 /* The Cue wordmark on the sign-in and sign-up cards (its own styles are in
    watch.css, which these pages don't load, so they're repeated here). */
 .auth-wordmark.cue-wordmark { display: inline-flex; align-items: center; line-height: 1; color: var(--text); }
-.auth-wordmark .cue-wordmark-svg { height: 3rem; width: auto; display: block; filter: drop-shadow(0 0 16px rgba(52, 209, 191, 0.4)); }
+.auth-wordmark .cue-wordmark-svg { height: 3rem; width: auto; display: block; filter: drop-shadow(0 0 16px rgba(228, 228, 231, 0.4)); }
 
 /* ==== Quiet pass: the manager as calm as Watch ===========================
    One product: no coloured stripe down the edge of a card (its icon and its

@@ -4,7 +4,7 @@ import type { IconName } from './components/Icon'
 // Each has its own soft colour so the list is easy to scan. Pages marked
 // `member` are open to every account; the rest are for administrators only.
 export const SETTINGS_NAV: { to: string; label: string; icon: IconName; color: string; member?: boolean }[] = [
-  { to: '/settings/streaming', label: 'Streaming', icon: 'play', color: '#34d1bf' },
+  { to: '/settings/streaming', label: 'Streaming', icon: 'play', color: '#e4e4e7' },
   { to: '/settings/modules', label: 'Media types', icon: 'grid', color: '#ff9f6b' },
   { to: '/settings/media', label: 'Folders and file names', icon: 'folder', color: '#7cc4f8' },
   { to: '/settings/quality', label: 'Quality', icon: 'star', color: '#f5c76a' },
@@ -45,7 +45,7 @@ export interface SettingsGroup {
 // its pages as indented items underneath, and every other entry stays closed,
 // so the sidebar stays short.
 const GROUPS: { key: string; label: string; icon: IconName; color: string; pages: string[] }[] = [
-  { key: 'streaming', label: 'Streaming', icon: 'play', color: '#34d1bf', pages: ['/settings/streaming'] },
+  { key: 'streaming', label: 'Streaming', icon: 'play', color: '#e4e4e7', pages: ['/settings/streaming'] },
   { key: 'modules', label: 'Media types', icon: 'grid', color: '#ff9f6b', pages: ['/settings/modules'] },
   { key: 'library', label: 'Library', icon: 'folder', color: '#7cc4f8', pages: ['/settings/media', '/settings/quality'] },
   { key: 'indexers', label: 'Indexers & Search', icon: 'search', color: '#a5b4fc', pages: ['/settings/indexers'] },
@@ -58,7 +58,7 @@ const GROUPS: { key: string; label: string; icon: IconName; color: string; pages
 
 // In streaming-only mode, the few settings a streaming app needs.
 const STREAMING_GROUPS: typeof GROUPS = [
-  { key: 'streaming', label: 'Streaming', icon: 'play', color: '#34d1bf', pages: ['/settings/streaming'] },
+  { key: 'streaming', label: 'Streaming', icon: 'play', color: '#e4e4e7', pages: ['/settings/streaming'] },
   { key: 'indexers', label: 'Torrent sites', icon: 'search', color: '#a5b4fc', pages: ['/settings/indexers'] },
   { key: 'metadata', label: 'Movie info and subtitles', icon: 'globe', color: '#c1acf7', pages: ['/settings/metadata', '/settings/subtitles'] },
   { key: 'profile', label: 'Accounts', icon: 'user', color: '#8fb8f5', pages: ['/settings/profile'] },

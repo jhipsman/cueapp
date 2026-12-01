@@ -60,7 +60,7 @@
   white-space: nowrap;
 }
 .term-mark {
-  color: #34d1bf;
+  color: #e4e4e7;
   text-align: center;
 }
 .term-text {
@@ -80,7 +80,7 @@
   height: 1em;
   margin-left: 3px;
   vertical-align: text-bottom;
-  background: #34d1bf;
+  background: #e4e4e7;
   animation: term-blink 1s steps(2, start) infinite;
 }
 @keyframes term-blink {

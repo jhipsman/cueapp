@@ -24,7 +24,7 @@ class TimeBar(context: Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
     private val loaded = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.cue_teal) }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x5534D1BF }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55E4E4E7 }
 
     // setAccent colors the bar and its knob's glow (the profile's color).
     fun setAccent(color: Int) {

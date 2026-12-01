@@ -1,10 +1,10 @@
 /* Get Cue on your TV (SetupTV.tsx): steps, each with a drawn TV screen. */
 .stv {
-  --teal: #34d1bf;
+  --cue: #e4e4e7;
   --dl: #f47a20; /* Downloader's orange */
   min-height: 100dvh;
   padding: max(28px, env(safe-area-inset-top)) 16px 48px;
-  background: radial-gradient(600px 360px at 85% -5%, rgba(52, 209, 191, 0.18), transparent 70%), #0d0f13;
+  background: radial-gradient(600px 360px at 85% -5%, rgba(228, 228, 231, 0.18), transparent 70%), #0d0f13;
   color: #f2f3f5;
   font-family: Inter, system-ui, sans-serif;
 }
@@ -21,7 +21,7 @@
 .stv-logo {
   width: 40px;
   height: 40px;
-  color: var(--teal);
+  color: var(--cue);
 }
 .stv h1 {
   margin: 4px 0 0;
@@ -87,8 +87,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--teal);
-  color: #06201d;
+  background: var(--cue);
+  color: #0b0b0c;
   font-weight: 800;
   font-size: 14px;
 }
@@ -129,7 +129,7 @@
 }
 .stv-path em {
   font-style: normal;
-  color: var(--teal);
+  color: var(--cue);
   margin: 0 2px;
 }
 .stv-foot {
@@ -252,7 +252,7 @@
   background: #fff;
 }
 .stv-toggle.on {
-  background: var(--teal);
+  background: var(--cue);
 }
 .stv-toggle.on::after {
   left: auto;
@@ -306,7 +306,7 @@
 .stv-mark {
   width: 9cqw;
   height: 9cqw;
-  color: var(--teal);
+  color: var(--cue);
 }
 .stv-dialog-buttons {
   display: flex;

@@ -17,8 +17,8 @@ import (
 // hosts: no tracking pixels, no scripts, no web fonts.
 
 const (
-	brandTeal   = "#34d1bf" // the logo colour
-	brandDark   = "#06201d" // text on the teal
+	brandColour = "#e4e4e7" // the logo colour
+	brandDark   = "#0b0b0c" // text on the brand colour
 	mailInk     = "#1c2b2a"
 	mailMuted   = "#5b6b69"
 	mailBorder  = "#e2e8e7"
@@ -27,13 +27,13 @@ const (
 )
 
 // kindAccent is the colour of the thin stripe under the header and of the
-// button: the brand teal, or a warm colour for the messages about problems.
+// button: the brand colour (soft white), or a warm colour for the messages about problems.
 func kindAccent(ev Event) string {
 	switch EventKind(ev.Type) {
 	case EventFailed, EventHealth, EventConflict:
 		return mailWarning
 	}
-	return brandTeal
+	return brandColour
 }
 
 // httpsURL returns u when it is a web address safe to put in a page, and ""
@@ -104,7 +104,7 @@ func RenderEmailHTML(ev Event) string {
 
 // buttonInk is the text colour that reads on the button.
 func buttonInk(bg string) string {
-	if bg == brandTeal {
+	if bg == brandColour {
 		return brandDark
 	}
 	return "#ffffff"
@@ -238,5 +238,5 @@ func eventColor(ev Event) int {
 	case EventConflict:
 		return 0xd97706
 	}
-	return 0x34d1bf
+	return 0xe4e4e7
 }

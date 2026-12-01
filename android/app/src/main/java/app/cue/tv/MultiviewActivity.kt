@@ -44,7 +44,7 @@ class MultiviewActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var server = ""
     private var token = ""
-    private var accent = 0xFF3DD6C6.toInt()
+    private var accent = 0xFFE4E4E7.toInt()
     private var channels = JSONArray()
     private var dp = 1f
     private var size = 2
