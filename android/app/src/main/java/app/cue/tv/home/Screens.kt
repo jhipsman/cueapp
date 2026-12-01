@@ -366,7 +366,7 @@ fun SignInScreen(api: CueApi, startProblem: String, changeServer: () -> Unit, do
                 // With a phone that's signed in: scan, tap, done.
                 Column(
                     Modifier.width(300.dp).clip(RoundedCornerShape(PanelCorner))
-                        .background(Brush.linearGradient(listOf(Color(0x2634D1BF), Color(0x0FFFFFFF))))
+                        .background(Brush.linearGradient(listOf(Color(0x26E4E4E7), Color(0x0FFFFFFF))))
                         .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(PanelCorner)).padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -534,7 +534,8 @@ fun avatarColor(avatar: String): Color = when (avatar.substringBefore('/')) {
     "blue" -> Color(0xFF3E63DD)
     "purple" -> Color(0xFF8E4EC6)
     "pink" -> Color(0xFFD6409F)
-    else -> Teal
+    "teal" -> Color(0xFF0F766E)
+    else -> Color(0xFF52525B) // grey, Cue's own
 }
 
 // ---- The side rail ----

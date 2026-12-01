@@ -261,7 +261,7 @@ private fun PhoneCard(url: String, code: String, modifier: Modifier = Modifier) 
     val qr = remember(url) { qrBitmap(url, 360) }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0x2234D1BF), Color(0x0FFFFFFF))))
+            .background(Brush.linearGradient(listOf(Color(0x22E4E4E7), Color(0x0FFFFFFF))))
             .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

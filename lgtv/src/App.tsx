@@ -230,7 +230,7 @@ function Main({ onProfiles, onSignedOut }: { onProfiles: () => void; onSignedOut
           ))}
         </div>
         <button className="rail-item rail-me" data-f="" data-k="me" onClick={onProfiles}>
-          {me ? <Avatar avatar={me.avatar} name={me.name} size={2.6} /> : <Avatar avatar="teal" name="?" size={2.6} />}
+          {me ? <Avatar avatar={me.avatar} name={me.name} size={2.6} /> : <Avatar avatar="grey" name="?" size={2.6} />}
           <span className="rail-label">{me ? `${me.name} · Switch` : 'Profiles'}</span>
         </button>
       </nav>

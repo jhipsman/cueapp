@@ -97,6 +97,7 @@ export function useFocusOnShow(when: unknown = 0) {
 }
 
 export const AVATAR_COLORS: Record<string, string> = {
+  grey: '#52525b',
   teal: '#0f766e',
   red: '#dc2626',
   blue: '#2563eb',
@@ -113,9 +114,9 @@ const ICONS: Record<string, string> = {
 
 // A profile's face: its colour, and its picture or first letter.
 export function Avatar({ avatar, name, size }: { avatar: string; name: string; size: number }) {
-  const [color, icon = ''] = (avatar || 'teal').split('/')
+  const [color, icon = ''] = (avatar || 'grey').split('/')
   return (
-    <span className="avatar" style={{ width: `${size}rem`, height: `${size}rem`, background: AVATAR_COLORS[color] ?? AVATAR_COLORS.teal, fontSize: `${size * 0.45}rem` }}>
+    <span className="avatar" style={{ width: `${size}rem`, height: `${size}rem`, background: AVATAR_COLORS[color] ?? AVATAR_COLORS.grey, fontSize: `${size * 0.45}rem` }}>
       {ICONS[icon] ?? (name.trim()[0] ?? '?').toUpperCase()}
     </span>
   )

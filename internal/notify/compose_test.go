@@ -158,7 +158,7 @@ func TestEmailHTMLEscapesAndLoadsNothingElse(t *testing.T) {
 	if strings.Contains(out, `width="1"`) || strings.Contains(out, `height="1"`) {
 		t.Error("looks like a tracking pixel")
 	}
-	for _, want := range []string{`alt="Cue"`, "#34d1bf", "Open in Cue", "You can choose which emails you get", "<table"} {
+	for _, want := range []string{`alt="Cue"`, "#e4e4e7", "Open in Cue", "You can choose which emails you get", "<table"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
