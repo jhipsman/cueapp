@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { api, type WatchCard } from '../api'
 import Icon from '../components/Icon'
@@ -28,6 +29,13 @@ export default function AskPage() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  // The bar at the bottom is drawn at Watch's root, outside the page: the
+  // page's arrival animation moves it with a transform, which would pin a
+  // fixed bar to the page (mid-screen) until the animation ends, then let it
+  // jump to the bottom. Found before the first paint, so it shows once, in place.
+  const page = useRef<HTMLDivElement>(null)
+  const [barHome, setBarHome] = useState<Element | null>(null)
+  useLayoutEffect(() => setBarHome(page.current?.closest('.wx') ?? document.body), [])
   const [error, setError] = useState('')
   const [listening, setListening] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -85,7 +93,7 @@ export default function AskPage() {
   }
 
   return (
-    <div className="wx-page wx-ask">
+    <div className="wx-page wx-ask" ref={page}>
       <div className="wx-ask-head">
         <span className="wx-ask-orb" aria-hidden="true">
           <Icon name="sparkles" size={22} />
@@ -132,32 +140,36 @@ export default function AskPage() {
         <div ref={end} />
       </div>
 
-      <div className="wx-ask-bar glass">
-        <div className="wx-ask-ideas">
-          {IDEAS.map((idea) => (
-            <button key={idea} disabled={!ready || busy} onClick={() => void send(idea)}>
-              {idea}
-            </button>
-          ))}
-        </div>
-        <form
-          className="wx-ask-input"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send(text)
-          }}
-        >
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Cue, or tell it what to play" disabled={!ready} maxLength={500} aria-label="Ask Cue" />
-          {Speech && (
-            <button type="button" className={`wx-ask-mic${listening ? ' on' : ''}`} onClick={listen} disabled={!ready} aria-label={listening ? 'Stop listening' : 'Speak'}>
-              <Icon name="mic" size={18} />
-            </button>
-          )}
-          <button type="submit" className="wx-ask-send" disabled={!ready || busy || !text.trim()} aria-label="Send">
-            <Icon name="send" size={18} />
-          </button>
-        </form>
-      </div>
+      {barHome &&
+        createPortal(
+          <div className="wx-ask-bar glass">
+            <div className="wx-ask-ideas">
+              {IDEAS.map((idea) => (
+                <button key={idea} disabled={!ready || busy} onClick={() => void send(idea)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+            <form
+              className="wx-ask-input"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void send(text)
+              }}
+            >
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Cue, or tell it what to play" disabled={!ready} maxLength={500} aria-label="Ask Cue" />
+              {Speech && (
+                <button type="button" className={`wx-ask-mic${listening ? ' on' : ''}`} onClick={listen} disabled={!ready} aria-label={listening ? 'Stop listening' : 'Speak'}>
+                  <Icon name="mic" size={18} />
+                </button>
+              )}
+              <button type="submit" className="wx-ask-send" disabled={!ready || busy || !text.trim()} aria-label="Send">
+                <Icon name="send" size={18} />
+              </button>
+            </form>
+          </div>,
+          barHome,
+        )}
     </div>
   )
 }
