@@ -21,21 +21,38 @@ const password = process.env.POLISH_PASSWORD ?? 'polish-walk-2026'
 mkdirSync(out, { recursive: true })
 
 // go moves to a Watch page the way a person does: by its link on screen
-// (the menu, a card), so the recording shows Cue's own page change. Only
-// when no such link is showing does it load the address.
+// (the menu, a card), so the recording shows Cue's own page change. A page
+// whose link isn't showing (Live TV, My List, Ask Cue are in the More menu)
+// is opened inside the app all the same (the router follows the address:
+// no reload), so the recording still shows Cue's change, not a fresh load.
 async function go(page, href) {
   const link = page.locator(`a[href="${href}"]:visible`).first()
   if (await link.count()) await link.click()
-  else await page.goto(base + href, { waitUntil: 'domcontentloaded' })
+  else await inApp(page, href)
 }
 
-// clickFirst opens the first visible link matching the selector (a title's
-// card, a service), else loads the fallback address.
+// inApp changes the address from inside the page and tells the router,
+// which shows the page as a link would.
+async function inApp(page, href) {
+  await page.evaluate((to) => {
+    window.history.pushState({}, '', to)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, href)
+}
+
+// clickFirst clicks the first visible element matching the selector (a
+// title's card, a service), else opens the fallback address in the app. A
+// step that had to is noted in errors.json (kind "walk"), so a walk that no
+// longer finds what it clicks shows up in the morning review.
 async function clickFirst(page, selector, fallback) {
   const link = page.locator(selector).filter({ visible: true }).first()
   if (await link.count()) await link.click()
-  else await page.goto(base + fallback, { waitUntil: 'domcontentloaded' })
+  else {
+    walkNotes.push(`nothing to click for ${selector}: opened ${fallback}`)
+    await inApp(page, fallback)
+  }
 }
+const walkNotes = []
 
 // Where to go, in order: [name, how]. A string is a path (loaded); a
 // function acts on the page. The walk is Watch, the streaming side people
@@ -50,7 +67,8 @@ const STEPS = [
   }],
   ['movies', (page) => go(page, '/watch/movies')],
   ['shows', (page) => go(page, '/watch/shows')],
-  ['open-a-title', (page) => clickFirst(page, 'a[href^="/watch/movie/"], a[href^="/watch/tv/"]', '/watch/movie/9302')],
+  // Watch's title cards are buttons (.wx-card), each opening its title's page.
+  ['open-a-title', (page) => clickFirst(page, '.wx-card, a[href^="/watch/movie/"], a[href^="/watch/tv/"]', '/watch/movie/9302')],
   ['back', async (page) => page.goBack()],
   ['live-tv', (page) => go(page, '/watch/live')],
   ['browse', (page) => go(page, '/watch/browse')],
@@ -110,6 +128,7 @@ for (const [vpName, viewport] of VIEWPORTS) {
     } catch (e) {
       errors.push({ viewport: vpName, url: page.url(), kind: 'step', text: `${name}: ${e.message}` })
     }
+    for (const note of walkNotes.splice(0)) errors.push({ viewport: vpName, url: page.url(), kind: 'walk', text: `${name}: ${note}` })
     // Let the motion play out, then keep a still of where it settled.
     await page.waitForTimeout(1600)
     await page.screenshot({ path: path.join(dir, `${String(marks[vpName].length + 1).padStart(2, '0')}-${name}.png`) })
