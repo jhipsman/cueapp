@@ -85,7 +85,7 @@ object CueTheme {
     }
 }
 
-val CueTeal = Color(0xFF34D1BF)
+val CueTeal = Color(0xFFE4E4E7)
 // Cue's own colour now: a soft white on graphite greys.
 val CueWhite = Color(0xFFE4E4E7)
 

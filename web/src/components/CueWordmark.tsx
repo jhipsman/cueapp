@@ -1,5 +1,5 @@
 // The Cue logo: the mark (an even ring round a soft play button, in Cue's
-// teal) and "cue" in Sora Bold, drawn as shapes so it looks the same
+// soft white, as Cue is now) and "cue" in Sora Bold, drawn as shapes so it looks the same
 // everywhere. The letters take the text colour (currentColor).
 export default function CueWordmark({ className }: { className?: string }) {
   return (
@@ -7,8 +7,8 @@ export default function CueWordmark({ className }: { className?: string }) {
       <svg viewBox="0 0 652 256" aria-hidden="true" className="cue-wordmark-svg">
         <defs>
           <linearGradient id="cue-wm-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" style={{ stopColor: 'var(--wx-accent-hi, #5eead4)' }} />
-            <stop offset="1" style={{ stopColor: 'var(--wx-accent-lo, #22b3a2)' }} />
+            <stop offset="0" style={{ stopColor: 'var(--wx-accent-hi, #f4f4f5)' }} />
+            <stop offset="1" style={{ stopColor: 'var(--wx-accent-lo, #a1a1aa)' }} />
           </linearGradient>
         </defs>
         <path d="M206.77,198.93 A106,106 0 1 1 206.77,57.07 A21.0,21.0 0 0 1 175.56,85.18 A64,64 0 1 0 175.56,170.82 A21.0,21.0 0 0 1 206.77,198.93 Z M115.76,106.20 Q115.76,95.00 125.60,100.35 L166.64,122.65 Q176.48,128.00 166.64,133.35 L125.60,155.65 Q115.76,161.00 115.76,149.80 Z" fill="url(#cue-wm-grad)" />

@@ -36,8 +36,9 @@ type Profile struct {
 // before stops working.
 func (p Profile) Secret() string { return p.secret }
 
-// AvatarColors are the avatars' colors to choose from.
-var AvatarColors = []string{"teal", "red", "blue", "purple", "orange", "green", "pink", "yellow"}
+// AvatarColors are the avatars' colors to choose from; the first (Cue's
+// grey) is a new profile's.
+var AvatarColors = []string{"grey", "teal", "red", "blue", "purple", "orange", "green", "pink", "yellow"}
 
 // AvatarIcons are the pictures a profile can wear on its color, so people
 // tell their profiles apart at a glance; without one it shows its initial.

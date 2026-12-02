@@ -7,9 +7,9 @@ func TestCleanAvatar(t *testing.T) {
 		"red":          "red",
 		"red/fox":      "red/fox",
 		"red/dragon":   "red",      // not a picture Cue has
-		"mauve/fox":    "teal/fox", // not a color Cue has
-		"":             "teal",
-		"/rocket":      "teal/rocket",
+		"mauve/fox":    "grey/fox", // not a color Cue has (its first: grey)
+		"":             "grey",
+		"/rocket":      "grey/rocket",
 		"blue/fox/cat": "blue",
 	} {
 		if got := cleanAvatar(in); got != want {

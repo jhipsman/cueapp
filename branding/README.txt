@@ -1,6 +1,6 @@
 CUE BRAND KIT
 
-cue-mark.svg                  the mark: a C around a play button, in Cue teal
+cue-mark.svg                  the mark: a C around a play button, in Cue white (on dark) or graphite (on light)
 cue-icon-512.png              the app icon tile (used for Docker, Unraid and app store icons)
 cue-lockup-dark.svg           horizontal lockup for dark backgrounds
 cue-lockup-light.svg          horizontal lockup for light backgrounds

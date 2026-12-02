@@ -40,7 +40,10 @@ afford.
 | Live | `#D7263D` (badge), `#FF6B6B` (label) | — | in `Launcher.kt` | — |
 
 Profiles may choose another accent and a background (black, midnight,
-slate, tinted); graphite (`#0B0B0C` / `#171719`) is the default.
+slate, tinted); graphite (`#0B0B0C` / `#171719`) is the default. The Cue mark (the
+logo, the app icons, the favicon) is Cue white on dark and graphite
+(`#3F3F46`) on light; it was teal and is no longer. A new profile's picture
+is grey (`#52525B`); teal stays one of the colours to choose.
 
 ## Type
 

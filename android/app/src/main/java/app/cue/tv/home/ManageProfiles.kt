@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 // and color, a new one, or one removed. Only from the account's main profile
 // (the server says so otherwise). PINs are set on the web.
 
-private val avatarColors = listOf("teal", "red", "blue", "purple", "orange", "green", "pink", "yellow")
+private val avatarColors = listOf("grey", "teal", "red", "blue", "purple", "orange", "green", "pink", "yellow")
 private const val MAX_PROFILES = 6
 
 @Composable

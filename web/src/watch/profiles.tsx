@@ -16,10 +16,11 @@ export const AVATAR_ICONS: Record<string, string> = {
 // avatarParts splits "teal/fox" into its color and picture ("" for none).
 export function avatarParts(avatar: string): { color: string; icon: string } {
   const [color, icon = ''] = avatar.split('/')
-  return { color: color || 'teal', icon: AVATAR_ICONS[icon] ? icon : '' }
+  return { color: color || 'grey', icon: AVATAR_ICONS[icon] ? icon : '' }
 }
 
 export const AVATAR_COLORS: Record<string, string> = {
+  grey: '#52525b',
   teal: '#0f766e',
   red: '#dc2626',
   blue: '#2563eb',
@@ -90,7 +91,7 @@ export function Avatar({ profile, size = 40 }: { profile: Pick<WatchProfile, 'na
   return (
     <span
       className={`wx-avatar${icon ? ' pic' : ''}`}
-      style={{ width: size, height: size, fontSize: size * (icon ? 0.62 : 0.48), background: AVATAR_COLORS[color] ?? AVATAR_COLORS.teal }}
+      style={{ width: size, height: size, fontSize: size * (icon ? 0.62 : 0.48), background: AVATAR_COLORS[color] ?? AVATAR_COLORS.grey }}
       aria-hidden="true"
     >
       {icon ? AVATAR_ICONS[icon] : (profile.name.trim()[0] ?? '?').toUpperCase()}

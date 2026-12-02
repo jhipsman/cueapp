@@ -67,12 +67,12 @@ html.watch-mode body {
   height: 1.7rem;
   width: auto;
   display: block;
-  filter: var(--wx-glow-filter, drop-shadow(0 0 10px rgba(52, 209, 191, 0.35)));
+  filter: var(--wx-glow-filter, drop-shadow(0 0 10px rgba(228, 228, 231, 0.35)));
 }
 .wx-brand-mark {
   width: 30px;
   height: 30px;
-  color: var(--wx-accent, #34d1bf); /* the Cue mark's color */
+  color: var(--wx-accent, #e4e4e7); /* the Cue mark's color */
 }
 .wx-links {
   display: flex;
@@ -4473,17 +4473,17 @@ html.tv-mode .wx-card:focus .wx-card-sub {
   align-content: start;
   gap: 18px;
   padding: max(56px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 40px max(20px, env(safe-area-inset-left));
-  background: radial-gradient(500px 360px at 80% 0%, color-mix(in srgb, var(--wx-accent, #34d1bf) 22%, transparent), transparent 70%), rgb(var(--wx-bg-rgb, 16, 17, 20));
+  background: radial-gradient(500px 360px at 80% 0%, color-mix(in srgb, var(--wx-accent, #e4e4e7) 22%, transparent), transparent 70%), rgb(var(--wx-bg-rgb, 16, 17, 20));
 }
 .wx-remote > * { min-width: 0 }
-.wx-remote-kicker { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--wx-accent, #34d1bf); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase }
+.wx-remote-kicker { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--wx-accent, #e4e4e7); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase }
 .wx-remote h1 { margin: 0 0 6px; font-size: clamp(30px, 8vw, 44px); line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance }
 .wx-remote-field { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 18px; height: 64px; border-radius: 18px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.6) }
-.wx-remote-field:focus-within { border-color: var(--wx-accent, #34d1bf); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wx-accent, #34d1bf) 22%, transparent) }
+.wx-remote-field:focus-within { border-color: var(--wx-accent, #e4e4e7); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wx-accent, #e4e4e7) 22%, transparent) }
 .wx-remote-field { width: 100%; box-sizing: border-box }
 .wx-remote .wx-remote-field input { flex: 1; min-width: 0; width: auto; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: none; color: #fff; font-size: 20px; -webkit-appearance: none; appearance: none }
 .wx-remote-clear { border: 0; background: rgba(255, 255, 255, 0.1); color: #fff; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center }
-.wx-remote-mic { justify-self: start; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 999px; padding: 14px 22px 14px 16px; background: var(--wx-accent, #34d1bf); color: #04201c; font-size: 16px; font-weight: 700 }
+.wx-remote-mic { justify-self: start; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 999px; padding: 14px 22px 14px 16px; background: var(--wx-accent, #e4e4e7); color: #04201c; font-size: 16px; font-weight: 700 }
 .wx-remote-mic-dot { width: 14px; height: 14px; border-radius: 50%; background: #04201c }
 .wx-remote-mic.on { background: #ff5a6e; color: #fff }
 .wx-remote-mic.on .wx-remote-mic-dot { background: #fff; animation: wx-remote-pulse 1s ease-in-out infinite }
@@ -4552,7 +4552,7 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 30px 80px -20px rgba(0, 0, 0, 0.7),
-    0 0 120px -40px rgba(var(--wx-accent-rgb, 52, 209, 191), 0.35);
+    0 0 120px -40px rgba(var(--wx-accent-rgb, 228, 228, 231), 0.35);
   background-clip: padding-box;
   animation: wx-tour-in 0.5s var(--wx-settle) both;
 }
@@ -4871,8 +4871,8 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
   color: rgba(255, 255, 255, 0.45);
 }
 .wx-tour-pop-item.lit {
-  background: rgba(var(--wx-accent-rgb, 52, 209, 191), 0.18);
-  box-shadow: inset 0 0 0 1px rgba(var(--wx-accent-rgb, 52, 209, 191), 0.55);
+  background: rgba(var(--wx-accent-rgb, 228, 228, 231), 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--wx-accent-rgb, 228, 228, 231), 0.55);
   font-weight: 600;
 }
 .wx-tour-pop-item small {
@@ -4991,7 +4991,7 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
   margin: 22% auto 0;
   border-radius: 50%;
   background: var(--wx-accent);
-  box-shadow: 0 0 0 6px rgba(var(--wx-accent-rgb, 52, 209, 191), 0.2);
+  box-shadow: 0 0 0 6px rgba(var(--wx-accent-rgb, 228, 228, 231), 0.2);
 }
 .wx-tour-handset-hits {
   display: grid;
@@ -5012,14 +5012,14 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
 .wx-tour-screen.welcome {
   display: grid;
   place-items: center;
-  background: radial-gradient(80% 90% at 50% 100%, rgba(var(--wx-accent-rgb, 52, 209, 191), 0.16), transparent 70%), #07080b;
+  background: radial-gradient(80% 90% at 50% 100%, rgba(var(--wx-accent-rgb, 228, 228, 231), 0.16), transparent 70%), #07080b;
 }
 .wx-tour-glow {
   position: absolute;
   width: 46%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(rgba(var(--wx-accent-rgb, 52, 209, 191), 0.45), transparent 65%);
+  background: radial-gradient(rgba(var(--wx-accent-rgb, 228, 228, 231), 0.45), transparent 65%);
   filter: blur(10px);
   animation: wx-tour-breathe 3.6s ease-in-out infinite alternate;
 }
@@ -5034,7 +5034,7 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
   width: 22%;
   height: auto;
   color: var(--wx-accent);
-  filter: drop-shadow(0 0 18px rgba(var(--wx-accent-rgb, 52, 209, 191), 0.5));
+  filter: drop-shadow(0 0 18px rgba(var(--wx-accent-rgb, 228, 228, 231), 0.5));
   animation: wx-tour-pop 0.7s 0.1s var(--wx-settle) both;
 }
 .wx-tour-tiles {

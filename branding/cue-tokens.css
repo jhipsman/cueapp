@@ -5,8 +5,8 @@
 
 :root {
   /* ── Brand (theme-independent) ─────────────────────────────── */
-  --brand-teal:        #34D1BF;  /* Vitrine teal — the mark on dark */
-  --brand-teal-deep:   #0B7A6F;  /* Deep teal — the mark on light */
+  --brand-teal:        #e4e4e7;  /* Cue white — the mark on dark (it was teal) */
+  --brand-teal-deep:   #3f3f46;  /* Graphite — the mark on light */
   --brand-glint:       #B8F3EA;  /* Glass glint on dark */
   --brand-glint-light: #7FE3D6;  /* Glass glint on light */
   --brand-tile:        #161A21;  /* App-icon tile */
@@ -25,12 +25,12 @@
   --text:          #E8EAED;
   --text-muted:    #8B93A1;
 
-  --accent:          #34D1BF;   /* primary buttons, active nav, stat numbers, links */
-  --accent-hover:    #5EDDCF;
-  --accent-pressed:  #22B3A2;
-  --accent-subtle:   rgba(52, 209, 191, 0.12); /* active nav bg, selected rows */
-  --on-accent:       #06201D;   /* text/icons on accent fills */
-  --focus-ring:      rgba(52, 209, 191, 0.45);
+  --accent:          #e4e4e7;   /* primary buttons, active nav, stat numbers, links */
+  --accent-hover:    #f4f4f5;
+  --accent-pressed:  #a1a1aa;
+  --accent-subtle:   rgba(228, 228, 231, 0.12); /* active nav bg, selected rows */
+  --on-accent:       #0b0b0c;   /* text/icons on accent fills */
+  --focus-ring:      rgba(228, 228, 231, 0.45);
 
   --accent-2:        #A898FF;   /* secondary accent: tags, collections, TV (later) */
   --accent-2-subtle: rgba(168, 152, 255, 0.14);
@@ -51,7 +51,7 @@
   --text:          #1B1F26;
   --text-muted:    #5B6270;
 
-  --accent:          #0B7A6F;
+  --accent:          #3f3f46;
   --accent-hover:    #096B61;
   --accent-pressed:  #075A52;
   --accent-subtle:   rgba(11, 122, 111, 0.10);
