@@ -295,7 +295,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        keepAwake(true) // starting to play; paused, the TV may sleep (see keepAwake)
         info = JSONObject(intent.getStringExtra(EXTRA_JSON) ?: "{}")
         server = intent.getStringExtra(EXTRA_SERVER) ?: ""
         live = info.optBoolean("live")
@@ -435,6 +435,11 @@ class PlayerActivity : Activity() {
                 matchRefreshRate()
                 hideStartScreen()
             }
+
+            // Paused, the TV is let go: its own screensaver comes after its
+            // usual wait, instead of the paused picture staying on screen.
+            // Playing (or waiting to play), it stays awake.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = keepAwake(playWhenReady)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
@@ -2756,6 +2761,13 @@ class PlayerActivity : Activity() {
     override fun finish() {
         super.finish()
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
+
+    // keepAwake keeps the TV from sleeping (or starting its screensaver) while
+    // something plays; paused, the TV's own timer runs again.
+    private fun keepAwake(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun onStop() {
