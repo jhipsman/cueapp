@@ -9395,3 +9395,123 @@ button.wx-switch.on:hover {
 .wx-mv-note.problem {
   font-size: 0.85rem;
 }
+
+/* Up next, at the credits: the picture steps back into the left half and
+   the next episode counts down beside it. */
+.wx-player video {
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wx-player.postplay video {
+  transform: translateX(-23%) scale(0.5);
+}
+.wx-player.postplay .vx {
+  opacity: 0;
+  pointer-events: none;
+}
+.wx-upnext {
+  position: absolute;
+  right: max(24px, 5vw);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(380px, 40vw);
+  z-index: 4;
+  animation: wx-upnext-in 0.35s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.wx-upnext img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+  background: #1a1b1f;
+  margin-bottom: 14px;
+}
+.wx-upnext small {
+  color: var(--wx-dim);
+  font-weight: 600;
+}
+.wx-upnext-code {
+  color: var(--wx-dim);
+  margin-top: 4px;
+}
+.wx-upnext h2 {
+  margin: 2px 0 0;
+  font-size: 1.4rem;
+}
+.wx-upnext p {
+  color: var(--wx-dim);
+  margin: 8px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.wx-upnext .wx-next-actions {
+  margin-top: 16px;
+}
+.wx-upnext-go {
+  position: relative;
+  overflow: hidden;
+}
+.wx-upnext-go > :not(.wx-upnext-fill) {
+  position: relative;
+}
+.wx-upnext-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.18);
+  transform-origin: left;
+  animation-name: wx-upnext-fill;
+  animation-duration: var(--fill, 10s);
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+/* The count is the one animation Light mode keeps: it is the time left. */
+html.lite .wx-player .wx-upnext-fill {
+  animation-duration: var(--fill, 10s) !important;
+}
+@keyframes wx-upnext-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes wx-upnext-in {
+  from {
+    opacity: 0;
+    transform: translate(24px, -50%);
+  }
+}
+.wx-player-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+}
+@media (max-width: 700px) {
+  .wx-player.postplay video {
+    transform: translateY(-25%) scale(0.6);
+  }
+  .wx-upnext {
+    top: auto;
+    bottom: 24px;
+    transform: none;
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+  .wx-upnext img {
+    display: none;
+  }
+  @keyframes wx-upnext-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

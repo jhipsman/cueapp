@@ -1,6 +1,6 @@
 import { usePrefs } from './prefs'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, browserCantOpen, profileToken, type PlayAnswer, type PrepareStatus, type WatchKind, type WatchCard, type WatchEpisode, type WatchSkips } from '../api'
 import Icon from '../components/Icon'
 import { useDocumentTitle } from '../documentTitle'
@@ -105,6 +105,8 @@ const STILL_WATCHING_AFTER = 3
 export default function PlayerPage() {
   const params = useParams()
   const navigate = useNavigate()
+  // Arriving from Up next: its still holds the screen while the episode starts.
+  const arrivedStill = (useLocation().state as { still?: string } | null)?.still
   const prefs = usePrefs()
   // A watch party (party.tsx): ?party=CODE in the address.
   const [search, setSearch] = useSearchParams()
@@ -171,6 +173,12 @@ export default function PlayerPage() {
   // The next episode's card, offered at the credits; it only counts down
   // (and plays by itself) once this episode has really ended.
   const [offerNext, setOfferNext] = useState(false)
+  // Up next, at the credits: the picture steps back to the left and the
+  // next episode counts down beside it, then plays straight on (as on the
+  // TV). Watch credits puts the picture back for the rest of the episode.
+  const [postPlay, setPostPlay] = useState(0) // its count, in seconds (0: not showing)
+  const watchedCredits = useRef(false)
+  const [paused, setPaused] = useState(false)
   // A film that's part of a series: the next one, offered at the end.
   const [nextFilm, setNextFilm] = useState<WatchCard | null>(null)
   const skipSeen = useRef({ key: '', at: 0 })
@@ -232,6 +240,8 @@ export default function PlayerPage() {
     setCountdown(null)
     setStillWatching(false)
     setOfferNext(false)
+    setPostPlay(0)
+    watchedCredits.current = false
     setNextFilm(null)
     setNote('')
     resumeAt.current = 0
@@ -414,14 +424,16 @@ export default function PlayerPage() {
   // The next-episode countdown.
   useEffect(() => {
     if (countdown === null || !next) return
+    // Up next waits while the credits are paused.
+    if (postPlay > 0 && paused && countdown > 0) return
     if (countdown <= 0) {
       autoInARow++
-      navigate(withParty(playHref('tv', tmdbId, next.season, next.episode)), { replace: true })
+      navigate(withParty(playHref('tv', tmdbId, next.season, next.episode)), { replace: true, state: { still: next.stillUrl } })
       return
     }
     const t = setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000)
     return () => clearTimeout(t)
-  }, [countdown, next, navigate, tmdbId])
+  }, [countdown, next, navigate, tmdbId, postPlay, paused])
 
   // Some versions carry sound a browser can't play (Dolby, DTS, TrueHD):
   // the picture plays in silence. A few seconds in, if no sound has been
@@ -605,9 +617,20 @@ export default function PlayerPage() {
           .watchNext(tmdbId, season, episode)
           .then((n) => {
             setNext(n)
-            setOfferNext(true)
+            // With autoplay on, Up next takes over below instead.
+            if (!autoUpNext()) setOfferNext(true)
           })
           .catch(() => undefined)
+      }
+      // Up next: from the credits, or the last seconds where they aren't known.
+      const all = conv ? conv.duration : v.duration
+      const left = all && isFinite(all) ? all - at : 0
+      const from = creditsOk ? creditsAt : all - NEXT_COUNTDOWN
+      if (kind === 'tv' && next && !postPlay && countdown === null && !watchedCredits.current && autoUpNext() && !v.paused && left > 2 && at >= from) {
+        setOfferNext(false)
+        const secs = Math.min(NEXT_COUNTDOWN, Math.floor(left))
+        setPostPlay(secs)
+        setCountdown(secs)
       }
     }
     const total = conv ? conv.duration : v?.duration
@@ -624,6 +647,11 @@ export default function PlayerPage() {
   // With Settings > Playback > Autoplay off, it's only offered.
   function onEnded() {
     save()
+    // Up next was counting down over the credits: the next one plays now.
+    if (postPlay > 0 && next) {
+      setCountdown(0)
+      return
+    }
     if (kind === 'movie') {
       api
         .watchTitle('movie', tmdbId)
@@ -852,6 +880,12 @@ export default function PlayerPage() {
     }
   }
 
+  // Up next plays on by itself: autoplay is on and someone has been
+  // around lately (else "Still watching?" asks at the end, as before).
+  function autoUpNext() {
+    return prefs.on('autoplayNext') && (autoInARow < STILL_WATCHING_AFTER || !!partyCode)
+  }
+
   const nextEpisode = () =>
     api
       .watchNext(tmdbId, season, episode)
@@ -868,7 +902,7 @@ export default function PlayerPage() {
   const yt = answer && !error ? answer.youtube : undefined
   const playing = answer && !error && !onTV() && !yt
   return (
-    <div className={`wx-player${partyCode && partyOpen ? ' with-party' : ''}${listenOnly ? ' listen-only' : ''}`} ref={shell}>
+    <div className={`wx-player${partyCode && partyOpen ? ' with-party' : ''}${listenOnly ? ' listen-only' : ''}${postPlay > 0 ? ' postplay' : ''}`} ref={shell}>
       {listenOnly && answer && (
         <div className="wx-listen-card">
           <Icon name="headphones" size={44} />
@@ -900,6 +934,7 @@ export default function PlayerPage() {
         </div>
       )}
 
+      {!answer && !error && arrivedStill && <img className="wx-player-still" src={arrivedStill} alt="" />}
       {!answer && !error && <Spinner label="Finding the best version to play…" />}
       {error && (
         <div className="wx-player-center">
@@ -949,7 +984,11 @@ export default function PlayerPage() {
             onLoadedMetadata={onLoaded}
             onTimeUpdate={onTime}
             onSeeking={onSeeking}
-            onPause={save}
+            onPause={() => {
+              setPaused(true)
+              save()
+            }}
+            onPlay={() => setPaused(false)}
             onEnded={onEnded}
             onPlaying={() => {
               started.current = src
@@ -1221,7 +1260,38 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {next && (countdown !== null || offerNext) && (
+      {next && postPlay > 0 && countdown !== null && (
+        <div className="wx-upnext" role="dialog" aria-label="Up next">
+          {next.stillUrl && <img src={next.stillUrl} alt="" />}
+          <small>Up next</small>
+          <div className="wx-upnext-code">{epCode(next.season, next.episode)}</div>
+          <h2>{next.title}</h2>
+          {next.overview && <p>{next.overview}</p>}
+          <div className="wx-next-actions">
+            <button className="wx-btn play wx-upnext-go" onClick={() => setCountdown(0)} autoFocus>
+              <span
+                className="wx-upnext-fill"
+                style={{ '--fill': `${postPlay}s`, animationPlayState: paused ? 'paused' : 'running' } as CSSProperties}
+                key={`${next.season}-${next.episode}`}
+                aria-hidden="true"
+              />
+              <Icon name="play" size={16} /> Next episode
+            </button>
+            <button
+              className="wx-btn"
+              onClick={() => {
+                watchedCredits.current = true
+                setPostPlay(0)
+                setCountdown(null)
+              }}
+            >
+              Watch credits
+            </button>
+          </div>
+        </div>
+      )}
+
+      {next && postPlay === 0 && (countdown !== null || offerNext) && (
         <div className="wx-next">
           {next.stillUrl && <img src={next.stillUrl} alt="" />}
           <div className="wx-next-body">

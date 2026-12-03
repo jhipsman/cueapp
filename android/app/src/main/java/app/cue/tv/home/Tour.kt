@@ -102,7 +102,7 @@ private val slides = listOf(
         "BINGE-FRIENDLY", "Skip the intro, roll into the next",
         words(
             "", "Skip intro", " shows as an episode starts: just press OK. ", "Next episode",
-            " is always on the bar, and when an episode ends the next one plays after a short countdown.",
+            " is always on the bar, and as the credits start the next one counts down beside them and plays straight on.",
         ),
     ) { SkipArt() },
     TourSlide(
