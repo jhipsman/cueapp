@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect } from 'react'
+import { pieceOrWait } from '../stale'
 import { Route, Routes } from 'react-router-dom'
 import Shelf from './Shelf'
 import './bookshelf.css'
 
 // The reader brings in the EPUB library, so it loads only when a book is opened.
-const Reader = lazy(() => import('./Reader'))
-const Player = lazy(() => import('./Player'))
+const Reader = lazy(() => import('./Reader').then(pieceOrWait))
+const Player = lazy(() => import('./Player').then(pieceOrWait))
 
 // Cue Books: reading and listening, as an app of its own. It has no
 // Cue sidebar, its own name and icon when installed (its own web app

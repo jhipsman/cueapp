@@ -28,6 +28,15 @@ func frontendHandler() http.Handler {
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := fs.Stat(sub, trimLeadingSlash(r.URL.Path)); err != nil {
+			// A missing built file (asked for by a page from before an
+			// update) is a 404, not the app's page: served as the page, a
+			// browser rejects it as "text/html is not a valid JavaScript
+			// MIME type" instead of the page seeing a plain failed load.
+			if strings.HasPrefix(r.URL.Path, "/assets/") {
+				w.Header().Set("Cache-Control", "no-store")
+				http.NotFound(w, r)
+				return
+			}
 			if r.URL.Path == "/bookshelf" || strings.HasPrefix(r.URL.Path, "/bookshelf/") {
 				// Cue Books installs as an app of its own: the same
 				// page, with its own name and web app manifest.
