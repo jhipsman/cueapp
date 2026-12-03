@@ -389,9 +389,6 @@ class PlayerActivity : Activity() {
                 marginEnd = px(44)
                 bottomMargin = px(112)
             })
-            val un = buildUpNext()
-            upNext = un
-            addView(un, FrameLayout.LayoutParams(MATCH, MATCH))
             val floats = FrameLayout(this@PlayerActivity)
             partyFloats = floats
             addView(floats, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -425,8 +422,6 @@ class PlayerActivity : Activity() {
                 if (state == Player.STATE_ENDED) {
                     when {
                         live -> end("error", "The channel stopped.")
-                        // Up next was counting down over the credits: it plays now.
-                        upNextShowing() -> upNextDone()
                         // The next episode is ready: a short count here, then it plays
                         // in this player (no trip back to Home).
                         nextReady != null && countdownLeft < 0 && !partyFollower() -> startNextCountdown()
@@ -458,9 +453,6 @@ class PlayerActivity : Activity() {
                 showSoftly(pauseBadge, paused, pop = true)
                 pauseDim?.let { showSoftly(it, paused) }
                 if (!isPlaying) cancelCountdown()
-                // Up next's count waits while the credits are paused (or buffering).
-                upNextRun?.let { if (isPlaying) it.resume() else it.pause() }
-                if (upNextShowing()) return
                 if (paused) showControls() else scheduleHide()
             }
 
@@ -1417,7 +1409,6 @@ class PlayerActivity : Activity() {
         // From five minutes before the end (or the credits), the next episode
         // is found, so moving on is instant.
         if (isShow && !live && !catchup && dur > 0 && (nearEnd || dur - pos < 5 * 60_000)) prepareNext()
-        maybeUpNext(pos, dur, if (creditsOk) credits else 0L)
         updateSkip(pos)
     }
 
@@ -1632,19 +1623,6 @@ class PlayerActivity : Activity() {
             code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) {
             cancelCountdown()
         }
-        // Up next: left and right move between its two buttons and OK
-        // presses one; Back is Watch credits. Play/pause works as ever.
-        if (upNextShowing()) {
-            when (code) {
-                KeyEvent.KEYCODE_BACK -> {
-                    if (event.action == KeyEvent.ACTION_UP) watchCredits()
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
-                    return super.dispatchKeyEvent(event)
-            }
-        }
         if (code == KeyEvent.KEYCODE_BACK && guideShowing()) {
             if (event.action == KeyEvent.ACTION_UP) hideGuide()
             return true
@@ -1671,7 +1649,7 @@ class PlayerActivity : Activity() {
             // Keys that do the same with the controls showing or not.
             when (code) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                    togglePlay(); if (!upNextShowing()) showControls(); return true
+                    togglePlay(); showControls(); return true
                 }
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000); showControls(timeBar); return true }
                 KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); showControls(timeBar); return true }
@@ -1762,7 +1740,7 @@ class PlayerActivity : Activity() {
         val (label, to) = when {
             sane(recapStart, recapEnd) && pos >= recapStart && pos < recapEnd - 2000 -> "Skip recap" to recapEnd
             sane(introStart, introEnd) && pos >= introStart && pos < introEnd - 2000 -> "Skip intro" to introEnd
-            nearEnd && !upNextShowing() -> "Next episode" to NEXT
+            nearEnd -> "Next episode" to NEXT
             else -> "" to 0L
         }
         val key = "$label@$to"
@@ -1772,7 +1750,8 @@ class PlayerActivity : Activity() {
                 hideSkip()
                 return
             }
-            if (skipButton.visibility == View.VISIBLE && now - skipShownAt > 8_000) {
+            // Next episode stays through the credits; Skip intro / recap go after a few seconds.
+            if (skipButton.visibility == View.VISIBLE && to != NEXT && now - skipShownAt > 8_000) {
                 skipDismissed = key
                 hideSkip()
                 return
@@ -1924,9 +1903,6 @@ class PlayerActivity : Activity() {
             val ns = n.optInt("season")
             val ne = n.optInt("episode")
             if (ne < 1) return@Thread
-            // What Up next shows at the credits: the episode's still, name and story.
-            val card = JSONObject().put("code", "S$ns:E$ne").put("name", n.optString("title"))
-                .put("about", n.optString("overview")).put("still", n.optString("stillUrl"))
             val a = getJson("/api/play/tmdb/tv/$id/$ns/$ne?option=1" + (if (partyCode.isNotEmpty()) "&party=$partyCode" else "")) ?: return@Thread
             if (a.optString("url").isEmpty() || a.optString("youtube").isNotEmpty()) return@Thread
             val label = "S$ns:E$ne"
@@ -1945,7 +1921,6 @@ class PlayerActivity : Activity() {
                 // The new episode's skip times come once it's playing (fetchSkips).
                 .put("introStart", 0.0).put("introEnd", 0.0).put("recapStart", 0.0).put("recapEnd", 0.0)
                 .put("creditsStart", 0.0).put("creditsFromEnd", 0.0)
-                .put("upNext", card)
             // Kept only while the episode it follows is still the one playing.
             main.post { if (!finished && info.optInt("season") == s && info.optInt("episode") == e) nextReady = j }
         }.start()
@@ -1989,9 +1964,6 @@ class PlayerActivity : Activity() {
         }
         cancelCountdown()
         hideSkip()
-        // Up next fades as the picture does; the picture is full size again
-        // behind the black, so the new episode starts full screen.
-        closeUpNext(grow = false)
         saveProgress()
         nextReady = null
         // Nothing is prepared while the old episode is still loaded (during
@@ -2013,8 +1985,6 @@ class PlayerActivity : Activity() {
             skipTo = 0
             skipsAsked = false
             nearEnd = false
-            upNextSkipped = false
-            sizeVideo(1f, animate = false)
             externalSubs = false
             hasOther = info.optBoolean("hasOther")
             otherButton?.visibility = if (hasOther) View.VISIBLE else View.GONE
@@ -2031,240 +2001,6 @@ class PlayerActivity : Activity() {
                 (veil.parent as? FrameLayout)?.removeView(veil)
             }.start()
         }.start()
-    }
-
-    // ---- Up next, at the credits ----
-    //
-    // As the credits start (or in the last seconds, where they aren't known)
-    // the picture steps back into the left half of the screen and the next
-    // episode is shown beside it: its still, name and story, Next episode
-    // (filling up as it counts down) and Watch credits. At the end of the
-    // count the next episode plays straight on, in this player. Watch
-    // credits (or Back) puts the picture back; the episode then ends as
-    // before, with a short count to the next one.
-
-    private val UP_NEXT_SECONDS = 10
-    private var upNext: View? = null
-    private var upNextStill: ImageView? = null
-    private var upNextCode: TextView? = null
-    private var upNextName: TextView? = null
-    private var upNextAbout: TextView? = null
-    private var upNextPlay: TextView? = null
-    private var upNextFill: android.graphics.drawable.ClipDrawable? = null
-    private var upNextRun: android.animation.ValueAnimator? = null
-    private var upNextSkipped = false // Watch credits, for this episode
-    private var videoSize: android.animation.ValueAnimator? = null
-    private var videoFrac = 1f
-
-    private fun upNextShowing() = upNext?.visibility == View.VISIBLE
-
-    private fun buildUpNext(): View {
-        val box = FrameLayout(this).apply { visibility = View.GONE }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val still = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(0xFF1A1B1F.toInt())
-            clipToOutline = true
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, px(8).toFloat())
-            }
-        }
-        upNextStill = still
-        col.addView(still, LinearLayout.LayoutParams(MATCH, px(202)))
-        col.addView(TextView(this).apply {
-            text = "Up next"
-            setTextColor(0xFFA9AAB0.toInt())
-            size(12f)
-            typeface = Fonts.text(this@PlayerActivity, 600)
-            setPadding(0, px(16), 0, 0)
-        })
-        upNextCode = TextView(this).apply {
-            setTextColor(0xFFC7C8CC.toInt())
-            size(13f)
-            setPadding(0, px(4), 0, 0)
-        }.also { col.addView(it) }
-        upNextName = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            size(22f)
-            typeface = Fonts.display(this@PlayerActivity)
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, px(2), 0, 0)
-        }.also { col.addView(it) }
-        upNextAbout = TextView(this).apply {
-            setTextColor(0xFFA9AAB0.toInt())
-            size(12f)
-            maxLines = 3
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.2f)
-            setPadding(0, px(8), 0, 0)
-        }.also { col.addView(it) }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, px(18), 0, 0)
-        }
-        // Next episode: white, with a darker band sweeping across as it counts.
-        val fill = android.graphics.drawable.ClipDrawable(GradientDrawable().apply {
-            cornerRadius = px(8).toFloat()
-            setColor(0x2E000000)
-        }, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
-        upNextFill = fill
-        val play = upNextButton("Next episode", android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply {
-            cornerRadius = px(8).toFloat()
-            setColor(Color.WHITE)
-        }, fill)), 0xFF0B0C0F.toInt()) { upNextDone() }
-        upNextPlay = play
-        row.addView(play, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(42)).apply { marginEnd = px(12) })
-        val credits = upNextButton("Watch credits", GradientDrawable().apply {
-            cornerRadius = px(8).toFloat()
-            setColor(0x33FFFFFF)
-        }, Color.WHITE) { watchCredits() }
-        row.addView(credits, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(42)))
-        col.addView(row)
-        box.addView(col, FrameLayout.LayoutParams(px(360), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            marginEnd = px(48)
-        })
-        return box
-    }
-
-    // A button of Up next's: the one with the highlight is full and a touch
-    // bigger; the other is dimmed.
-    private fun upNextButton(label: String, bg: android.graphics.drawable.Drawable, color: Int, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        size(13f)
-        typeface = Fonts.text(this@PlayerActivity, 600)
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        setPadding(px(20), 0, px(20), 0)
-        background = bg
-        alpha = 0.7f
-        isFocusable = true
-        isFocusableInTouchMode = true
-        setOnFocusChangeListener { v, has ->
-            v.animate().alpha(if (has) 1f else 0.7f).scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(150).start()
-        }
-        setOnClickListener { onClick() }
-    }
-
-    private fun maybeUpNext(pos: Long, dur: Long, credits: Long) {
-        if (upNextShowing() || upNextSkipped || !isShow || live || catchup || dur <= 0) return
-        val card = nextReady?.optJSONObject("upNext") ?: return
-        if (!player.isPlaying || partyFollower() || countdownLeft >= 0) return
-        val left = dur - pos
-        if (left < 2_000) return
-        val from = if (credits > 0) credits else dur - UP_NEXT_SECONDS * 1000L
-        if (pos < from) return
-        showUpNext(card, (left / 1000).toInt().coerceAtMost(UP_NEXT_SECONDS))
-    }
-
-    private fun showUpNext(card: JSONObject, seconds: Int) {
-        val box = upNext ?: return
-        hideControls()
-        hideSkip()
-        upNextCode?.text = card.optString("code")
-        upNextName?.text = card.optString("name").ifEmpty { "The next episode" }
-        upNextAbout?.text = card.optString("about")
-        upNextAbout?.visibility = if (card.optString("about").isEmpty()) View.GONE else View.VISIBLE
-        upNextStill?.setImageDrawable(null)
-        card.optString("still").takeIf { it.startsWith("http") }?.let { url ->
-            Thread {
-                val bmp = runCatching {
-                    val c = URL(url).openConnection() as HttpURLConnection
-                    c.connectTimeout = 6000
-                    c.readTimeout = 10000
-                    c.inputStream.use { BitmapFactory.decodeStream(it) }.also { c.disconnect() }
-                }.getOrNull()
-                if (bmp != null) main.post { if (upNextShowing()) upNextStill?.setImageBitmap(bmp) }
-            }.start()
-        }
-        sizeVideo(0.5f, animate = true)
-        box.alpha = 0f
-        box.translationX = px(24).toFloat()
-        box.visibility = View.VISIBLE
-        box.animate().alpha(1f).translationX(0f).setStartDelay(150).setDuration(350)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
-        upNextPlay?.requestFocus()
-        upNextFill?.level = 0
-        upNextPlay?.text = "Next episode in $seconds"
-        upNextRun?.cancel()
-        upNextRun = android.animation.ValueAnimator.ofInt(0, 10_000).apply {
-            duration = seconds * 1000L
-            interpolator = android.view.animation.LinearInterpolator()
-            var stopped = false
-            addUpdateListener { a ->
-                val v = a.animatedValue as Int
-                upNextFill?.level = v
-                val s = kotlin.math.ceil(seconds * (1 - v / 10_000f)).toInt().coerceAtLeast(1)
-                upNextPlay?.text = "Next episode in $s"
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationCancel(animation: android.animation.Animator) { stopped = true }
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!stopped && upNextRun === animation) upNextDone()
-                }
-            })
-            start()
-        }
-    }
-
-    // The count is up (or Next episode was pressed, or the episode ended).
-    private fun upNextDone() {
-        upNextRun?.let { upNextRun = null; it.cancel() }
-        // Three episodes in a row with nobody touching the remote: ask first.
-        if (autoInARow >= STILL_WATCHING_AFTER && party == null) {
-            askStillWatching()
-            return
-        }
-        autoInARow++
-        goNext()
-    }
-
-    private fun watchCredits() {
-        upNextSkipped = true
-        closeUpNext(grow = true)
-    }
-
-    private fun closeUpNext(grow: Boolean) {
-        upNextRun?.let { upNextRun = null; it.cancel() }
-        val box = upNext ?: return
-        if (box.visibility != View.VISIBLE) return
-        box.animate().cancel()
-        box.animate().alpha(0f).setStartDelay(0).setDuration(200).withEndAction { box.visibility = View.GONE }.start()
-        if (grow) sizeVideo(1f, animate = true)
-    }
-
-    // The picture at a share of the screen, in the middle of its left side
-    // (1 = full screen). It's resized rather than scaled: the video's
-    // surface follows a change of size, not a scale.
-    private fun sizeVideo(to: Float, animate: Boolean) {
-        videoSize?.cancel()
-        val root = video.parent as? View ?: return
-        fun apply(f: Float) {
-            val lp = video.layoutParams as? FrameLayout.LayoutParams ?: return
-            if (f >= 0.999f || root.width == 0) {
-                lp.width = MATCH; lp.height = MATCH; lp.gravity = Gravity.NO_GRAVITY; lp.marginStart = 0
-            } else {
-                lp.width = (root.width * f).toInt()
-                lp.height = (root.height * f).toInt()
-                lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                lp.marginStart = (px(48) * (1 - f) * 2).toInt()
-            }
-            video.layoutParams = lp
-            videoFrac = f
-        }
-        if (!animate || app.cue.tv.home.LightMode.on(this)) {
-            apply(to)
-            return
-        }
-        videoSize = android.animation.ValueAnimator.ofFloat(videoFrac, to).apply {
-            duration = 450
-            interpolator = android.view.animation.DecelerateInterpolator(2f)
-            addUpdateListener { apply(it.animatedValue as Float) }
-            start()
-        }
     }
 
     private fun cancelCountdown() {
@@ -3050,8 +2786,6 @@ class PlayerActivity : Activity() {
         if (!live) ScreenLink.report(JSONObject().put("playing", false)) // back on Home
         party?.close()
         main.removeCallbacksAndMessages(null)
-        upNextRun?.let { upNextRun = null; it.cancel() }
-        videoSize?.cancel()
         player.release()
         super.onDestroy()
     }
