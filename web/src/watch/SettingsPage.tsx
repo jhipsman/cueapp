@@ -377,7 +377,7 @@ function ProfilesSection() {
 function PlaybackSection() {
   return (
     <>
-      <Toggle k="autoplayNext" title="Play the next episode automatically" text="As the credits start, the next episode counts down beside them and plays straight on." />
+      <Toggle k="autoplayNext" title="Play the next episode automatically" text="When an episode ends, the next one starts after a short countdown." />
       <Toggle k="previews" title="Previews" text="Short clips play on Home's banner and on a title's page after a moment." />
       <LiteToggle />
       <Toggle k="previewSound" title="Preview sound on a title's page" text="A title's preview plays with its sound, as on the streaming apps." />
