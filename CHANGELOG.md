@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **A Next episode button at the credits.** As an episode's credits start (or in its last 30 seconds), a **Next episode** button shows in the corner on Fire TV / Google TV and Cue Home, and stays until the credits end; on the web, the next episode's card offers **Play now**. Nothing starts early: the next episode plays after a short countdown once the episode has ended. (This replaces the Up next countdown at the credits, which started too soon.)
 - **Cue Home is part of Cue.** The Google TV / Android TV home screen is now a second build of the Cue TV app, so it gets every new feature (Live TV's pause, multiview, lists and reminders among them); install it from `http://<your server>:8264/home.apk`. Its home screen shows pictures first: the highlighted title's own logo art at the top, wide picture cards for Continue watching, Live TV cards with the channel's logo, the show and how far through it is.
 - **Play and My List on the featured title.** Home, Movies and Shows open on the featured title's buttons (Play, or Resume; My List; More info), as the big streaming apps do; down goes into the rows.
 - **Badges on posters**, the same on every app: NEW EPISODE, TOP 10 (decided by the server) and the score for very well rated titles.

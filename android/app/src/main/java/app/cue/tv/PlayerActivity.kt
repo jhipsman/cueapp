@@ -1750,7 +1750,8 @@ class PlayerActivity : Activity() {
                 hideSkip()
                 return
             }
-            if (skipButton.visibility == View.VISIBLE && now - skipShownAt > 8_000) {
+            // Next episode stays through the credits; Skip intro / recap go after a few seconds.
+            if (skipButton.visibility == View.VISIBLE && to != NEXT && now - skipShownAt > 8_000) {
                 skipDismissed = key
                 hideSkip()
                 return
