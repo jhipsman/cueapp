@@ -108,9 +108,13 @@ export function Greeting({ home }: { home: WatchHome }) {
   const going = row('continue')?.items.length ?? 0
   const soonDays = new Set((week ?? []).map((e) => e.airDate)).size
   const go = (k: string) => document.querySelector(`[data-row="${k}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  const tiles: { key: string; n: number; label: string; icon: 'sparkles' | 'play' | 'calendar' | 'users'; onClick: () => void }[] = []
+  const tiles: { key: string; n: number; label: string; icon: 'sparkles' | 'play' | 'calendar' | 'users'; onClick: () => void; waiting?: boolean }[] = []
   if (fresh) tiles.push({ key: 'new', n: fresh, label: fresh === 1 ? 'new episode' : 'new episodes', icon: 'sparkles', onClick: () => go('new-episodes') })
-  if (week?.length)
+  // This week's count arrives after Home: its tile keeps its place (unseen)
+  // until then, so it fills in where it goes instead of pushing the tiles
+  // and rows below it down.
+  if (week === null) tiles.push({ key: 'week', n: 0, label: 'coming soon', icon: 'calendar', onClick: () => undefined, waiting: true })
+  else if (week.length)
     tiles.push({ key: 'week', n: week.length, label: `coming ${soonDays > 1 ? 'in the next two weeks' : 'soon'}`, icon: 'calendar', onClick: () => navigate('/watch/coming-soon?show=tv') })
   if (parties) tiles.push({ key: 'party', n: parties, label: parties === 1 ? 'watch party on now' : 'watch parties on now', icon: 'users', onClick: () => go('parties') })
   if (going) tiles.push({ key: 'go', n: going, label: going === 1 ? 'title to carry on with' : 'titles to carry on with', icon: 'play', onClick: () => go('continue') })
@@ -123,7 +127,14 @@ export function Greeting({ home }: { home: WatchHome }) {
       {tiles.length > 0 && (
         <div className="wx-greet-tiles">
           {tiles.map((t) => (
-            <button key={t.key} className={`wx-greet-tile ${t.key}`} onClick={t.onClick}>
+            <button
+              key={t.key}
+              className={`wx-greet-tile ${t.key}`}
+              onClick={t.onClick}
+              style={t.waiting ? { visibility: 'hidden' } : undefined}
+              aria-hidden={t.waiting || undefined}
+              tabIndex={t.waiting ? -1 : undefined}
+            >
               <Icon name={t.icon} size={18} />
               <b>{t.n}</b>
               <span>{t.label}</span>
