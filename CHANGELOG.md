@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **Up next at the credits, the way the big streaming apps do it.** As an episode's credits start (or in its last seconds, where Cue doesn't know them), the picture steps back into the left half of the screen and the next episode appears beside it: its picture, name and story, with **Next episode** filling up as it counts down from 10. Then it plays straight on, with no stop between episodes. **Watch credits** (or Back on the remote) puts the picture back full size. The count waits while you pause. On Fire TV / Google TV, Cue Home and the web.
 - **Cue Home is part of Cue.** The Google TV / Android TV home screen is now a second build of the Cue TV app, so it gets every new feature (Live TV's pause, multiview, lists and reminders among them); install it from `http://<your server>:8264/home.apk`. Its home screen shows pictures first: the highlighted title's own logo art at the top, wide picture cards for Continue watching, Live TV cards with the channel's logo, the show and how far through it is.
 - **Play and My List on the featured title.** Home, Movies and Shows open on the featured title's buttons (Play, or Resume; My List; More info), as the big streaming apps do; down goes into the rows.
 - **Badges on posters**, the same on every app: NEW EPISODE, TOP 10 (decided by the server) and the score for very well rated titles.
