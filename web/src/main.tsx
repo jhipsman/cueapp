@@ -7,10 +7,18 @@ import './setup.css'
 import { demoEnabled, installDemo } from './demo'
 import App from './App.tsx'
 import { applyLite } from './lite'
+import { reloadForUpdate } from './stale'
 import { ToastProvider } from './components/Toast'
 import { ConfirmProvider } from './components/ConfirmProvider'
 
 if (demoEnabled()) installDemo()
+
+// A page loaded before Cue was updated still points at the last version's
+// pieces (Watch, Books), which the update replaced: opening one then fails.
+// Load the page again, once, so it picks up the new version (see stale.ts).
+window.addEventListener('vite:preloadError', (e) => {
+  if (reloadForUpdate()) e.preventDefault()
+})
 
 // Applied before first paint so a stored theme override (ThemeToggle.tsx)
 // takes effect immediately instead of flashing the OS default first.

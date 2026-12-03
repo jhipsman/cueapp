@@ -63,6 +63,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - Releases are signed with a new update key, held only by the project owner. **Update now** installs only releases signed with it.
 
 ### Fixed
+- **Opening Watch right after Cue updated no longer fails.** A page left open from before an update asked for last version's Watch code, which is gone, and the server answered with its own page instead ("'text/html' is not a valid JavaScript MIME type"). Missing app files are now a plain "not found", and the page reloads itself once to pick up the new version.
 - **A paused episode no longer keeps the screen on.** On Fire TV / Google TV (Cue and Cue Home), the player kept the TV awake even while paused, so the paused picture stayed up forever; now it only does while playing, and paused, the TV's screensaver comes as usual. On the web (and a TV's browser), Cue's own screensaver now also comes over a player left paused for three minutes, full screen too, and goes away if the video plays again.
 - **Web: Ask Cue's bar** (the ideas and the box to type in) shows at the bottom of the screen from the start; it used to appear mid-page and jump down half a second later.
 - **Web: Watch Home no longer shifts** when the count of episodes coming this week arrives: its tile keeps its place while it loads.

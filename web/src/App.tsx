@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
+import { pieceOrWait } from './stale'
 import { Navigate, Route, BrowserRouter as Router, Routes, useLocation, useParams } from 'react-router-dom'
 import { isAdmin } from './api'
 import { AuthProvider, useAuth } from './AuthContext'
@@ -55,8 +56,8 @@ import SubtitleSettings from './pages/settings/SubtitleSettings'
 import VPNSettings from './pages/settings/VPNSettings'
 
 // Cue Books (reader and player), an app of its own, loaded when opened.
-const BookshelfApp = lazy(() => import('./bookshelf/BookshelfApp'))
-const WatchApp = lazy(() => import('./watch/WatchApp'))
+const BookshelfApp = lazy(() => import('./bookshelf/BookshelfApp').then(pieceOrWait))
+const WatchApp = lazy(() => import('./watch/WatchApp').then(pieceOrWait))
 
 // Pages only an administrator can use. A member who opens one (for example
 // by typing its address) is sent somewhere they can use instead.

@@ -68,3 +68,20 @@ func TestInterfaceHandlerPathsAreConfined(t *testing.T) {
 		t.Errorf("a missing asset answered with Cache-Control %q", miss.Header().Get("Cache-Control"))
 	}
 }
+
+// A built file that no longer exists (a page from before an update asking
+// for last version's code) is a 404, never the app's page served as HTML.
+func TestMissingAssetIsNotFound(t *testing.T) {
+	h := frontendHandler()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/assets/WatchApp-gone1234.js", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status %d, want 404", w.Code)
+	}
+	if strings.Contains(w.Header().Get("Content-Type"), "text/html") && strings.Contains(w.Body.String(), "<html") {
+		t.Fatalf("served the app's page for a missing asset")
+	}
+	if cc := w.Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Fatalf("a 404 must not be cached for good: %q", cc)
+	}
+}
