@@ -1,0 +1,444 @@
+[
+  {
+    "sheet": "web-desktop-01-home.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "home",
+    "url": "/watch",
+    "startSec": 0,
+    "frameMs": 83,
+    "frames": 29
+  },
+  {
+    "sheet": "web-desktop-02-close-the-tour.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "close-the-tour",
+    "url": "/watch",
+    "startSec": 2.844,
+    "frameMs": 83,
+    "frames": 24
+  },
+  {
+    "sheet": "web-desktop-03-movies.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "movies",
+    "url": "/watch/movies",
+    "startSec": 4.832,
+    "frameMs": 83,
+    "frames": 23
+  },
+  {
+    "sheet": "web-desktop-04-shows.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "shows",
+    "url": "/watch/shows",
+    "startSec": 6.75,
+    "frameMs": 83,
+    "frames": 24
+  },
+  {
+    "sheet": "web-desktop-05-open-a-title.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "open-a-title",
+    "url": "/watch/tv/10500",
+    "startSec": 8.719,
+    "frameMs": 83,
+    "frames": 24
+  },
+  {
+    "sheet": "web-desktop-06-back.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "back",
+    "url": "/watch/shows",
+    "startSec": 10.703,
+    "frameMs": 83,
+    "frames": 23
+  },
+  {
+    "sheet": "web-desktop-07-live-tv.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "live-tv",
+    "url": "/watch/live",
+    "startSec": 12.582,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-desktop-08-browse.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "browse",
+    "url": "/watch/browse",
+    "startSec": 14.341,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-desktop-09-a-service.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "a-service",
+    "url": "/watch/browse/service/netflix",
+    "startSec": 16.1,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-desktop-10-my-list.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "my-list",
+    "url": "/watch/list",
+    "startSec": 17.829,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-desktop-11-search.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "search",
+    "url": "/watch/search",
+    "startSec": 19.51,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-desktop-12-ask-cue.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "ask-cue",
+    "url": "/watch/ask",
+    "startSec": 21.244,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-desktop-13-settings.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "settings",
+    "url": "/watch/settings/playback",
+    "startSec": 22.985,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-desktop-14-open-a-menu.jpg",
+    "app": "web",
+    "viewport": "desktop",
+    "step": "open-a-menu",
+    "url": "/watch/settings/playback",
+    "startSec": 24.653,
+    "frameMs": 83,
+    "frames": 21
+  },
+  {
+    "sheet": "web-phone-01-home.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "home",
+    "url": "/watch",
+    "startSec": 0,
+    "frameMs": 83,
+    "frames": 29
+  },
+  {
+    "sheet": "web-phone-02-close-the-tour.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "close-the-tour",
+    "url": "/watch",
+    "startSec": 2.552,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-03-movies.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "movies",
+    "url": "/watch/movies",
+    "startSec": 4.242,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-04-shows.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "shows",
+    "url": "/watch/shows",
+    "startSec": 5.95,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-05-open-a-title.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "open-a-title",
+    "url": "/watch/tv/10500",
+    "startSec": 7.65,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-06-back.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "back",
+    "url": "/watch/shows",
+    "startSec": 9.35,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-07-live-tv.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "live-tv",
+    "url": "/watch/live",
+    "startSec": 11.039,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-08-browse.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "browse",
+    "url": "/watch/browse",
+    "startSec": 12.691,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-09-a-service.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "a-service",
+    "url": "/watch/browse/service/netflix",
+    "startSec": 14.385,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-10-my-list.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "my-list",
+    "url": "/watch/list",
+    "startSec": 16.055,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-11-search.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "search",
+    "url": "/watch/search",
+    "startSec": 17.705,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-12-ask-cue.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "ask-cue",
+    "url": "/watch/ask",
+    "startSec": 19.39,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-13-settings.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "settings",
+    "url": "/watch/settings/playback",
+    "startSec": 21.065,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "web-phone-14-open-a-menu.jpg",
+    "app": "web",
+    "viewport": "phone",
+    "step": "open-a-menu",
+    "url": "/watch/settings/playback",
+    "startSec": 22.698,
+    "frameMs": 83,
+    "frames": 20
+  },
+  {
+    "sheet": "tv-01-home.jpg",
+    "app": "tv",
+    "step": "home",
+    "startSec": 123.38,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 24
+  },
+  {
+    "sheet": "tv-02-side-menu.jpg",
+    "app": "tv",
+    "step": "side-menu",
+    "startSec": 125.6,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 16
+  },
+  {
+    "sheet": "tv-03-movies.jpg",
+    "app": "tv",
+    "step": "movies",
+    "startSec": 126.99,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 14
+  },
+  {
+    "sheet": "tv-04-shows.jpg",
+    "app": "tv",
+    "step": "shows",
+    "startSec": 128.2,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 14
+  },
+  {
+    "sheet": "tv-05-live-tv.jpg",
+    "app": "tv",
+    "step": "live-tv",
+    "startSec": 129.5,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 14
+  },
+  {
+    "sheet": "tv-06-browse.jpg",
+    "app": "tv",
+    "step": "browse",
+    "startSec": 130.68,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 13
+  },
+  {
+    "sheet": "tv-07-browse-in.jpg",
+    "app": "tv",
+    "step": "browse-in",
+    "startSec": 131.77,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 29
+  },
+  {
+    "sheet": "tv-08-service-page.jpg",
+    "app": "tv",
+    "step": "service-page",
+    "startSec": 134.41,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 25
+  },
+  {
+    "sheet": "tv-09-title.jpg",
+    "app": "tv",
+    "step": "title",
+    "startSec": 136.83,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 21
+  },
+  {
+    "sheet": "tv-10-back-to-browse.jpg",
+    "app": "tv",
+    "step": "back-to-browse",
+    "startSec": 138.66,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 21
+  },
+  {
+    "sheet": "tv-11-search.jpg",
+    "app": "tv",
+    "step": "search",
+    "startSec": 141.63,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 40
+  },
+  {
+    "sheet": "tv-12-ask-cue.jpg",
+    "app": "tv",
+    "step": "ask-cue",
+    "startSec": 145.46,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 19
+  },
+  {
+    "sheet": "tv-13-ask-cue-answer.jpg",
+    "app": "tv",
+    "step": "ask-cue-answer",
+    "startSec": 147.15,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 14
+  },
+  {
+    "sheet": "tv-14-home-again.jpg",
+    "app": "tv",
+    "step": "home-again",
+    "startSec": 148.33,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 33
+  },
+  {
+    "sheet": "tv-15-settings.jpg",
+    "app": "tv",
+    "step": "settings",
+    "startSec": 153.02,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 40
+  },
+  {
+    "sheet": "tv-16-settings-playback.jpg",
+    "app": "tv",
+    "step": "settings-playback",
+    "startSec": 156.77,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 15
+  },
+  {
+    "sheet": "tv-17-settings-problems.jpg",
+    "app": "tv",
+    "step": "settings-problems",
+    "startSec": 158.01,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 11
+  },
+  {
+    "sheet": "tv-18-settings-about.jpg",
+    "app": "tv",
+    "step": "settings-about",
+    "startSec": 158.88,
+    "part": "part-01",
+    "frameMs": 100,
+    "frames": 11
+  }
+]
