@@ -85,7 +85,15 @@ function partOfDay(h: number): string {
 }
 
 export function Greeting({ home }: { home: WatchHome }) {
-  const name = useProfiles().active?.name
+  const { data: profiles, active } = useProfiles()
+  const name = active?.name
+  // The profiles arrive just after Home: the greeting waits for them (a
+  // second at most), so it shows once with the name instead of gaining it.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 1000)
+    return () => clearTimeout(t)
+  }, [])
   const navigate = useNavigate()
   const [week, setWeek] = useState<WeekEpisode[] | null>(null)
   const [parties, setParties] = useState(0)
@@ -120,7 +128,7 @@ export function Greeting({ home }: { home: WatchHome }) {
   if (going) tiles.push({ key: 'go', n: going, label: going === 1 ? 'title to carry on with' : 'titles to carry on with', icon: 'play', onClick: () => go('continue') })
   return (
     <section className="wx-greet" aria-label="What's new">
-      <h2>
+      <h2 style={profiles || waited ? undefined : { visibility: 'hidden' }}>
         {partOfDay(new Date().getHours())}
         {name ? `, ${name}` : ''}
       </h2>
