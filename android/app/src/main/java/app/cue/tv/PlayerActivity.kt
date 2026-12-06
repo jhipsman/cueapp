@@ -2043,7 +2043,7 @@ class PlayerActivity : Activity() {
     // credits (or Back) puts the picture back; the episode then ends as
     // before, with a short count to the next one.
 
-    private val UP_NEXT_SECONDS = 10
+    private val UP_NEXT_SECONDS = 20 // time to choose Watch credits before it plays on
     private var upNext: View? = null
     private var upNextStill: ImageView? = null
     private var upNextCode: TextView? = null

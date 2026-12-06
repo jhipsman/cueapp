@@ -1,0 +1,17 @@
+# Cue's baseline profile: the code Android compiles ahead of time when the
+# app is installed, so screens open and rows scroll smoothly from the first
+# launch instead of after a few. Compose and the other AndroidX libraries
+# bring their own profiles; these rules cover Cue's own code and the
+# libraries that don't. To be replaced by a generated profile (issue #95).
+
+# Cue: every class and method (both builds, Cue TV and Cue Home).
+HSPLapp/cue/tv/**;->**(**)**
+Lapp/cue/tv/**;
+
+# Pictures (posters, backdrops, logos).
+HSPLcoil/**;->**(**)**
+Lcoil/**;
+
+# The player's view and its controls.
+HSPLandroidx/media3/ui/**;->**(**)**
+Landroidx/media3/ui/**;

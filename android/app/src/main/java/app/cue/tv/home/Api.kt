@@ -29,6 +29,25 @@ class CueApi(ctx: Context, val server: String) {
         else Home.from(JSONObject(f.readText()))
     }.getOrNull()
 
+    // Every other screen likewise (Browse, a service's page, Live TV's
+    // channels, Top 10, Coming soon…): the last answer for each, per profile,
+    // so the screen opens on it at once and then refreshes.
+    private fun keptFile(path: String): java.io.File =
+        java.io.File(java.io.File(files, "kept").apply { mkdirs() }, "$profileId-${Integer.toHexString(path.hashCode())}.json")
+
+    /** The answer kept for [path] last time, if it's under a week old (blocking: call it off the main thread). */
+    fun kept(path: String): String? = runCatching {
+        val f = keptFile(path)
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7L * 24 * 3600 * 1000) null else f.readText()
+    }.getOrNull()
+
+    /** GET [path], keeping the answer for next time. */
+    suspend fun keptGet(path: String): String {
+        val text = request("GET", path)
+        if (text.isNotEmpty()) withContext(Dispatchers.IO) { runCatching { keptFile(path).writeText(text) } }
+        return text
+    }
+
     var profileToken: String
         get() = prefs.getString("profileToken", "") ?: ""
         set(v) = prefs.edit().putString("profileToken", v).apply()
@@ -212,6 +231,9 @@ class CueApi(ctx: Context, val server: String) {
     suspend fun title(kind: String, id: Int): Title = Title.from(obj("/api/watch/$kind/$id"))
     /** A Top 10 for a kind (all, movie, tv), service, genre, decade (0: right now) and country. */
     suspend fun top(kind: String, service: String, genre: String, decade: Int, country: String): TopPage {
+        return topFrom(JSONObject(keptGet(topPath(kind, service, genre, decade, country)).ifEmpty { "{}" }))
+    }
+    fun topPath(kind: String, service: String, genre: String, decade: Int, country: String): String {
         val query = listOfNotNull(
             "kind=$kind",
             service.takeIf { it.isNotEmpty() }?.let { "service=${q(it)}" },
@@ -219,7 +241,12 @@ class CueApi(ctx: Context, val server: String) {
             decade.takeIf { it > 0 }?.let { "decade=$it" },
             "country=${q(country)}",
         ).joinToString("&")
-        val o = obj("/api/watch/top?$query")
+        return "/api/watch/top?$query"
+    }
+    /** The Top 10 kept on the TV for these choices, if any. */
+    fun savedTop(kind: String, service: String, genre: String, decade: Int, country: String): TopPage? =
+        kept(topPath(kind, service, genre, decade, country))?.let { runCatching { topFrom(JSONObject(it)) }.getOrNull() }
+    private fun topFrom(o: JSONObject): TopPage {
         val sv = o.optJSONArray("services") ?: JSONArray()
         val gs = o.optJSONArray("genres") ?: JSONArray()
         val cs = o.optJSONObject("countries")
@@ -249,7 +276,8 @@ class CueApi(ctx: Context, val server: String) {
     }
 
     /** Coming soon: films not out to stream yet, soonest first. */
-    suspend fun comingSoon(): List<Tile> = arr("/api/watch/coming-soon").cards()
+    suspend fun comingSoon(): List<Tile> = JSONArray(keptGet("/api/watch/coming-soon").ifEmpty { "[]" }).cards()
+    fun savedComingSoon(): List<Tile>? = kept("/api/watch/coming-soon")?.let { runCatching { JSONArray(it).cards() }.getOrNull() }
 
     /** This week: the next episodes of shows this profile watches, with the day each airs. */
     suspend fun thisWeek(): List<Pair<Tile, String>> {
@@ -269,7 +297,9 @@ class CueApi(ctx: Context, val server: String) {
 
     // ---- Live TV ----
 
-    suspend fun channels(): LiveChannels = LiveChannels.from(obj("/api/live/channels"))
+    suspend fun channels(): LiveChannels = LiveChannels.from(JSONObject(keptGet("/api/live/channels").ifEmpty { "{}" }))
+    /** Live TV's channels as last seen (favourites and order may have changed since: the fresh list follows). */
+    fun savedChannels(): LiveChannels? = kept("/api/live/channels")?.let { runCatching { LiveChannels.from(JSONObject(it)) }.getOrNull() }
 
     suspend fun livePicks(): LivePicks {
         val tz = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
