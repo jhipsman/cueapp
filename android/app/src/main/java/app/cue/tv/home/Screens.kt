@@ -871,7 +871,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     }
     val h = home
     if (h == null) {
-        Centered { Text(problem.ifEmpty { "Loading…" }, color = Dim) }
+        Waiting(problem, modifier = Modifier.padding(top = 60.dp))
         return
     }
     val rows = h.rows.distinctBy { it.key }.mapNotNull { r ->
@@ -1364,15 +1364,19 @@ fun EpisodeCard(e: Episode, onClick: () -> Unit) {
 
 @Composable
 fun MyListScreen(api: CueApi, memory: FocusMemory, takeFocus: Boolean, tookFocus: () -> Unit, onCard: (Tile) -> Unit) {
-    var items by remember { mutableStateOf<List<Tile>?>(null) }
+    // My List is a row of Home's: Home as last seen draws it at once, then
+    // the fresh one.
+    fun listRow(h: Home?) = h?.rows?.firstOrNull { it.key == "my-list" }?.items
+    var items by remember { mutableStateOf(listRow(homeCache)) }
     LaunchedEffect(Unit) {
-        items = runCatching { api.home().rows.firstOrNull { it.key == "my-list" }?.items ?: emptyList() }.getOrDefault(emptyList())
+        if (items == null) items = listRow(withContext(Dispatchers.IO) { api.savedHome() })
+        items = runCatching { api.home().let { homeCache = it; listRow(it) ?: emptyList() } }.getOrNull() ?: items ?: emptyList()
         delay(80)
         if (takeFocus) items?.firstOrNull()?.let { if (memory.restore("list/${it.key}")) tookFocus() }
     }
     val list = items
     when {
-        list == null -> Centered { Text("Loading…", color = Dim) }
+        list == null -> Waiting("", modifier = Modifier.padding(top = 60.dp))
         list.isEmpty() -> Centered { Text("Nothing here yet. Add titles with My List on their page.", color = Dim) }
         else -> PosterGrid(list, memory, "list", onCard)
     }
@@ -1617,7 +1621,10 @@ fun ComingSoonScreen(api: CueApi, onCard: (Tile) -> Unit) {
     // a row at the top, each card saying the day.
     var week by remember { mutableStateOf<List<Tile>>(emptyList()) }
     val memory = remember { FocusMemory() }
-    LaunchedEffect(Unit) { items = runCatching { api.comingSoon() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { api.savedComingSoon() }?.let { items = it } // last time's, at once
+        items = runCatching { api.comingSoon() }.getOrNull() ?: items ?: emptyList()
+    }
     LaunchedEffect(Unit) {
         week = runCatching { api.thisWeek() }.getOrDefault(emptyList()).map { (t, day) ->
             t.copy(episodeTitle = listOfNotNull(dayName(day), t.episodeTitle).joinToString(" · "))
@@ -1625,7 +1632,7 @@ fun ComingSoonScreen(api: CueApi, onCard: (Tile) -> Unit) {
     }
     val list = items
     when {
-        list == null -> Centered { Text("Loading…", color = Dim) }
+        list == null -> Waiting("", modifier = Modifier.padding(top = 60.dp))
         list.isEmpty() && week.isEmpty() -> Centered { Text("Nothing announced right now.", color = Dim) }
         else -> LazyColumn(
             contentPadding = PaddingValues(top = 18.dp, bottom = 40.dp),

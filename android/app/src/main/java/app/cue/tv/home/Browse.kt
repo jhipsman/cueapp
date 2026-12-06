@@ -41,7 +41,9 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,8 +58,10 @@ data class BrowseHome(val services: List<BrowseService>, val collections: List<B
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
-suspend fun CueApi.browse(): BrowseHome {
-    val o = obj("/api/watch/browse")
+private const val BROWSE = "/api/watch/browse"
+suspend fun CueApi.browse(): BrowseHome = browseFrom(JSONObject(keptGet(BROWSE).ifEmpty { "{}" }))
+fun CueApi.savedBrowse(): BrowseHome? = kept(BROWSE)?.let { runCatching { browseFrom(JSONObject(it)) }.getOrNull() }
+private fun browseFrom(o: JSONObject): BrowseHome {
     return BrowseHome(
         o.optJSONArray("services").objects().map { BrowseService(it.optString("key"), it.optString("name"), it.str("logo")) },
         o.optJSONArray("collections").objects().map { BrowseCollection(it.optString("key"), it.optString("title"), it.optString("blurb")) },
@@ -65,16 +69,21 @@ suspend fun CueApi.browse(): BrowseHome {
     )
 }
 
-suspend fun CueApi.browseService(key: String): List<Shelf> =
-    obj("/api/watch/browse/service/${q(key)}").optJSONArray("rows").objects().map {
-        Shelf("svc-$key-" + it.optString("key"), it.optString("title"), (it.optJSONArray("items") ?: JSONArray()).cards())
-    }
+// Each of these is kept on the TV too: its page opens on the last copy.
+private fun CueApi.servicePath(key: String) = "/api/watch/browse/service/${q(key)}"
+private fun serviceFrom(key: String, o: JSONObject): List<Shelf> = o.optJSONArray("rows").objects().map {
+    Shelf("svc-$key-" + it.optString("key"), it.optString("title"), (it.optJSONArray("items") ?: JSONArray()).cards())
+}
+suspend fun CueApi.browseService(key: String): List<Shelf> = serviceFrom(key, JSONObject(keptGet(servicePath(key)).ifEmpty { "{}" }))
+fun CueApi.savedService(key: String): List<Shelf>? = kept(servicePath(key))?.let { runCatching { serviceFrom(key, JSONObject(it)) }.getOrNull() }
 
-suspend fun CueApi.browseCollection(key: String): List<Tile> =
-    (obj("/api/watch/browse/collection/${q(key)}").optJSONArray("items") ?: JSONArray()).cards()
-
-suspend fun CueApi.browseFranchise(id: Int): List<Tile> =
-    (obj("/api/watch/browse/franchise/$id").optJSONArray("items") ?: JSONArray()).cards()
+private fun itemsFrom(text: String): List<Tile> = (JSONObject(text.ifEmpty { "{}" }).optJSONArray("items") ?: JSONArray()).cards()
+private fun CueApi.collectionPath(key: String) = "/api/watch/browse/collection/${q(key)}"
+private fun franchisePath(id: Int) = "/api/watch/browse/franchise/$id"
+suspend fun CueApi.browseCollection(key: String): List<Tile> = itemsFrom(keptGet(collectionPath(key)))
+fun CueApi.savedCollection(key: String): List<Tile>? = kept(collectionPath(key))?.let { runCatching { itemsFrom(it) }.getOrNull() }
+suspend fun CueApi.browseFranchise(id: Int): List<Tile> = itemsFrom(keptGet(franchisePath(id)))
+fun CueApi.savedFranchise(id: Int): List<Tile>? = kept(franchisePath(id))?.let { runCatching { itemsFrom(it) }.getOrNull() }
 
 sealed interface BrowseAt {
     // The Browse tile that opens it (Back puts the highlight there again).
@@ -142,8 +151,8 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
         BrowseAt.Top -> TopScreen(api, memory, onCard)
         BrowseAt.MyList -> MyListScreen(api, page, true, {}, onCard)
         is BrowseAt.Service -> ServicePage(api, a.s, page, onCard)
-        is BrowseAt.Collection -> GridPage(a.c.title, a.c.blurb, "col-${a.c.key}", page, onCard) { api.browseCollection(a.c.key) }
-        is BrowseAt.Franchise -> GridPage(a.f.name, "In the order they came out.", "fr-${a.f.id}", page, onCard) { api.browseFranchise(a.f.id) }
+        is BrowseAt.Collection -> GridPage(a.c.title, a.c.blurb, "col-${a.c.key}", page, onCard, { api.savedCollection(a.c.key) }) { api.browseCollection(a.c.key) }
+        is BrowseAt.Franchise -> GridPage(a.f.name, "In the order they came out.", "fr-${a.f.id}", page, onCard, { api.savedFranchise(a.f.id) }) { api.browseFranchise(a.f.id) }
     }
 }
 
@@ -152,6 +161,7 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
     var home by remember { mutableStateOf(browseCache) }
     var problem by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
+        if (home == null) withContext(Dispatchers.IO) { api.savedBrowse() }?.let { home = it; browseCache = it }
         runCatching { api.browse() }
             .onSuccess { home = it; browseCache = it }
             .onFailure { if (home == null) problem = it.message ?: "Couldn't load Browse." }
@@ -188,7 +198,7 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
         }
         val h = home
         if (h == null) {
-            item(key = "wait") { Text(problem.ifEmpty { "Loading…" }, color = Dim, modifier = Modifier.padding(horizontal = Gutter)) }
+            item(key = "wait") { Waiting(problem, rows = 1) }
             return@LazyColumn
         }
         if (h.services.isNotEmpty()) item(key = "services") {
@@ -295,9 +305,11 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
     var rows by remember(s.key) { mutableStateOf<List<Shelf>?>(null) }
     var problem by remember(s.key) { mutableStateOf("") }
     LaunchedEffect(s.key) {
+        // The copy kept from last time at once, then the server's.
+        withContext(Dispatchers.IO) { api.savedService(s.key) }?.let { rows = it }
         runCatching { api.browseService(s.key) }
             .onSuccess { rows = it }
-            .onFailure { problem = it.message ?: "Couldn't load ${s.name}." }
+            .onFailure { if (rows == null) problem = it.message ?: "Couldn't load ${s.name}." }
         // The highlight onto the first title (the tile that opened this is gone).
         rows?.firstOrNull()?.let { r ->
             r.items.firstOrNull()?.let { c ->
@@ -325,7 +337,7 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
             }
         }
         when {
-            r == null -> item(key = "wait") { Text(problem.ifEmpty { "Loading…" }, color = Dim, modifier = Modifier.padding(horizontal = Gutter)) }
+            r == null -> item(key = "wait") { Waiting(problem) }
             r.isEmpty() -> item(key = "none") { Text("Nothing to show for ${s.name} right now.", color = Dim, modifier = Modifier.padding(horizontal = Gutter)) }
             else -> items(r, key = { it.key }) { shelf -> CardRow(shelf, memory, onClick = onCard) }
         }
@@ -334,13 +346,14 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
 
 // A collection or film series: its titles in a grid.
 @Composable
-private fun GridPage(title: String, blurb: String, key: String, memory: FocusMemory, onCard: (Tile) -> Unit, load: suspend () -> List<Tile>) {
+private fun GridPage(title: String, blurb: String, key: String, memory: FocusMemory, onCard: (Tile) -> Unit, saved: () -> List<Tile>?, load: suspend () -> List<Tile>) {
     var items by remember(key) { mutableStateOf<List<Tile>?>(null) }
     var problem by remember(key) { mutableStateOf("") }
     LaunchedEffect(key) {
+        withContext(Dispatchers.IO) { saved() }?.let { items = it }
         runCatching { load() }
             .onSuccess { items = it }
-            .onFailure { problem = it.message ?: "Couldn't load $title." }
+            .onFailure { if (items == null) problem = it.message ?: "Couldn't load $title." }
         items?.firstOrNull()?.let { c ->
             delay(150)
             memory.restore("$key/${c.key}")
@@ -356,7 +369,7 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
         }
         val list = items
         when {
-            list == null -> Box(Modifier.padding(horizontal = Gutter, vertical = 20.dp)) { Text(problem.ifEmpty { "Loading…" }, color = Dim) }
+            list == null -> Waiting(problem, modifier = Modifier.padding(top = 20.dp))
             list.isEmpty() -> Box(Modifier.padding(horizontal = Gutter, vertical = 20.dp)) { Text("Nothing here right now.", color = Dim) }
             else -> PosterGrid(list, memory, key, onCard)
         }
