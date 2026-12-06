@@ -19,6 +19,8 @@ import { FloatingReactions, PartyPanel, startParty, useParty } from './party'
 // episode" card counts down before playing it.
 const SAVE_EVERY_MS = 15_000
 const NEXT_COUNTDOWN = 10
+// Up next at the credits counts down longer: time to choose Watch credits.
+const UP_NEXT_COUNTDOWN = 20
 
 // The player: full screen, starts by itself. It asks the server for the best
 // version Premiumize can stream, resumes where you stopped, saves where you
@@ -625,10 +627,10 @@ export default function PlayerPage() {
       // Up next: from the credits, or the last seconds where they aren't known.
       const all = conv ? conv.duration : v.duration
       const left = all && isFinite(all) ? all - at : 0
-      const from = creditsOk ? creditsAt : all - NEXT_COUNTDOWN
+      const from = creditsOk ? creditsAt : all - UP_NEXT_COUNTDOWN
       if (kind === 'tv' && next && !postPlay && countdown === null && !watchedCredits.current && autoUpNext() && !v.paused && left > 2 && at >= from) {
         setOfferNext(false)
-        const secs = Math.min(NEXT_COUNTDOWN, Math.floor(left))
+        const secs = Math.min(UP_NEXT_COUNTDOWN, Math.floor(left))
         setPostPlay(secs)
         setCountdown(secs)
       }
