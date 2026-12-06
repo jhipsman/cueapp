@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.tv.material3.Text
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Top 10 on each service: what's most watched right now on Netflix, Prime
 // Video and the rest, with the service picked by a tab and big outlined
@@ -139,6 +141,8 @@ fun TopScreen(api: CueApi, memory: FocusMemory, onCard: (Tile) -> Unit) {
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(kind, service, genre, decade, country) {
         loading = true
+        // These choices' list as kept last time, at once (then the server's).
+        withContext(Dispatchers.IO) { api.savedTop(kind, service, genre, decade, country) }?.let { page = it }
         page = runCatching { api.top(kind, service, genre, decade, country) }.getOrNull() ?: page
         loading = false
     }
@@ -169,7 +173,7 @@ fun TopScreen(api: CueApi, memory: FocusMemory, onCard: (Tile) -> Unit) {
         item(key = "grid") {
             val items = p?.items ?: emptyList()
             when {
-                items.isEmpty() && loading -> Text("Loading…", color = Dim, modifier = Modifier.padding(start = Gutter, top = 20.dp))
+                items.isEmpty() && loading -> Waiting("", rows = 1, modifier = Modifier.padding(top = 20.dp))
                 items.isEmpty() -> Text("Nothing found for that. Try another service or genre.", color = Dim, modifier = Modifier.padding(start = Gutter, top = 20.dp))
                 else -> CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
                     LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

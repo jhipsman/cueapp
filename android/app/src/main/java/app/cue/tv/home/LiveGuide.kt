@@ -55,7 +55,9 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 // ---- Live TV ----
 //
@@ -104,18 +106,22 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        try {
-            val l = api.channels()
+        fun show(l: LiveChannels) {
             live = l
             if (group.isEmpty()) group = if (l.channels.any { it.favorite }) "★" else "*"
             if (country == null) country = api.liveCountry ?: l.home
+        }
+        // The channels as kept last time, at once; then the provider's.
+        if (live == null) withContext(Dispatchers.IO) { api.savedChannels() }?.takeIf { it.configured }?.let { show(it) }
+        try {
+            show(api.channels())
         } catch (e: Exception) {
-            problem = e.message ?: "Couldn't load Live TV."
+            if (live == null) problem = e.message ?: "Couldn't load Live TV."
         }
     }
     val l = live
     if (l == null) {
-        Centered { Text(problem.ifEmpty { "Loading…" }, color = Dim) }
+        Waiting(problem, modifier = Modifier.padding(top = 60.dp))
         return
     }
     if (!l.configured) {
