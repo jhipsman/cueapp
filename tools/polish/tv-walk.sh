@@ -44,6 +44,9 @@ mv "$out"/cue-rec/*.mp4 "$out/rec/" 2>/dev/null || true
 adb pull /data/local/tmp/cue-shots "$out/" >/dev/null 2>&1 || true
 adb logcat -d -v epoch > "$out/logcat.txt" || true
 grep -E "CueWalkThrough" "$out/logcat.txt" > "$out/steps.txt" || true
+# How smoothly each stretch drew (frames.mjs turns these into frames.json).
+grep -E " CueFrames: " "$out/logcat.txt" > "$out/frames.txt" || true
+[ -s "$out/frames.txt" ] || rm -f "$out/frames.txt"
 # Only real crashes: each "FATAL EXCEPTION" and the error lines of its
 # stack trace. (Every "am" command also logs harmless AndroidRuntime lines.)
 awk '/ E AndroidRuntime: FATAL EXCEPTION/ { on = 1 } on && / E AndroidRuntime:/ { print; next } on { on = 0; print "" }' \

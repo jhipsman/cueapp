@@ -124,11 +124,15 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           node tools/polish/sheets.mjs polish-out
+          # Last night's frame counts, to say which stretches drew worse.
+          git fetch -q --depth 1 origin polish-latest 2>/dev/null && git show FETCH_HEAD:tv/frames.json > /tmp/frames-before.json 2>/dev/null || rm -f /tmp/frames-before.json
+          frames=$(node tools/polish/frames.mjs polish-out /tmp/frames-before.json)
           {
             echo "commit ${GITHUB_SHA}"
             echo "tv walkthrough: $(cat polish-out/tv/walkthrough-status.txt 2>/dev/null || echo 'did not run')  (0 = passed)"
             echo "tv crashes: $( [ -f polish-out/tv/crashes.txt ] && echo yes || echo none )"
             echo "web errors: $(node -e "try{console.log(require('./polish-out/web/errors.json').length)}catch{console.log('did not run')}")"
+            echo "$frames"
           } > polish-out/summary.txt
           cat polish-out/summary.txt
 
