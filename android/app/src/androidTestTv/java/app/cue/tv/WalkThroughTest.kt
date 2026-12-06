@@ -40,8 +40,9 @@ class WalkThroughTest {
 
     // How smoothly each stretch drew, from Android's own count of frames
     // (dumpsys gfxinfo): frames drawn, how many were late, and the slow
-    // end. Written to frames.txt beside the screenshots and to the log, then
-    // the count starts again for the next stretch.
+    // end. Written to the log (CueFrames), which the nightly polish run turns
+    // into tv/frames.json (tools/polish/frames.mjs); then the count starts
+    // again for the next stretch.
     private val frames = StringBuilder()
     private fun frames(stretch: String) {
         val keep = Regex("(Total frames rendered|Janky frames|50th percentile|90th percentile|99th percentile|Number Slow UI thread|Number Slow bitmap uploads|Number Frame deadline missed)[^\\n]*")

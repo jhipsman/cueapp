@@ -11,6 +11,7 @@ crashes, fixes small issues in one pull request and suggests the bigger ones.
 |---|---|
 | `tv-walk.sh` | Inside the emulator: builds, records the screen in 170 s parts, runs the walk-through (`android/app/src/androidTest`), and keeps the log with times. |
 | `web-walk.mjs` | Signs in to a throwaway Cue in demo mode and goes through **Watch**, the streaming side (Home, Movies, Shows, a title and back, Live TV, Browse and a service, My List, Search, Ask Cue, Settings, a menu), clicking from page to page as a person does, with video on, marking when each step starts. Demo mode fills Watch and Live TV with made-up titles and channels (`web/src/demo.ts`). Failed requests (5xx) are recorded with their address. The library manager's pages (Library, Calendar, Activity, its Settings) are left out: Cue is used as a streaming app. |
+| `frames.mjs` | How smoothly each stretch of the TV walk drew, from Android's own frame counts (`dumpsys gfxinfo`, reset at each step): frames drawn, the share that were janky, and the 50th/90th/99th percentile frame time. Compares with last night's and names the stretches that got worse. The emulator draws in software, so compare night to night, not with a target. |
 | `sheets.mjs` | Cuts each step out of the recordings onto a contact sheet (frames left to right, top to bottom; `index.json` gives the frame interval). |
 
 ## The `polish` artifact and the `polish-latest` branch
@@ -25,6 +26,8 @@ sheets/web-<vp>-NN-<step>.jpg  a web step, 12 fps
 tv/cue-shots/*.png       the settled screen at each TV step
 tv/crashes.txt           FATAL EXCEPTION blocks from the log (only if any)
 tv/steps.txt             each step and key press, with times
+tv/frames.txt            the frame counts for each stretch (CueFrames log lines)
+tv/frames.json           the same per stretch, with last night's numbers and which got worse
 tv/rec/part-NN.mp4       the TV recording
 web/<vp>/NN-<step>.png   the settled page at each web step
 web/<vp>/walk.webm       the web recording
@@ -56,6 +59,10 @@ node tools/polish/web-walk.mjs http://localhost:8264 polish-out/web && node tool
    (count frames × `frameMs`), flashes, blank frames, lost focus, jumps after
    settling, clipping, misalignment, and phone width. Note each finding with the
    rule, the sheet and the frame number.
+   **Smoothness:** read the `tv frames` line in `summary.txt` and `tv/frames.json`.
+   A stretch named "worse than last night" (at least 10 points more janky frames,
+   or a 90th percentile half as long again) is a finding: say which change since
+   last night's commit could have caused it.
 4. **Fix the small ones.** Only findings the rulebook calls *Small*: local, safe, a
    few lines, and no change of behaviour. Make each its own commit, run the checks
    (`go test ./...`, `gofmt -l .`, and in `web/`: `npm run lint`, `npm test`,
