@@ -52,6 +52,7 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
+        Pictures.install(this)
         val server = Server.address(this)
         if (server == null) {
             startActivity(Intent(this, SetupActivity::class.java))
