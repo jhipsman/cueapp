@@ -199,8 +199,8 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
                 className={`wx-btn wx-round${offRow ? ' on' : ''}`}
                 disabled={offRow}
                 onClick={() => void hideFromRow()}
-                title={offRow ? 'Off Continue Watching' : 'Remove from Continue Watching (where you were is kept)'}
-                aria-label={offRow ? 'Off Continue Watching' : 'Remove from Continue Watching'}
+                title={offRow ? 'Off Continue Watching and New episodes' : 'Remove from Continue Watching and New episodes (where you were is kept)'}
+                aria-label={offRow ? 'Off Continue Watching and New episodes' : 'Remove from Continue Watching and New episodes'}
               >
                 <Icon name={offRow ? 'check' : 'x'} size={18} />
               </button>
