@@ -1222,8 +1222,8 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         }
                         if (started || (c.kind == "tv" && t.resumeEpisode != null && (t.resumeEpisode != 1 || t.resumeSeason != t.seasons.firstOrNull()?.number))) {
                             var off by remember(t) { mutableStateOf(false) }
-                            IconAction(if (off) "Hidden from Continue watching" else "Hide from Continue watching", glyph = "✕", on = off, onFocus = say) {
-                                scope.launch { if (runCatching { api.hideFromContinue(c.kind, c.tmdbId) }.isSuccess) { off = true; caption = "Hidden from Continue watching" } }
+                            IconAction(if (off) "Hidden from Continue watching and New episodes" else "Hide from Continue watching and New episodes", glyph = "✕", on = off, onFocus = say) {
+                                scope.launch { if (runCatching { api.hideFromContinue(c.kind, c.tmdbId) }.isSuccess) { off = true; caption = "Hidden from Continue watching and New episodes" } }
                             }
                         }
                     }

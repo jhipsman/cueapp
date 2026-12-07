@@ -548,42 +548,17 @@ func (s *Server) becauseYouWatched(ctx context.Context, pid int64) []watchRow {
 
 // newEpisodes is the shows on the profile's My List, or watched lately, with
 // an episode out in the last two weeks it hasn't seen; ones already on
-// Continue Watching aren't repeated.
+// Continue Watching aren't repeated. A show taken off Continue Watching (and
+// not watched since) or given a thumbs down stays off this row too.
 func (s *Server) newEpisodes(ctx context.Context, pid int64, cont []watchCard) []watchCard {
 	tm := s.TMDB()
 	if tm == nil || !tm.HasAPIKey() {
 		return nil
 	}
-	skip := map[int]bool{}
-	for _, c := range cont {
-		if c.Kind == watch.KindTV {
-			skip[c.TMDBID] = true
-		}
-	}
-	type show struct {
-		id              int
-		title, poster   string
-		backdrop        string
-		season, episode int // the latest the profile watched; 0 = none
-	}
-	var shows []show
-	seen := map[int]bool{}
-	if recent, err := s.WatchRepo.Recent(pid, 30); err == nil {
-		for _, p := range recent {
-			if p.Kind == watch.KindTV && !skip[p.TMDBID] && !seen[p.TMDBID] && time.Since(p.UpdatedAt) < 120*24*time.Hour {
-				seen[p.TMDBID] = true
-				shows = append(shows, show{p.TMDBID, p.Title, p.PosterPath, p.BackdropPath, p.Season, p.Episode})
-			}
-		}
-	}
-	if list, err := s.WatchRepo.List(pid); err == nil {
-		for _, it := range list {
-			if it.Kind == watch.KindTV && !skip[it.TMDBID] && !seen[it.TMDBID] {
-				seen[it.TMDBID] = true
-				shows = append(shows, show{it.TMDBID, it.Title, it.PosterPath, it.BackdropPath, 0, 0})
-			}
-		}
-	}
+	recent, _ := s.WatchRepo.Recent(pid, 30)
+	list, _ := s.WatchRepo.List(pid)
+	marks, _ := s.WatchRepo.Marks(pid)
+	shows := newEpisodeShows(recent, list, marks, cont, time.Now())
 	if len(shows) > 15 {
 		shows = shows[:15]
 	}
@@ -617,6 +592,58 @@ func (s *Server) newEpisodes(ctx context.Context, pid int64, cont []watchCard) [
 		}
 	}
 	return out
+}
+
+// newEpisodeShow is a show New episodes looks at, with the latest episode
+// the profile watched (0, 0 when none: one only on My List).
+type newEpisodeShow struct {
+	id              int
+	title, poster   string
+	backdrop        string
+	season, episode int
+}
+
+// newEpisodeShows picks the shows New episodes looks at: watched in the last
+// 120 days, then the rest of My List; not ones on Continue Watching, not
+// ones taken off Continue Watching and not watched since, and not ones
+// given a thumbs down.
+func newEpisodeShows(recent []watch.Progress, list []watch.ListItem, marks watch.Marks, cont []watchCard, now time.Time) []newEpisodeShow {
+	skip := map[int]bool{}
+	for _, c := range cont {
+		if c.Kind == watch.KindTV {
+			skip[c.TMDBID] = true
+		}
+	}
+	off := func(id int, watchedAt time.Time) bool {
+		if _, down := marks.Has(watch.KindTV, id, watch.MarkDown); down {
+			return true
+		}
+		at, hidden := marks.Has(watch.KindTV, id, watch.MarkHidden)
+		return hidden && !watchedAt.After(at)
+	}
+	var shows []newEpisodeShow
+	seen := map[int]bool{}
+	for _, p := range recent {
+		if p.Kind != watch.KindTV || skip[p.TMDBID] || seen[p.TMDBID] || now.Sub(p.UpdatedAt) >= 120*24*time.Hour {
+			continue
+		}
+		seen[p.TMDBID] = true
+		if off(p.TMDBID, p.UpdatedAt) {
+			continue
+		}
+		shows = append(shows, newEpisodeShow{p.TMDBID, p.Title, p.PosterPath, p.BackdropPath, p.Season, p.Episode})
+	}
+	for _, it := range list {
+		if it.Kind != watch.KindTV || skip[it.TMDBID] || seen[it.TMDBID] {
+			continue
+		}
+		seen[it.TMDBID] = true
+		if off(it.TMDBID, time.Time{}) {
+			continue
+		}
+		shows = append(shows, newEpisodeShow{it.TMDBID, it.Title, it.PosterPath, it.BackdropPath, 0, 0})
+	}
+	return shows
 }
 
 // recentlyAired says a TMDB air date is within the last days days.
