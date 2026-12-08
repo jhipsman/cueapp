@@ -66,6 +66,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - Releases are signed with a new update key, held only by the project owner. **Update now** installs only releases signed with it.
 
 ### Fixed
+- **TV: the shape of a page's rows is easier to see while it loads the first time.** The placeholder rows were so faint they looked like an empty page; they're now the grey of a card waiting for its picture, and appear quicker.
 - **A show you take off Continue watching stays off New episodes too.** Before, removing a show from Continue watching (or giving it a thumbs down) left it in the New episodes row whenever a new episode came out. Now it stays off both until you watch it again. The button on the title page says so.
 - **Home's greeting shows once.** On the web it read "Good afternoon" and then gained your name a moment later; it now waits for your profile (a second at most) and shows with the name.
 - **Opening Watch right after Cue updated no longer fails.** A page left open from before an update asked for last version's Watch code, which is gone, and the server answered with its own page instead ("'text/html' is not a valid JavaScript MIME type"). Missing app files are now a plain "not found", and the page reloads itself once to pick up the new version.
