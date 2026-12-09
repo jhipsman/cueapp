@@ -159,8 +159,22 @@ fun LauncherHome(
     var live by remember { mutableStateOf(liveCache ?: emptyList()) }
     var appsNext by remember { mutableStateOf<List<AppNext>>(emptyList()) }
     var apps by remember { mutableStateOf<List<TvApp>>(emptyList()) }
-    // Read again each time Home comes back (an app was just watched).
-    LaunchedEffect(HomeSignal.presses) {
+    // Read again each time Home comes back: the Home button, or back from
+    // Cue's own player or another app (an app or a title was just watched).
+    // Back from the player isn't a Home press, so before this, something
+    // started in Cue never reached Continue watching until the TV restarted.
+    var visits by remember { mutableIntStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        var away = false
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) away = true
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START && away) { away = false; visits++ }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    LaunchedEffect(HomeSignal.presses, visits) {
         withContext(Dispatchers.IO) {
             apps = TvApps.list(ctx)
             appsNext = WatchNext.read(ctx)

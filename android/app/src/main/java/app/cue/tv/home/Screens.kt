@@ -858,7 +858,22 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     // of the remote; only the banner follows it, once it settles.
     val spot = remember { mutableStateOf<Tile?>(null) }
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) {
+    // Back from the player (or another app), Home asks again: what was just
+    // watched goes to the front of Continue watching. Home stays open the
+    // whole time (Cue Home never closes), so it used to keep the rows it
+    // loaded first, and anything started later never showed up.
+    var visits by remember { mutableIntStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        var away = false
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) away = true
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START && away) { away = false; visits++ }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    LaunchedEffect(visits) {
         // What this profile saw last time, at once; then the server's.
         if (home == null) withContext(Dispatchers.IO) { api.savedHome() }?.let { home = it; homeCache = it }
         try {
