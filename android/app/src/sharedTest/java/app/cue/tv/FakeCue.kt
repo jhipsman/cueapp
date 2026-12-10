@@ -58,10 +58,14 @@ class FakeCue : Dispatcher() {
 
     private fun row(key: String, title: String, items: JSONArray) = JSONObject().put("key", key).put("title", title).put("items", items)
 
+    // Something started since Home first loaded: at the front of Continue watching.
+    @Volatile private var started: JSONObject? = null
+    fun startWatching(title: String) { started = card(40, "movie").put("title", title).put("progress", 0.2) }
+
     private fun home() = JSONObject()
         .put("hero", card(0, "movie").put("logoUrl", ""))
         .put("rows", JSONArray()
-            .put(row("continue", "Continue watching", JSONArray().put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))))
+            .put(row("continue", "Continue watching", JSONArray().apply { started?.let { put(it) } }.put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))))
             .put(row("trending-movies", "Trending movies", cards(10, 2, "movie")))
             .put(row("trending-tv", "Trending shows", cards(10, 4, "tv"))))
         .put("top10", JSONArray().put(JSONObject().put("key", "netflix").put("name", "Netflix")
