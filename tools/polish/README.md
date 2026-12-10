@@ -61,8 +61,10 @@ node tools/polish/web-walk.mjs http://localhost:8264 polish-out/web && node tool
    rule, the sheet and the frame number.
    **Smoothness:** read the `tv frames` line in `summary.txt` and `tv/frames.json`.
    A stretch named "worse than last night" (at least 10 points more janky frames,
-   or a 90th percentile half as long again) is a finding: say which change since
-   last night's commit could have caused it.
+   or a 90th percentile half as long again and at least 150 ms longer) is a
+   finding: say which change since last night's commit could have caused it.
+   With the same commit as last night, nothing is compared ("same code as last
+   night"): the emulator's frame times vary by a step or two on their own.
 4. **Fix the small ones.** Only findings the rulebook calls *Small*: local, safe, a
    few lines, and no change of behaviour. Make each its own commit, run the checks
    (`go test ./...`, `gofmt -l .`, and in `web/`: `npm run lint`, `npm test`,
