@@ -1301,7 +1301,12 @@ private fun TitlePreview(card: Tile, playFocus: FocusRequester) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade(0.95f), 0.42f to shade(0.65f), 0.75f to shade(0.10f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to shade(0.95f))))
         Column(Modifier.padding(start = Gutter, top = 150.dp, bottom = 20.dp).width(520.dp)) {
-            Box(Modifier.rise(0, 24.dp)) { TitleMark(card.title, card.logo, maxWidth = 380.dp, maxHeight = 120.dp, fontSize = 40.sp) }
+            // The logo as already looked up for this title (on its last visit, or
+            // as a hero): a card rarely carries it, and without it the preview
+            // drew no name at all until the details came.
+            val api = LocalApi.current
+            val logo = if (api != null) rememberLogo(api, card.kind, card.tmdbId, card.logo) else card.logo
+            Box(Modifier.rise(0, 24.dp)) { TitleMark(card.title, logo, maxWidth = 380.dp, maxHeight = 120.dp, fontSize = 40.sp) }
             // Where the facts (rating, year, length) will be.
             Gap(14.dp)
             Gap(20.dp)
