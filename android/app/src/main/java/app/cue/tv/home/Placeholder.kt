@@ -28,8 +28,10 @@ import kotlinx.coroutines.delay
 // kept on the TV from last time: the shape of its rows, dim, where they'll
 // be, instead of a page that says "Loading…" (L4). It waits 150 ms before
 // showing, so a quick answer goes straight to the page with no blink (S7),
-// and then fades in (S3).
-private val Shade = Color(0x14FFFFFF)
+// and then fades in quickly (S3), as the grey of a card still waiting for
+// its picture, so the rows read as rows (an 8% shade halfway through a long
+// fade looked like an empty page in the recordings).
+private val Shade = Color(0x24FFFFFF)
 
 @Composable
 fun RowsPlaceholder(rows: Int = 2, modifier: Modifier = Modifier) {
@@ -38,7 +40,7 @@ fun RowsPlaceholder(rows: Int = 2, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         delay(150)
         show = true
-        fade.animateTo(1f, tween(240, easing = Settle))
+        fade.animateTo(1f, tween(150, easing = Settle))
     }
     if (!show) return
     Column(modifier.graphicsLayer { alpha = fade.value }.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(26.dp)) {
