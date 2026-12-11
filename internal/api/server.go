@@ -32,6 +32,7 @@ import (
 	"github.com/jhipsman/cueapp/internal/queue"
 	"github.com/jhipsman/cueapp/internal/requests"
 	"github.com/jhipsman/cueapp/internal/settings"
+	"github.com/jhipsman/cueapp/internal/smoothness"
 	"github.com/jhipsman/cueapp/internal/subtitles"
 	"github.com/jhipsman/cueapp/internal/trakt"
 	"github.com/jhipsman/cueapp/internal/usage"
@@ -62,9 +63,10 @@ type Server struct {
 	SubtitleFiles     *subtitles.FileRepo
 	SubtitleDismissed *subtitles.DismissRepo
 	SubtitleQuota     *subtitles.QuotaRepo
-	Usage             *usage.Tracker // requests and limit hits per third-party service
-	Problems          *problems.Log  // the log of real problems shown under Settings > System > Logs and errors (handlers_problems.go)
-	Crashes           *crashes.Store // crashes of the TV and web apps, under Settings > System > Problems (tv_crash.go)
+	Usage             *usage.Tracker    // requests and limit hits per third-party service
+	Problems          *problems.Log     // the log of real problems shown under Settings > System > Logs and errors (handlers_problems.go)
+	Crashes           *crashes.Store    // crashes of the TV and web apps, under Settings > System > Problems (tv_crash.go)
+	Smoothness        *smoothness.Store // how smoothly the TV apps draw, from the TVs themselves (tv_frames.go)
 	MediaServers      *mediaservers.Repo
 	MusicRepo         *music.Repo // artists, albums, tracks (the music module, music*.go)
 	BookRepo          *books.Repo // ebooks and audiobooks (books_api.go)
@@ -201,6 +203,7 @@ func New(db *sql.DB, cfg config.Config, box *crypto.Box, defaultTMDBAPIKey, vers
 	s.QueueRepo.SetBox(box) // download addresses carry indexer keys: kept encrypted
 	s.startProblems()
 	s.Crashes = crashes.Open(db)
+	s.Smoothness = smoothness.Open(db)
 	s.Definitions = indexers.NewDefinitionStore(filepath.Join(cfg.ConfigDir, "indexer-definitions"))
 	s.Cardigann = indexers.NewCardigannManager(s.Definitions, s.flareSolverrURL)
 	s.IndexerRepo.SetCardigann(s.Cardigann)

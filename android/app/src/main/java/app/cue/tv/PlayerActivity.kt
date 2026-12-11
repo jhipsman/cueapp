@@ -414,6 +414,8 @@ class PlayerActivity : Activity() {
             })
         }
         setContentView(root)
+        // How smoothly the player and its controls draw (FrameStats).
+        app.cue.tv.home.FrameStats.track(this)
 
         listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -3035,6 +3037,18 @@ class PlayerActivity : Activity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    override fun onResume() {
+        super.onResume()
+        app.cue.tv.home.FrameStats.screen = if (live) "player-live" else "player"
+        app.cue.tv.home.FrameStats.inFront(this, true)
+    }
+
+    override fun onPause() {
+        app.cue.tv.home.FrameStats.inFront(this, false)
+        app.cue.tv.home.FrameStats.send(server, info.optString("token"))
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!finished) {
@@ -3044,6 +3058,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        app.cue.tv.home.FrameStats.untrack(this)
         if (!finished) leaveShift()
         ScreenLink.onControl = null
         ScreenLink.onPlayInPlayer = null

@@ -2843,6 +2843,8 @@ export const api = {
   markProblemsRead: (req: { ids?: number[]; all?: boolean }) => post<{ marked: number; counts: ProblemCounts }>('/system/problems/read', req),
   setNotifyOnProblems: (enabled: boolean) => put<{ notifyOnProblems: boolean }>('/system/problems/notify', { enabled }),
   crashes: () => get<CrashList>('/system/crashes'),
+  // How smoothly the TV apps draw, per TV and screen (last week).
+  smoothness: () => get<Smoothness>('/system/smoothness'),
   setCrashFixed: (id: number, fixed: boolean) => post<Crash>(`/system/crashes/${id}/fixed`, { fixed }),
   deleteCrash: (id: number) => del<void>(`/system/crashes/${id}`),
   setCrashAlerts: (enabled: boolean) => put<{ alerts: boolean }>('/system/crashes/alerts', { enabled }),
@@ -2971,3 +2973,8 @@ export interface FlareSolverrStatus {
   running: boolean
   version?: string
 }
+
+// How smoothly the TV apps draw on the household's TVs, per screen.
+export type SmoothnessScreen = { screen: string; frames: number; jankyPct: number; p50ms: number; p90ms: number; p99ms: number }
+export type SmoothnessDevice = { device: string; app: string; version: string; lastAt: string; screens: SmoothnessScreen[] }
+export type Smoothness = { days: number; devices: SmoothnessDevice[]; text: string }
