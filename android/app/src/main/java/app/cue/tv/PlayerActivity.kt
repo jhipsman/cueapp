@@ -2969,8 +2969,17 @@ class PlayerActivity : Activity() {
     // Watch in a browser does.
     private fun saveProgress() {
         if (live || catchup) return
-        val pos = player.currentPosition / 1000
         val dur = player.duration.let { if (it == C.TIME_UNSET) 0 else it / 1000 }
+        // A film into its credits is watched: saved as at its end, so it
+        // leaves Continue watching instead of sitting at "90%".
+        val credits = when {
+            creditsStart > 0 -> creditsStart / 1000
+            creditsFromEnd > 0 && dur > 0 -> dur - creditsFromEnd / 1000
+            else -> 0L
+        }
+        val pos = (player.currentPosition / 1000).let { p ->
+            if (!isShow && credits > dur / 2 && p >= credits) dur else p
+        }
         if (pos < 5 || dur <= 0 || server.isEmpty()) return
         val body = JSONObject()
             .put("kind", info.optString("kind"))

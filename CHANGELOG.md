@@ -67,6 +67,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - Releases are signed with a new update key, held only by the project owner. **Update now** installs only releases signed with it.
 
 ### Fixed
+- **A film you watched to the credits counts as watched.** It used to stay on Continue watching at about 90% when you stopped as the credits began, because a film only counted as finished at 92%. Now reaching the credits (where Cue knows them) finishes it, on the TV and the web, and otherwise so does the last 10 minutes of a film of an hour or more once 90% is watched.
 - **TV: what you start watching shows up in Continue watching straight away.** Home on Fire TV / Google TV and Cue Home only loaded its rows once (Cue Home again only on a press of the Home button), so a show or film started afterwards didn't appear in Continue watching until the TV restarted. Home now asks again each time you come back to it from the player or another app.
 - **TV: a title's page shows its name while it loads.** Opening a title (or coming back to one) showed its picture, story and Play at once, but no name until its details arrived, which on a slow server could be a while. It now shows the name, or the logo when Cue already has it.
 - **TV: the shape of a page's rows is easier to see while it loads the first time.** The placeholder rows were so faint they looked like an empty page; they're now the grey of a card waiting for its picture, and appear quicker.
