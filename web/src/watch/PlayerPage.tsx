@@ -266,10 +266,14 @@ export default function PlayerPage() {
     const at = (conv?.offset ?? 0) + (v?.currentTime ?? 0)
     const length = conv ? conv.duration : (v?.duration ?? NaN)
     if (!v || !answer || !isFinite(length) || length <= 0 || at < 5) return
+    // A film into its credits is watched: saved as at its end, so it leaves
+    // Continue Watching instead of sitting at "90%".
+    const creditsAt = skips?.creditsStart || (skips?.creditsFromEnd ? length - skips.creditsFromEnd : 0)
+    const position = kind === 'movie' && creditsAt > length / 2 && at >= creditsAt ? length : at
     void api
-      .saveWatchProgress({ kind, tmdbId, season, episode, position: Math.floor(at), duration: Math.floor(length) })
+      .saveWatchProgress({ kind, tmdbId, season, episode, position: Math.floor(position), duration: Math.floor(length) })
       .catch(() => undefined)
-  }, [answer, conv, kind, tmdbId, season, episode])
+  }, [answer, conv, kind, tmdbId, season, episode, skips])
 
   // Save every few seconds while playing, and when leaving.
   useEffect(() => {
