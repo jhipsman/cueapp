@@ -418,6 +418,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/play/convert/start` | signed in | GET /api/play/convert/start?u=&t=[&keep=1][&apple=1][&hls=1]: where a conversion asked to start at t begins (in seconds), so the player's timeline matches wh... |
 | GET | `/api/play/convert/stream` | signed in | GET /api/play/convert/stream?u=<token>[&t=<seconds>]: the file as an MP4 a browser plays, made as it's sent. |
 | POST | `/api/play/crash` | signed in | POST /api/play/crash {app, version, device, trace}: the TV app crashed the last time it ran, or a page of the web app failed to draw. |
+| POST | `/api/play/frames` | signed in | POST /api/play/frames {app, version, device, screens: [{screen, frames, janky, p50ms, p90ms, p99ms}]}: how smoothly the TV app drew each screen since its las... |
 | GET | `/api/play/movies/{id}` | signed in | GET /api/play/movies/{id}[?option=N][&fresh=1] |
 | GET | `/api/play/prepare/movie/{tmdbId}` | signed in | POST /api/play/prepare/movie/{tmdbId}, POST /api/play/prepare/tv/{tmdbId}/{season}/{episode}: get it ready (see above). |
 | POST | `/api/play/prepare/movie/{tmdbId}` | signed in | POST /api/play/prepare/movie/{tmdbId}, POST /api/play/prepare/tv/{tmdbId}/{season}/{episode}: get it ready (see above). |
@@ -637,6 +638,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | POST | `/api/system/restart` | admin | restarts Cue. |
 | POST | `/api/system/restore` | admin | takes a backup zip (form field "file", at most 1 GB), checks it strictly, stages it in <config>/restore-pending/ and restarts the app so main applies it befo... |
 | POST | `/api/system/shutdown` | admin | stops Cue for good. |
+| GET | `/api/system/smoothness` | admin | GET /api/system/smoothness: the last week's reports per TV and screen, roughest first, and the same as text to paste when asking for help. |
 | GET | `/api/system/stats` | admin | reports how busy the server is (CPU, memory, load, uptime, and Cue's own CPU as app.cpuPercent), the free space for each folder Cue uses, and the space on al... |
 | DELETE | `/api/system/update` | admin | removes the installed update, so the next start uses the program inside the container image. |
 | GET | `/api/system/update` | admin | reports the update state (administrators only). |
@@ -793,4 +795,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-458 routes.
+460 routes.

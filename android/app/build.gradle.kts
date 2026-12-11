@@ -152,6 +152,7 @@ dependencies {
     // Play Store would do this itself): screens are compiled ahead, not on
     // first use, so scrolling is smooth from the start.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("androidx.metrics:metrics-performance:1.0.0") // JankStats: how smoothly screens draw (FrameStats)
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

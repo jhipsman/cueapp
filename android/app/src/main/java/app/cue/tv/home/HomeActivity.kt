@@ -31,6 +31,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        FrameStats.untrack(this)
         if (isFinishing) app.cue.tv.ScreenLink.stop()
         app.cue.tv.ScreenLink.onPlay = null
         super.onDestroy()
@@ -98,6 +99,10 @@ class HomeActivity : ComponentActivity() {
         app.cue.tv.ScreenLink.onPlay = { t ->
             playback.playTitle(t.optString("kind"), t.optInt("tmdbId"), t.optInt("season"), t.optInt("episode"))
         }
+        // How smoothly each screen draws on this TV, for Settings > Problems
+        // on the server (FrameStats): counted while Cue is in front, sent on
+        // leaving it and every ten minutes of use.
+        FrameStats.track(this)
         setContent {
             CueRoot(
                 api,
@@ -115,5 +120,27 @@ class HomeActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    private val frameReports = object : Runnable {
+        override fun run() {
+            if (::api.isInitialized) FrameStats.send(api.server, api.profileToken)
+            window.decorView.postDelayed(this, 10 * 60_000L)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (FrameStats.homeScreen.isNotEmpty()) FrameStats.screen = FrameStats.homeScreen // back from the player
+        FrameStats.inFront(this, true)
+        window.decorView.removeCallbacks(frameReports)
+        window.decorView.postDelayed(frameReports, 10 * 60_000L)
+    }
+
+    override fun onPause() {
+        FrameStats.inFront(this, false)
+        window.decorView.removeCallbacks(frameReports)
+        if (::api.isInitialized) FrameStats.send(api.server, api.profileToken)
+        super.onPause()
     }
 }
