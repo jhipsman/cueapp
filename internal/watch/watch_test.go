@@ -157,3 +157,27 @@ func TestProfiles(t *testing.T) {
 		t.Fatalf("over the limit: %v", err)
 	}
 }
+
+// A film stopped as its credits begin counts as watched; an episode, a short
+// film, or a film stopped well before the end doesn't.
+func TestFinishedAtTheCredits(t *testing.T) {
+	cases := []struct {
+		name string
+		p    watch.Progress
+		want bool
+	}{
+		{"film at 92%", watch.Progress{Kind: watch.KindMovie, Position: 5520, Duration: 6000}, true},
+		{"film at its credits, 9 minutes left (91%)", watch.Progress{Kind: watch.KindMovie, Position: 5460, Duration: 6000}, true},
+		{"film at 90%, 10 minutes left", watch.Progress{Kind: watch.KindMovie, Position: 5400, Duration: 6000}, true},
+		{"film at 89%", watch.Progress{Kind: watch.KindMovie, Position: 5340, Duration: 6000}, false},
+		{"long film at 90%, 18 minutes left", watch.Progress{Kind: watch.KindMovie, Position: 9720, Duration: 10800}, false},
+		{"short film at 90%", watch.Progress{Kind: watch.KindMovie, Position: 2700, Duration: 3000}, false},
+		{"episode at 90%", watch.Progress{Kind: watch.KindTV, Position: 3240, Duration: 3600}, false},
+		{"no length", watch.Progress{Kind: watch.KindMovie, Position: 100}, false},
+	}
+	for _, c := range cases {
+		if got := c.p.Finished(); got != c.want {
+			t.Errorf("%s: Finished() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
