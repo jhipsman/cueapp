@@ -2452,6 +2452,13 @@ button.pl-copy { display: inline-flex; align-items: center; gap: 5px; padding: 3
 pre.pl-detail { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 0.8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .pl-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 44px 20px; text-align: center; border: 1px dashed var(--border); border-radius: 16px; color: var(--text-dim); }
+.pl-smooth { margin-top: 28px; }
+.pl-smooth-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.pl-smooth-head h3 { margin: 0; }
+.pl-smooth-device { margin-top: 12px; overflow-x: auto; }
+.pl-smooth-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.pl-smooth-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pl-smooth-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .pl-empty svg { color: var(--success); }
 .pl-empty strong { color: var(--text); font-size: 1.05rem; }
 .pl-empty span { max-width: 52ch; }

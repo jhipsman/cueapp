@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../../api'
+import { api, type Smoothness } from '../../api'
 import { copyText } from '../../components/CopyBox'
 import Icon from '../../components/Icon'
 import Switch from '../../components/Switch'
@@ -141,7 +141,78 @@ export default function ProblemsSettings() {
           )}
         </>
       )}
+
+      <TvSmoothness />
     </div>
+  )
+}
+
+// How smoothly the TV apps draw on this household's own TVs: each screen's
+// share of late ("janky") frames and its frame times, roughest first, from
+// the last week of the apps' own reports. "Copy for Claude" puts it all on
+// the clipboard, to ask which screens to make smoother.
+function TvSmoothness() {
+  const toast = useToast()
+  const [data, setData] = useState<Smoothness | null>(null)
+  useEffect(() => {
+    api
+      .smoothness()
+      .then(setData)
+      .catch(() => setData(null))
+  }, [])
+  if (!data) return null
+  async function copy() {
+    if (await copyText(data!.text)) toast.success('Copied. Paste it into Claude Code.')
+    else toast.error('Your browser blocked copying. Select the text and copy it yourself.')
+  }
+  return (
+    <section className="pl-smooth" aria-label="TV smoothness">
+      <div className="pl-smooth-head">
+        <h3>TV smoothness</h3>
+        {data.devices.length > 0 && (
+          <button type="button" className="pl-read" onClick={() => void copy()}>
+            <Icon name="sparkles" size={13} /> Copy for Claude
+          </button>
+        )}
+      </div>
+      {data.devices.length === 0 ? (
+        <p className="muted">
+          Nothing yet. Cue TV and Cue Home report how smoothly each screen draws while you use them (updated builds only), and the last {data.days} days show here.
+        </p>
+      ) : (
+        data.devices.map((d) => (
+          <div key={d.device} className="pl-smooth-device">
+            <p className="muted">
+              {d.device} · Cue {d.app === 'home' ? 'Home' : 'TV'} {d.version} · last report {agoText(d.lastAt)}
+            </p>
+            <table className="pl-smooth-table">
+              <thead>
+                <tr>
+                  <th>Screen</th>
+                  <th>Late frames</th>
+                  <th>Typical frame</th>
+                  <th>Slow frames (90th / 99th)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.screens.map((s) => (
+                  <tr key={s.screen}>
+                    <td>{s.screen}</td>
+                    <td>
+                      {s.jankyPct}% <span className="muted">of {s.frames.toLocaleString()}</span>
+                    </td>
+                    <td>{s.p50ms} ms</td>
+                    <td>
+                      {s.p90ms} / {s.p99ms} ms
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))
+      )}
+    </section>
   )
 }
 

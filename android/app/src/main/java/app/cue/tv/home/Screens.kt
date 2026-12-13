@@ -644,6 +644,30 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         page = tab
     }
 
+    // Which screen is being drawn, for the smoothness counts (FrameStats);
+    // "+menu" while the side menu is open over it.
+    val frameScreen = if (open.isNotEmpty()) "title" else when (page) {
+        0 -> "home"
+        1 -> "shows"
+        2 -> "movies"
+        3 -> "live-tv"
+        4 -> if (asking) "ask-cue" else "search"
+        5 -> "my-list"
+        6 -> "coming-soon"
+        7 -> "sports"
+        8 -> "top-10"
+        9 -> when (browseState.at) {
+            null -> "browse"
+            is BrowseAt.Service -> "service-page"
+            else -> "browse-page"
+        }
+        11 -> "ask-cue"
+        SettingsPage -> "settings"
+        AppsPage -> "apps"
+        else -> "profile"
+    } + if (tabsFocused) "+menu" else ""
+    SideEffect { FrameStats.homeScreen = frameScreen; FrameStats.screen = frameScreen }
+
     // Opening a title zooms it in over Home; Back zooms it away again, Home
     // settling back into place. The fade is 320 ms, the short end of T6,
     // so a slow TV keeps up.

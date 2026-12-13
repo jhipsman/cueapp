@@ -13,6 +13,7 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	play.HandleFunc("GET /api/play/tmdb/movie/{tmdbId}", s.handlePlayTMDBMovie)
 	play.HandleFunc("POST /api/play/wrong", s.handleWrongVersion)
 	play.HandleFunc("POST /api/play/crash", s.handleTVCrash)
+	play.HandleFunc("POST /api/play/frames", s.handleTVFrames)
 	// Browse: services, collections, film series (browse.go).
 	play.HandleFunc("GET /api/watch/browse", s.handleBrowse)
 	play.HandleFunc("GET /api/watch/browse/service/{key}", s.handleBrowseService)

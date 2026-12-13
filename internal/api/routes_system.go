@@ -42,6 +42,7 @@ func (s *Server) systemRoutes(member, admin, releases, manage, play, subs routeG
 	admin.HandleFunc("GET /api/system/problems/export", s.handleProblemsExport)
 	admin.HandleFunc("PUT /api/system/problems/notify", s.handleProblemsNotify)
 	admin.HandleFunc("GET /api/system/crashes", s.handleCrashes)
+	admin.HandleFunc("GET /api/system/smoothness", s.handleSmoothness)
 	admin.HandleFunc("POST /api/system/crashes/{id}/fixed", s.handleCrashFixed)
 	admin.HandleFunc("DELETE /api/system/crashes/{id}", s.handleCrashDelete)
 	admin.HandleFunc("PUT /api/system/crashes/alerts", s.handleCrashAlerts)
