@@ -38,11 +38,28 @@ func (p Progress) Fraction() float64 {
 	return min(max(p.Position/p.Duration, 0), 1)
 }
 
-// Finished says it was watched to the end (the credits don't count).
-func (p Progress) Finished() bool { return p.Duration > 0 && p.Fraction() >= FinishedAt }
+// Finished says it was watched to the end (the credits don't count). The
+// players save a title as fully watched once its credits start, where they
+// know when that is; without that, 92% counts, and for a film of an hour or
+// more so do its last 10 minutes from 90% on (a film's credits often run
+// 8-10 minutes, so stopping as they begin left it "90% watched").
+func (p Progress) Finished() bool {
+	if p.Duration <= 0 {
+		return false
+	}
+	f := p.Fraction()
+	if f >= FinishedAt {
+		return true
+	}
+	return p.Kind == KindMovie && p.Duration >= 3600 && p.Duration-p.Position <= filmCreditsAllowance && f >= 0.90
+}
 
 // FinishedAt is the share watched from which a title counts as finished.
 const FinishedAt = 0.92
+
+// filmCreditsAllowance is how long before its end a film counts as
+// finished (with 90% watched), in seconds, when its credits aren't known.
+const filmCreditsAllowance = 600
 
 // ListItem is one title on My List.
 type ListItem struct {
