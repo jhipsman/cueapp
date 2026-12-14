@@ -506,7 +506,7 @@ struct ShowCell: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 24, weight: live ? .semibold : .regular)).lineLimit(1)
                     if !times.isEmpty {
-                        Text(times).font(.system(size: 18)).opacity(0.6)
+                        Text(times).font(.system(size: 18)).lineLimit(1).opacity(0.6)
                     }
                 }
                 .padding(.horizontal, 20)
