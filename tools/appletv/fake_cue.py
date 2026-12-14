@@ -9,6 +9,7 @@ gradient of its own colour. Anything else gets a 404, and is logged.
     python3 tools/appletv/fake_cue.py 8899
 """
 import colorsys
+from datetime import datetime, timedelta, timezone
 import json
 import struct
 import sys
@@ -98,6 +99,63 @@ def png(kind, i):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
 
 
+def iso(hours):
+    return (datetime.now(timezone.utc) + timedelta(hours=hours)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+CHANNELS = [("News 24", "news", "Evening Report"), ("World News", "news", "The World Tonight"),
+            ("Sports One", "sports", "NFL Football: Bills at Chiefs"), ("Sports Two", "sports", "College Basketball"),
+            ("Cartoon Club", "kids", "Saturday Toons"), ("Cinema One", "movies", "Night Harbor"), ("Arts Channel", "general", "Gallery Hour")]
+
+
+def channel(i):
+    name, cat, show = CHANNELS[i]
+    return {"id": f"c{i}", "num": i + 1, "name": name, "category": cat, "favorite": i in (0, 2),
+            "now": {"title": show, "desc": "Tonight's top stories, with the weather and sport.", "start": iso(-0.5), "stop": iso(0.5)}}
+
+
+def channels():
+    return {"configured": True,
+            "categories": [{"id": "news", "name": "News"}, {"id": "sports", "name": "Sports"}, {"id": "kids", "name": "Kids"},
+                           {"id": "movies", "name": "Movies"}, {"id": "general", "name": "General"}],
+            "channels": [channel(i) for i in range(len(CHANNELS))]}
+
+
+def guide(ids):
+    out = {}
+    for n, cid in enumerate(i for i in ids if i):
+        i = int(cid[1:]) if cid[1:].isdigit() and int(cid[1:]) < len(CHANNELS) else 0
+        long = n % 2
+        out[cid] = [{"title": "Earlier Edition", "start": iso(-1.5), "stop": iso(-0.5)},
+                    {"title": CHANNELS[i][2], "desc": "Tonight's top stories, with the weather and sport.", "start": iso(-0.5), "stop": iso(0.5 + long * 0.5)},
+                    {"title": "The Week Ahead" if long else "Late Night Live", "start": iso(0.5 + long * 0.5), "stop": iso(2)},
+                    {"title": "Overnight", "start": iso(2), "stop": iso(4)}]
+    return {"programmes": out}
+
+
+def team(name, short, abbr, score, color):
+    return {"id": abbr, "name": name, "short": short, "abbr": abbr, "score": score, "record": "9-2", "color": color}
+
+
+def sports():
+    big = {"id": "1", "league": "nfl", "leagueName": "NFL", "state": "in", "detail": "Q3 4:12", "start": iso(-1.5),
+           "title": "Bills at Chiefs", "onNow": True, "home": team("Kansas City Chiefs", "Chiefs", "KC", "17", "e31837"),
+           "away": team("Buffalo Bills", "Bills", "BUF", "21", "00338d"), "networks": ["CBS"], "channel": channel(2)}
+    soon = [{"id": str(10 + k), "league": "nba", "leagueName": "NBA", "state": "pre", "detail": "", "start": iso(2 + k),
+             "title": t, "onNow": False, "home": team(h, h.split()[-1], h[:3].upper(), "", c1), "away": team(a, a.split()[-1], a[:3].upper(), "", c2),
+             "networks": ["ESPN"]}
+            for k, (t, h, a, c1, c2) in enumerate([("Lakers at Celtics", "Boston Celtics", "Los Angeles Lakers", "007a33", "552583"),
+                                                   ("Heat at Knicks", "New York Knicks", "Miami Heat", "006bb6", "98002e"),
+                                                   ("Suns at Nuggets", "Denver Nuggets", "Phoenix Suns", "0e2240", "1d1160")])]
+    return {"source": "espn", "big": big, "now": [big], "soon": soon, "teams": []}
+
+
+def person(pid):
+    return {"id": pid, "name": "Ana Reyes", "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
+            "biography": "Ana Reyes is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before her first film.",
+            "credits": cards(12, 2)}
+
+
 ART = {}
 
 
@@ -151,7 +209,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"reply": "Here are a few easy laughs for tonight, all under two hours.",
                                    "heading": "Funny, under two hours", "cards": cards(8, 1)})
         if p == "/api/live/channels":
-            return self.send(200, {"configured": False})
+            return self.send(200, channels())
+        if p == "/api/live/guide":
+            return self.send(200, guide(q.get("ids", [""])[0].split(",")))
+        if p == "/api/live/sports":
+            return self.send(200, sports())
+        if p.startswith("/api/watch/person/"):
+            return self.send(200, person(int(parts[3])))
         if m in ("PUT", "DELETE") and p.startswith("/api/watch/"):
             return self.send(200, {})
         print("not in the stand-in:", m, p, flush=True)

@@ -1,56 +1,122 @@
 import SwiftUI
 
-// Sports: the next big game on top, then games on now and coming up, with
-// the teams' logos and the live score or kickoff time (from ESPN, through
-// Cue). It needs no TV provider; with Live TV set up, picking a game plays
-// the channel it's on.
+// Sports, as on Fire TV: the next big game big at the top, then games on
+// now and coming up, with the teams' logos and the live score or start time
+// (from ESPN, through Cue). When ESPN can't be read, Cue finds the games in
+// the TV guide instead, and those show as the shows they are. It needs no
+// TV provider; with Live TV set up, picking a game plays its channel.
+//
+// Read leniently: a game Cue describes in a way this app doesn't know is
+// left out, rather than the whole page failing.
 
 struct SportsTeam: Decodable, Hashable {
-    let id: String
     let name: String
     let short: String?
+    let abbr: String?
     let logo: String?
     let score: String?
     let record: String?
+    let color: String?
+
+    var label: String { short?.isEmpty == false ? short! : name }
 }
 
-struct SportsGame: Decodable, Identifiable, Hashable {
+struct SportsGame: Identifiable, Hashable {
     let id: String
-    let league: String
     let leagueName: String
-    let start: String
-    let state: String
+    let start: Date?
+    let live: Bool
     let detail: String
-    let home: SportsTeam
-    let away: SportsTeam
+    let title: String
+    let home: SportsTeam?
+    let away: SportsTeam?
     let note: String?
-    let networks: [String]?
+    let whereOn: String
     let channel: Channel?
-    let streaming: String?
-    let favorite: Bool?
-    var key: String { league + "-" + id }
-    var live: Bool { state == "in" }
-    var whereOn: String {
-        if let c = channel { return c.name }
-        if let s = streaming { return "On \(s)" }
-        if let n = networks?.first { return "On \(n)" }
-        return ""
-    }
+    let favorite: Bool
+
     var when: String {
-        if live { return detail }
-        let iso = ISO8601DateFormatter()
-        guard let d = iso.date(from: start) else { return detail }
+        if live { return detail.isEmpty ? "Live now" : detail }
+        guard let d = start else { return detail }
         let f = DateFormatter()
         f.dateFormat = Calendar.current.isDateInToday(d) ? "'Today' h:mm a" : (Calendar.current.isDateInTomorrow(d) ? "'Tomorrow' h:mm a" : "EEE h:mm a")
         return f.string(from: d)
     }
 }
 
+// What Cue sends, read either way it comes.
 struct SportsBoard: Decodable {
-    let source: String?
-    let now: [SportsGame]?
-    let soon: [SportsGame]?
+    let source: String
+    let now: [SportsGame]
+    let soon: [SportsGame]
     let big: SportsGame?
+    let note: String?
+
+    private enum Keys: String, CodingKey { case source, now, soon, big, note }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        source = (try? c.decode(String.self, forKey: .source)) ?? ""
+        note = try? c.decode(String.self, forKey: .note)
+        func list(_ k: Keys) -> [SportsGame] {
+            if source == "guide" {
+                return ((try? c.decode([Lenient<GuideGame>].self, forKey: k)) ?? []).compactMap { $0.value?.game }
+            }
+            return ((try? c.decode([Lenient<ESPNGame>].self, forKey: k)) ?? []).compactMap { $0.value?.game }
+        }
+        now = list(.now)
+        soon = list(.soon)
+        big = (try? c.decode(ESPNGame.self, forKey: .big))?.game
+    }
+}
+
+// One item of a list, or nil when it can't be read.
+private struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+private struct ESPNGame: Decodable {
+    let id: String
+    let league: String?
+    let leagueName: String?
+    let start: String?
+    let state: String?
+    let detail: String?
+    let title: String?
+    let home: SportsTeam?
+    let away: SportsTeam?
+    let note: String?
+    let networks: [String]?
+    let streaming: String?
+    let favorite: Bool?
+    let channel: Lenient<Channel>?
+
+    var game: SportsGame {
+        let ch = channel?.value
+        let place = ch.map { $0.name } ?? streaming.map { "On \($0)" } ?? networks?.first.map { "On \($0)" } ?? ""
+        return SportsGame(id: (league ?? "") + "-" + id, leagueName: leagueName ?? "", start: start.flatMap(Programme.date),
+                          live: state == "in", detail: detail ?? "", title: title ?? "",
+                          home: home, away: away, note: note, whereOn: place, channel: ch, favorite: favorite ?? false)
+    }
+}
+
+private struct GuideGame: Decodable {
+    struct Show: Decodable { let title: String; let start: String?; let stop: String? }
+    let channel: Lenient<Channel>?
+    let show: Show?
+    let onNow: Bool?
+    let league: String?
+    let kicker: String?
+    let matchup: String?
+
+    var game: SportsGame? {
+        guard let ch = channel?.value else { return nil }
+        let name = matchup?.isEmpty == false ? matchup! : (show?.title ?? ch.now?.title ?? "")
+        return SportsGame(id: ch.id + "-" + (show?.start ?? ""), leagueName: kicker ?? (league ?? "").uppercased(),
+                          start: show?.start.flatMap(Programme.date), live: onNow ?? false, detail: onNow == true ? "On now" : "",
+                          title: name, home: nil, away: nil, note: nil, whereOn: ch.name, channel: ch, favorite: false)
+    }
 }
 
 @MainActor
@@ -59,35 +125,52 @@ struct SportsView: View {
     @State private var board: SportsBoard?
     @State private var problem = ""
     @State private var playing: Channel?
-    @State private var note = ""
+    @State private var said = ""
 
     var body: some View {
         Group {
-            if let b = board, b.source == "espn" {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 40) {
-                        if let g = b.big { BigGame(game: g) { watch(g) } }
-                        if !note.isEmpty { Text(note).foregroundStyle(.secondary) }
-                        row("On now", (b.now ?? []).filter { $0.key != b.big?.key })
-                        row("Coming up", (b.soon ?? []).filter { $0.key != b.big?.key })
-                        Text("Schedules and scores from ESPN.").font(.caption2).foregroundStyle(.tertiary)
+            if let b = board, b.big != nil || !b.now.isEmpty || !b.soon.isEmpty {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 30) {
+                        Text("Sports").font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4)
+                        if let g = b.big {
+                            BigGame(game: g) { watch(g) }.padding(.horizontal, Look.gutter)
+                        }
+                        Text(said.isEmpty ? " " : said).font(.system(size: 22)).foregroundStyle(Look.dim)
+                            .padding(.leading, Look.gutter + 4)
+                        row("On Now", b.now.filter { $0.id != b.big?.id })
+                        row("Coming Up", b.soon.filter { $0.id != b.big?.id })
+                        Text(b.source == "guide" ? "Games from your TV guide (ESPN couldn't be reached)." : "Schedules and scores from ESPN.")
+                            .font(.system(size: 18)).foregroundStyle(Look.dim.opacity(0.7))
+                            .padding(.leading, Look.gutter + 4)
                     }
-                    .padding(60)
+                    .padding(.top, 50)
+                    .padding(.bottom, 80)
                 }
-            } else if board != nil {
-                Text("No games on now or in the next day.").foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollClipDisabled()
+            } else if let b = board {
+                VStack(spacing: 16) {
+                    Text("No games on now or in the next day.").font(.system(size: 30, weight: .semibold))
+                    if let n = b.note, !n.isEmpty {
+                        Text(n).font(.system(size: 22)).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1100)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !problem.isEmpty {
-                Text(problem).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 30) {
+                    Text(problem).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1000)
+                    Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
         .task {
-            // Scores change: read again every minute while the tab is open.
+            // Scores change: read again every minute while the page is open.
             while !Task.isCancelled {
-                do { board = try await cue.get("/api/live/sports") } catch { if board == nil { problem = "Couldn't load the games." } }
+                await load()
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
@@ -96,23 +179,36 @@ struct SportsView: View {
         }
     }
 
+    private func load() async {
+        do {
+            board = try await cue.get("/api/live/sports")
+            problem = ""
+        } catch {
+            if board == nil { problem = "Couldn't load the games: \(error.localizedDescription)" }
+        }
+    }
+
     private func watch(_ g: SportsGame) {
         if let ch = g.channel { playing = ch; return }
-        note = g.whereOn.isEmpty ? "This game isn't on any of your channels." : "\(g.away.short ?? g.away.name) at \(g.home.short ?? g.home.name) is \(g.whereOn.lowercased())."
+        let name = g.title.isEmpty ? "This game" : g.title
+        said = g.whereOn.isEmpty ? "\(name) isn't on any of your channels." : "\(name) is \(g.whereOn.lowercased())."
     }
 
     @ViewBuilder private func row(_ title: String, _ games: [SportsGame]) -> some View {
         if !games.isEmpty {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(title.uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 30) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 28, weight: .semibold)).foregroundStyle(.white.opacity(0.95))
+                    .padding(.leading, Look.gutter + 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 32) {
                         ForEach(games) { g in GameTile(game: g) { watch(g) } }
                     }
-                    .padding(.vertical, 20)
+                    .padding(.horizontal, Look.gutter)
+                    .padding(.vertical, 24)
                 }
                 .scrollClipDisabled()
             }
+            .focusSection()
         }
     }
 }
@@ -121,71 +217,109 @@ private struct TeamLogo: View {
     let team: SportsTeam
     let size: CGFloat
     var body: some View {
-        Group {
+        ZStack {
             if let s = team.logo, let u = URL(string: s) {
                 AsyncImage(url: u) { img in img.resizable().scaledToFit() } placeholder: { Color.clear }
             } else {
-                Text(String((team.short ?? team.name).prefix(3)).uppercased()).font(.caption.bold())
+                Circle().fill(Color(hex: team.color ?? "") ?? Color.white.opacity(0.12))
+                Text(String(team.abbr ?? String(team.label.prefix(3))).uppercased())
+                    .font(.system(size: size * 0.28, weight: .heavy))
             }
         }
         .frame(width: size, height: size)
     }
 }
 
-private struct SideRow: View {
-    let team: SportsTeam
-    let big: Bool
-    var body: some View {
-        HStack(spacing: big ? 20 : 12) {
-            TeamLogo(team: team, size: big ? 80 : 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(big ? team.name : (team.short ?? team.name)).font(big ? .title3.bold() : .callout.bold()).lineLimit(1)
-                if let r = team.record, !r.isEmpty { Text(r).font(.caption2).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 8)
-            if let s = team.score, !s.isEmpty { Text(s).font(big ? .largeTitle.weight(.black) : .title3.weight(.heavy)).monospacedDigit() }
-        }
-    }
-}
-
+// The big game: both teams large, the score between them, and when and where.
 private struct BigGame: View {
     let game: SportsGame
     let action: () -> Void
+
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 18) {
-                Text((game.live ? "● LIVE" : (game.favorite == true ? "★ YOUR TEAM" : "NEXT BIG GAME")) + " · " + game.leagueName + (game.note.map { " · \($0)" } ?? ""))
-                    .font(.caption.bold()).foregroundStyle(game.live ? Color.red : Color.accentColor)
-                HStack(spacing: 40) {
-                    SideRow(team: game.away, big: true)
-                    Text(game.live ? "–" : "at").font(.title3.bold()).foregroundStyle(.secondary)
-                    SideRow(team: game.home, big: true)
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(spacing: 12) {
+                    if game.live { Circle().fill(Color.red).frame(width: 12, height: 12) }
+                    Text(([game.live ? "LIVE" : (game.favorite ? "YOUR TEAM" : "NEXT BIG GAME"), game.leagueName] + [game.note].compactMap { $0 })
+                        .filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                        .font(.system(size: 20, weight: .heavy))
                 }
-                Text([game.when, game.whereOn].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .foregroundStyle(game.live ? Color.red : .secondary)
+                if let away = game.away, let home = game.home {
+                    HStack(spacing: 40) {
+                        side(away)
+                        Text(game.live ? "–" : "at").font(.system(size: 36, weight: .bold)).opacity(0.5)
+                        side(home)
+                    }
+                } else {
+                    Text(game.title).font(.system(size: 56, weight: .bold)).lineLimit(1)
+                }
+                Text([game.when, game.whereOn].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                    .font(.system(size: 24, weight: .medium)).opacity(0.75)
             }
-            .padding(36)
+            .padding(44)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(colors: [teamColor(game.away), teamColor(game.home)], startPoint: .leading, endPoint: .trailing)
+                    .opacity(0.55)
+            )
+            .background(Look.panel)
         }
-        .buttonStyle(.card)
+        .buttonStyle(LiftStyle(scale: 1.02))
+    }
+
+    private func side(_ t: SportsTeam) -> some View {
+        HStack(spacing: 24) {
+            TeamLogo(team: t, size: 120)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t.name).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                if let r = t.record, !r.isEmpty { Text(r).font(.system(size: 20)).opacity(0.6) }
+            }
+            if let s = t.score, !s.isEmpty {
+                Text(s).font(.system(size: 72, weight: .black)).monospacedDigit()
+            }
+        }
+    }
+
+    private func teamColor(_ t: SportsTeam?) -> Color {
+        Color(hex: t?.color ?? "") ?? Color.white.opacity(0.06)
     }
 }
 
+// A game in a row: the two teams with their scores, and when and where.
 private struct GameTile: View {
     let game: SportsGame
     let action: () -> Void
+
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text((game.favorite == true ? "★ " : "") + game.leagueName).font(.caption2.bold()).foregroundStyle(.secondary)
-                SideRow(team: game.away, big: false)
-                SideRow(team: game.home, big: false)
-                Text(game.when).font(.caption).foregroundStyle(game.live ? Color.red : .secondary)
-                if !game.whereOn.isEmpty { Text(game.whereOn).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 12) {
+                Text((game.favorite ? "★ " : "") + game.leagueName).font(.system(size: 18, weight: .heavy)).opacity(0.6)
+                if let away = game.away, let home = game.home {
+                    line(away)
+                    line(home)
+                } else {
+                    Text(game.title).font(.system(size: 26, weight: .semibold)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    if game.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
+                    Text([game.when, game.whereOn].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                        .font(.system(size: 19, weight: .medium)).lineLimit(1).opacity(0.75)
+                }
             }
             .padding(24)
-            .frame(width: 420, alignment: .leading)
+            .frame(width: 460, height: 240, alignment: .topLeading)
+            .background(Look.panel)
         }
-        .buttonStyle(.card)
+        .buttonStyle(LiftStyle(scale: 1.06))
+    }
+
+    private func line(_ t: SportsTeam) -> some View {
+        HStack(spacing: 16) {
+            TeamLogo(team: t, size: 44)
+            Text(t.label).font(.system(size: 24, weight: .semibold)).lineLimit(1)
+            Spacer(minLength: 8)
+            if let s = t.score, !s.isEmpty { Text(s).font(.system(size: 30, weight: .heavy)).monospacedDigit() }
+        }
     }
 }

@@ -55,7 +55,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl install "$udid" "$app"
           mkdir -p shots
-          for shot in home title browse top10 coming ask upnext; do
+          for shot in home title browse top10 coming ask upnext live sports person; do
             xcrun simctl terminate "$udid" me.cuetv.appletv 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.appletv -server http://127.0.0.1:8899 \
               -profileToken shots -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null

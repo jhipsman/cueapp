@@ -191,27 +191,14 @@ struct TitleView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 32) {
                     ForEach(people.prefix(15)) { p in
-                        VStack(alignment: .leading, spacing: 6) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: Look.corner, style: .continuous).fill(Color(white: 0.27))
-                                Text(String(p.name.prefix(1))).font(.system(size: 64, weight: .light)).foregroundStyle(.white.opacity(0.6))
-                                if let u = p.photo, !u.isEmpty {
-                                    Artwork(url: u, quiet: true)
-                                }
-                            }
-                            .frame(width: 192, height: 232)
-                            .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
-                            Text(p.name).font(.system(size: 22, weight: .medium)).lineLimit(1).padding(.top, 12)
-                            if let c = p.character, !c.isEmpty {
-                                Text(c).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
-                            }
-                        }
-                        .frame(width: 192, alignment: .leading)
+                        CastCard(person: p) { nav.path.append(PersonRoute(id: p.id, name: p.name)) }
                     }
                 }
                 .padding(.horizontal, Look.gutter)
+                .padding(.vertical, 24)
             }
             .scrollClipDisabled()
+            .focusSection()
         }
     }
 
@@ -317,6 +304,41 @@ struct EpisodeCard: View {
             .offset(y: focused ? 12 : 0)
         }
         .frame(width: 448, alignment: .leading)
+        .animation(Look.settle, value: focused)
+    }
+}
+
+// Someone in the cast: their photo (or initial), name and part. Opens their page.
+@MainActor
+struct CastCard: View {
+    let person: Person
+    let onOpen: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: onOpen) {
+                ZStack {
+                    Color(white: 0.27)
+                    Text(String(person.name.prefix(1))).font(.system(size: 64, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                    if let u = person.photo, !u.isEmpty {
+                        Artwork(url: u, quiet: true)
+                    }
+                }
+                .frame(width: 192, height: 232)
+            }
+            .buttonStyle(LiftStyle(scale: 1.08))
+            .focused($focused)
+            Text(person.name).font(.system(size: 22, weight: .medium)).lineLimit(1)
+                .padding(.top, 14)
+                .opacity(focused ? 1 : 0.8)
+                .offset(y: focused ? 12 : 0)
+            if let c = person.character, !c.isEmpty {
+                Text(c).font(.system(size: 19)).foregroundStyle(Look.dim).lineLimit(1)
+                    .offset(y: focused ? 12 : 0)
+            }
+        }
+        .frame(width: 192, alignment: .leading)
         .animation(Look.settle, value: focused)
     }
 }

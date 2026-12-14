@@ -70,6 +70,7 @@ struct SideMenu: View {
     @Binding var page: Page
     var focus: FocusState<Page?>.Binding
     let open: Bool
+    var onPick: () -> Void = {}
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -101,7 +102,7 @@ struct SideMenu: View {
     }
 
     private func item<Icon: View>(_ p: Page, @ViewBuilder icon: () -> Icon) -> some View {
-        Button { page = p } label: {
+        Button { page = p; onPick() } label: {
             HStack(spacing: 32) {
                 icon().frame(width: 44)
                 Text(p == .profile ? (cue.profileName.isEmpty ? "Profile" : cue.profileName) : p.name)

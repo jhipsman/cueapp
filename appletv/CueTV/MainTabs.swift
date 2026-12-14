@@ -14,6 +14,8 @@ struct MainTabs: View {
     // The menu waits until Home has something to highlight: otherwise, at
     // launch, the highlight lands on its first item and opens Search.
     @State private var menuReady = false
+    @Namespace private var scope
+    @Environment(\.resetFocus) private var resetFocus
 
     var body: some View {
         NavigationStack(path: $nav.path) {
@@ -22,7 +24,10 @@ struct MainTabs: View {
                 current
                     .id(page)
                     .transition(.opacity)
-                    .padding(.leading, Rail.closed)
+                    // Open, the menu pushes the page over, so Right always
+                    // has the page to go to.
+                    .padding(.leading, menu != nil ? Rail.open : Rail.closed)
+                    .prefersDefaultFocus(true, in: scope)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .focusSection()
                     // Back from a page goes to the menu (and Back there leaves Cue).
@@ -33,15 +38,23 @@ struct MainTabs: View {
                 Look.background.opacity(menu != nil ? 0.7 : 0)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
-                SideMenu(page: $page, focus: $menu, open: menu != nil)
+                SideMenu(page: $page, focus: $menu, open: menu != nil) {
+                    // Picking a page goes into it.
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        resetFocus(in: scope)
+                    }
+                }
                     .disabled(!menuReady)
             }
             .animation(.easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
             .animation(.easeInOut(duration: 0.25), value: page)
             .ignoresSafeArea(edges: .horizontal)
+            .focusScope(scope)
             .navigationDestination(for: WatchCard.self) { c in
                 TitleView(kind: c.kind, tmdbId: c.tmdbId)
             }
+            .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
         }
         .environmentObject(nav)
         .task {

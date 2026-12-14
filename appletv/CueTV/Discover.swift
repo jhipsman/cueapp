@@ -131,3 +131,86 @@ struct DiscoverTile: View {
         .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 }
+
+// An actor's (or director's) page: their photo, what they're known for and
+// their story, then everything they've been in, most popular first. Opened
+// from the cast on a title's page.
+struct PersonRoute: Hashable {
+    let id: Int
+    let name: String
+}
+
+struct PersonPage: Decodable {
+    let id: Int
+    let name: String
+    let photo: String?
+    let biography: String?
+    let born: String?
+    let died: String?
+    let birthplace: String?
+    let knownFor: String?
+    let credits: [WatchCard]?
+}
+
+@MainActor
+struct PersonView: View {
+    @EnvironmentObject var cue: Cue
+    @EnvironmentObject var nav: Nav
+    let person: PersonRoute
+    @State private var page: PersonPage?
+    @State private var problem = ""
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 40) {
+                HStack(alignment: .top, spacing: 48) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: Look.corner, style: .continuous).fill(Color(white: 0.27))
+                        Text(String(person.name.prefix(1))).font(.system(size: 96, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                        if let u = page?.photo, !u.isEmpty { Artwork(url: u, quiet: true) }
+                    }
+                    .frame(width: 280, height: 380)
+                    .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(page?.name ?? person.name).font(.system(size: 64, weight: .bold))
+                        Text(facts).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                        if let b = page?.biography, !b.isEmpty {
+                            Text(b).font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
+                                .lineLimit(6).lineSpacing(6)
+                                .frame(maxWidth: 1100, alignment: .leading)
+                        }
+                    }
+                    .padding(.top, 40)
+                }
+                .padding(.leading, Look.gutter)
+                .padding(.top, 40)
+                if let credits = page?.credits, !credits.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Known For").font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
+                        PosterGrid(items: credits) { openCard($0, cue: cue, nav: nav) }
+                    }
+                } else if !problem.isEmpty {
+                    Text(problem).foregroundStyle(Look.dim).padding(.leading, Look.gutter)
+                } else if page == nil {
+                    ProgressView().padding(.leading, Look.gutter)
+                }
+            }
+            .padding(.bottom, 80)
+        }
+        .background(Look.background.ignoresSafeArea())
+        .task {
+            do { page = try await cue.get("/api/watch/person/\(person.id)") } catch { problem = error.localizedDescription }
+        }
+    }
+
+    // "Acting · Born 1974 in London"
+    private var facts: String {
+        var parts: [String] = []
+        if let k = page?.knownFor, !k.isEmpty { parts.append(k) }
+        if let b = page?.born, !b.isEmpty {
+            parts.append("Born " + b.prefix(4) + (page?.birthplace.map { $0.isEmpty ? "" : " in \($0)" } ?? ""))
+        }
+        if let d = page?.died, !d.isEmpty { parts.append("Died " + d.prefix(4)) }
+        return parts.joined(separator: "  ·  ")
+    }
+}

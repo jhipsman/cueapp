@@ -24,6 +24,7 @@ struct ShotScreen: View {
                     .navigationDestination(for: WatchCard.self) { c in
                         TitleView(kind: c.kind, tmdbId: c.tmdbId)
                     }
+                    .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
             }
             .environmentObject(nav)
         }
@@ -37,6 +38,9 @@ struct ShotScreen: View {
         case "coming": ComingSoonView()
         case "ask": AskView(first: AskView.ideas[0])
         case "upnext": UpNextShot()
+        case "live": LiveView()
+        case "sports": SportsView()
+        case "person": PersonView(person: PersonRoute(id: 500, name: "Ana Reyes"))
         default: Text("No screen called \(name).")
         }
     }
