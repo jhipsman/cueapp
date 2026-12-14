@@ -65,6 +65,16 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
                 try await next(at: start, why: "That version is a YouTube video, which this app can't play yet.")
                 return
             }
+            // A file Apple's player can't open as it is (MKV): Infuse plays it
+            // straight from the link, where Cue would have to convert it as
+            // it plays (which a small server can't always keep up with).
+            if !Playback.applePlays(a.url), cue.useInfuse, Infuse.installed,
+               let direct = URL(string: a.url), direct.scheme?.hasPrefix("http") == true,
+               direct.host != URL(string: cue.server)?.host {
+                Infuse.play(direct, from: start)
+                cue.playing = nil
+                return
+            }
             var url: URL?
             var throughCue = false
             if Playback.applePlays(a.url) {

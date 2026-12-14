@@ -101,3 +101,22 @@ struct UpNextCard: View {
         return left > 0 ? "Next Episode in \(left)" : "Next Episode"
     }
 }
+
+// Infuse (Firecore's player), for files Apple's player can't open.
+@MainActor
+enum Infuse {
+    static var installed: Bool {
+        guard let u = URL(string: "infuse://") else { return false }
+        return UIApplication.shared.canOpenURL(u)
+    }
+
+    // Opens Infuse on the file. Infuse remembers where it was left itself.
+    static func play(_ file: URL, from start: Double) {
+        // Everything but letters and digits escaped, so the "&" and "=" in
+        // the file's own link reach Infuse as part of it.
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        guard let escaped = file.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed),
+              let u = URL(string: "infuse://x-callback-url/play?url=" + escaped) else { return }
+        UIApplication.shared.open(u)
+    }
+}

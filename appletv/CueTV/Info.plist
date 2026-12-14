@@ -28,6 +28,11 @@
 	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Automatic</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<!-- To see whether Infuse is installed, for files Apple's player can't open. -->
+		<string>infuse</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- IPTV providers and a Cue at home are often plain http. -->

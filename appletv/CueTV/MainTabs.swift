@@ -45,6 +45,12 @@ struct ProfileTab: View {
                 .overlay(Text(String(cue.profileName.prefix(1))).font(.system(size: 90, weight: .bold)).foregroundStyle(.white))
             Text(cue.profileName).font(.title2.bold())
             Text(cue.server).foregroundStyle(.secondary)
+            if Infuse.installed {
+                Toggle("Play MKV files in Infuse", isOn: $cue.useInfuse)
+                    .frame(width: 900)
+                Text("Infuse plays them straight from the link, with no converting on your Cue server, so they don't buffer. Where you got to isn't saved in Cue.")
+                    .font(.caption).foregroundStyle(.secondary).frame(width: 900)
+            }
             HStack(spacing: 40) {
                 Button("Switch profile") { cue.switchProfile() }
                 Button("Sign out") { Task { await cue.signOut() } }

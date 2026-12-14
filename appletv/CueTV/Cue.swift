@@ -23,6 +23,11 @@ final class Cue: ObservableObject {
     // Goes up when what Home shows has changed here (a title taken off
     // Continue Watching, a thumb): Home loads again.
     @Published var homeChanges = 0
+    // Files Apple's player can't open (MKV) play in Infuse, when it's
+    // installed, instead of being converted by Cue as they play.
+    @Published var useInfuse: Bool {
+        didSet { defaults.set(useInfuse, forKey: "useInfuse") }
+    }
     private(set) var profileToken: String
 
     static let userAgent = "CueAppleTV/1"
@@ -34,6 +39,7 @@ final class Cue: ObservableObject {
         profileToken = saved.string(forKey: "profileToken") ?? ""
         profileName = saved.string(forKey: "profileName") ?? ""
         accent = saved.string(forKey: "accent") ?? ""
+        useInfuse = saved.object(forKey: "useInfuse") as? Bool ?? true
     }
 
     // On opening: signed in already, and on a profile?
