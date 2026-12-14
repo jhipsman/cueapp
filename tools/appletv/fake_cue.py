@@ -111,6 +111,7 @@ CHANNELS = [("News 24", "news", "Evening Report"), ("World News", "news", "The W
 def channel(i):
     name, cat, show = CHANNELS[i]
     return {"id": f"c{i}", "num": i + 1, "name": name, "category": cat, "favorite": i in (0, 2),
+            "logo": f"/api/live/logo/c{i}",
             "now": {"title": show, "desc": "Tonight's top stories, with the weather and sport.", "start": iso(-0.5), "stop": iso(0.5)}}
 
 
@@ -210,6 +211,11 @@ class Handler(BaseHTTPRequestHandler):
                                    "heading": "Funny, under two hours", "cards": cards(8, 1)})
         if p == "/api/live/channels":
             return self.send(200, channels())
+        if p.startswith("/api/live/logo/"):
+            key = ("poster", 20 + int(parts[3][1:]))
+            if key not in ART:
+                ART[key] = png("poster", key[1])
+            return self.send(200, ART[key], "image/png")
         if p == "/api/live/guide":
             return self.send(200, guide(q.get("ids", [""])[0].split(",")))
         if p == "/api/live/sports":
