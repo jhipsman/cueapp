@@ -38,7 +38,7 @@ struct LiveView: View {
     static let all = "*"
     static let perMinute: CGFloat = 10 // points of timeline a minute
     static let rowHeight: CGFloat = 88
-    static let tileWidth: CGFloat = 320
+    static let tileWidth: CGFloat = 380
     static let gap: CGFloat = 16 // between a channel and its shows
     static let hours = 5
     static let maxRows = 300
@@ -387,8 +387,10 @@ struct ChannelTile: View {
                     .font(.system(size: 20, weight: .medium)).monospacedDigit()
                     .frame(width: 44, alignment: .trailing)
                     .opacity(0.6)
-                Logo(channel: channel).frame(width: 72, height: 44)
-                Text(channel.name).font(.system(size: 24, weight: .medium)).lineLimit(1)
+                if channel.logo?.isEmpty == false {
+                    Logo(channel: channel).frame(width: 72, height: 44)
+                }
+                Text(channel.name).font(.system(size: 24, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if channel.favorite {
                     Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(.yellow)
@@ -480,6 +482,8 @@ struct GuideRow: View {
             let from = max(a, start), to = min(b, end)
             let left = CGFloat(from.timeIntervalSince(start) / 60) * LiveView.perMinute
             let w = CGFloat(to.timeIntervalSince(from) / 60) * LiveView.perMinute
+            // The last minutes of a show cut off at the edge: too thin to read or pick.
+            if w < 90 && a < start { continue }
             out.append(Cell(index: i, show: p, gap: max(left - x, 0), width: w))
             x = left + w
         }
