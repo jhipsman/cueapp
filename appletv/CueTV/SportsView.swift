@@ -56,10 +56,11 @@ struct SportsBoard: Decodable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
-        source = (try? c.decode(String.self, forKey: .source)) ?? ""
+        let src = (try? c.decode(String.self, forKey: .source)) ?? ""
+        source = src
         note = try? c.decode(String.self, forKey: .note)
         func list(_ k: Keys) -> [SportsGame] {
-            if source == "guide" {
+            if src == "guide" {
                 return ((try? c.decode([Lenient<GuideGame>].self, forKey: k)) ?? []).compactMap { $0.value?.game }
             }
             return ((try? c.decode([Lenient<ESPNGame>].self, forKey: k)) ?? []).compactMap { $0.value?.game }
@@ -93,8 +94,15 @@ private struct ESPNGame: Decodable {
     let channel: Lenient<Channel>?
 
     var game: SportsGame {
-        let ch = channel?.value
-        let place = ch.map { $0.name } ?? streaming.map { "On \($0)" } ?? networks?.first.map { "On \($0)" } ?? ""
+        let ch: Channel? = channel?.value
+        var place = ""
+        if let ch {
+            place = ch.name
+        } else if let s = streaming, !s.isEmpty {
+            place = "On " + s
+        } else if let n = networks?.first {
+            place = "On " + n
+        }
         return SportsGame(id: (league ?? "") + "-" + id, leagueName: leagueName ?? "", start: start.flatMap(Programme.date),
                           live: state == "in", detail: detail ?? "", title: title ?? "",
                           home: home, away: away, note: note, whereOn: place, channel: ch, favorite: favorite ?? false)
@@ -240,9 +248,7 @@ private struct BigGame: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
                     if game.live { Circle().fill(Color.red).frame(width: 12, height: 12) }
-                    Text(([game.live ? "LIVE" : (game.favorite ? "YOUR TEAM" : "NEXT BIG GAME"), game.leagueName] + [game.note].compactMap { $0 })
-                        .filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                        .font(.system(size: 20, weight: .heavy))
+                    Text(kicker).font(.system(size: 20, weight: .heavy))
                 }
                 if let away = game.away, let home = game.home {
                     HStack(spacing: 40) {
@@ -265,6 +271,13 @@ private struct BigGame: View {
             .background(Look.panel)
         }
         .buttonStyle(LiftStyle(scale: 1.02))
+    }
+
+    private var kicker: String {
+        let first: String = game.live ? "LIVE" : (game.favorite ? "YOUR TEAM" : "NEXT BIG GAME")
+        var parts: [String] = [first, game.leagueName]
+        if let n = game.note { parts.append(n) }
+        return parts.filter { !$0.isEmpty }.joined(separator: "  ·  ")
     }
 
     private func side(_ t: SportsTeam) -> some View {

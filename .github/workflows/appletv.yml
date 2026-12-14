@@ -35,8 +35,12 @@ jobs:
       - name: Build for the simulator (no signing)
         run: |
           xcodebuild -project appletv/CueTV.xcodeproj -target CueTV -configuration Debug \
-            -sdk appletvsimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build-sim" build | tail -60
-          test "${PIPESTATUS[0]}" -eq 0
+            -sdk appletvsimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build-sim" build > build.log 2>&1 || {
+            grep -E "error:|warning: .*(will be an error)" build.log | sort -u | head -60
+            tail -40 build.log
+            exit 1
+          }
+          tail -5 build.log
 
       - name: Photograph the screens in the Apple TV simulator
         run: |
