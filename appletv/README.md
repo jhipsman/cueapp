@@ -2,8 +2,9 @@
 
 A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 
-- **Tabs along the top**: Home, Shows, Movies, Live TV, Search, My List and
-  the profile.
+- **The look of Cue on Fire TV / Google TV**: a side menu (Search, Home,
+  Movies, Shows, Live TV, Sports, Browse and the profile), the highlighted
+  title's picture behind the page, and cards that lift when highlighted.
 - **Home**: a banner that moves through featured titles, On Now (live
   channels), Continue Watching and rows of posters that lift and catch the
   light when focused.

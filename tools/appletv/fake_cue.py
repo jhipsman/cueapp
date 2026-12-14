@@ -49,7 +49,9 @@ def title(kind, tmdb):
     t = card(tmdb - 100, kind) | {
         "logoUrl": "", "genres": ["Drama"], "runtime": 112, "tagline": "Some tides bring things back.",
         "certification": "TV-14", "more": cards(8, 3), "thumb": "up", "inList": True,
-        "directors": ["Ana Reyes"]}
+        "directors": ["Ana Reyes"],
+        "people": [{"id": 500 + i, "name": n, "character": c} for i, (n, c) in enumerate(
+            [("Ana Reyes", "Captain Rhee"), ("Tom Hale", "Jonah"), ("Mira Osei", "Dr. Lane"), ("Sam Ortiz", "The Keeper")])]}
     if kind == "tv":
         t |= {"seasons": [{"number": 1, "name": "Season 1", "episodes": 6}, {"number": 2, "name": "Season 2", "episodes": 6}],
               "resumeSeason": 2, "resumeEpisode": 4}

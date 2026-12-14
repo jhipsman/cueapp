@@ -49,6 +49,7 @@ enum BrowseTarget: Hashable {
     case franchise(BrowseHomeData.Franchise)
     case topTen
     case comingSoon
+    case myList
 }
 
 @MainActor
@@ -67,12 +68,17 @@ struct CollectionsView: View {
                                 DiscoverTile(title: "Top 10", blurb: "What everyone's watching today.", icon: "chart.bar.fill",
                                              colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
                             }
-                            .buttonStyle(.card)
+                            .buttonStyle(LiftStyle(scale: 1.06))
                             NavigationLink(value: BrowseTarget.comingSoon) {
                                 DiscoverTile(title: "Coming Soon", blurb: "Films on their way, with the day they're out.", icon: "calendar",
                                              colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
                             }
-                            .buttonStyle(.card)
+                            .buttonStyle(LiftStyle(scale: 1.06))
+                            NavigationLink(value: BrowseTarget.myList) {
+                                DiscoverTile(title: "My List", blurb: "Everything you've saved for later.", icon: "plus.square.on.square",
+                                             colors: [Color(white: 0.34), Color(white: 0.12)])
+                            }
+                            .buttonStyle(LiftStyle(scale: 1.06))
                         }
                         shelf("Streaming services") {
                             ForEach(home.services) { s in
@@ -85,7 +91,7 @@ struct CollectionsView: View {
                                     }
                                     .frame(width: 220, height: 200)
                                 }
-                                .buttonStyle(.card)
+                                .buttonStyle(LiftStyle(scale: 1.06))
                             }
                         }
                         shelf("Collections") {
@@ -100,7 +106,7 @@ struct CollectionsView: View {
                                     .frame(width: 420, height: 200, alignment: .leading)
                                     .background(LinearGradient(colors: collectionColors(c.key), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
-                                .buttonStyle(.card)
+                                .buttonStyle(LiftStyle(scale: 1.06))
                             }
                         }
                         shelf("Film series") {
@@ -109,7 +115,7 @@ struct CollectionsView: View {
                                     NavigationLink(value: BrowseTarget.franchise(f)) {
                                         Artwork(url: f.poster, label: f.name).frame(width: 250, height: 375).clipped()
                                     }
-                                    .buttonStyle(.card)
+                                    .buttonStyle(LiftStyle(scale: 1.06))
                                     Text(f.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 250, alignment: .leading)
                                 }
                             }
@@ -128,6 +134,7 @@ struct CollectionsView: View {
             case .franchise(let f): BrowseGridView(title: f.name, blurb: "In the order they came out.", path: "/api/watch/browse/franchise/\(f.id)")
             case .topTen: TopTenView()
             case .comingSoon: ComingSoonView()
+            case .myList: MyListView()
             }
         }
         .task {
@@ -138,14 +145,15 @@ struct CollectionsView: View {
     @ViewBuilder
     private func shelf<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.title3.weight(.semibold)).padding(.leading, 80)
+            Text(title).font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 44) { content() }
-                    .padding(.horizontal, 80)
+                LazyHStack(alignment: .top, spacing: 40) { content() }
+                    .padding(.horizontal, Look.gutter)
                     .padding(.vertical, 30)
             }
             .scrollClipDisabled()
         }
+        .focusSection()
     }
 
     private func collectionColors(_ key: String) -> [Color] {
@@ -173,13 +181,13 @@ struct ServiceBrowseView: View {
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 30) {
-                Text(service.name).font(.title.bold()).padding(.leading, 80).padding(.top, 30)
+                Text(service.name).font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4).padding(.top, 30)
                 if let page {
                     ForEach(page.rows) { r in
                         CardRow(title: r.title, items: r.items) { c in openCard(c, cue: cue, nav: nav) }
                     }
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary).padding(.leading, 80)
+                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary).padding(.leading, Look.gutter + 4)
                 }
             }
         }
@@ -203,10 +211,10 @@ struct BrowseGridView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.title.bold())
+                Text(title).font(.system(size: 56, weight: .bold))
                 Text(blurb).foregroundStyle(.secondary)
                 if let items {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 44)], alignment: .leading, spacing: 50) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 224), spacing: 48)], alignment: .leading, spacing: 50) {
                         ForEach(items) { c in
                             PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
                         }
@@ -216,7 +224,7 @@ struct BrowseGridView: View {
                     Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 80)
+            .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
         .task {

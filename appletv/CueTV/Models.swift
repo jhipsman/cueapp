@@ -182,6 +182,14 @@ struct WatchTitle: Decodable {
     let notOut: String?      // not out to stream yet: when it's coming (no Play then)
     let theaterNote: String? // in theaters now (it still plays)
     let reminding: Bool?     // this profile asked to be told when it's out
+    let people: [Person]?    // the cast, with photos
+}
+
+struct Person: Decodable, Hashable, Identifiable {
+    let id: Int
+    let name: String
+    let character: String?
+    let photo: String?
 }
 
 // Top 10: the list for the choices made.

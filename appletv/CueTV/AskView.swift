@@ -29,7 +29,7 @@ struct AskView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Ask Cue").font(.title.bold())
+                    Text("Ask Cue").font(.system(size: 56, weight: .bold))
                     Text("Ask for anything: a mood, a length, an actor, \"like Severance but funnier\".")
                         .foregroundStyle(.secondary)
                 }
@@ -45,9 +45,11 @@ struct AskView: View {
                             .frame(width: 900)
                             .onSubmit { send(typed) }
                         Button { send(typed) } label: { Label("Ask", systemImage: "sparkles") }
+                            .buttonStyle(PillStyle(primary: true))
                             .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty || thinking)
                         if !turns.isEmpty {
                             Button { startOver() } label: { Label("New Question", systemImage: "arrow.counterclockwise") }
+                                .buttonStyle(PillStyle())
                         }
                     }
                     if thinking {
@@ -65,7 +67,7 @@ struct AskView: View {
                     }
                 }
             }
-            .padding(.horizontal, 80)
+            .padding(.horizontal, Look.gutter)
             .padding(.top, 30)
             if let a = answer, !a.cards.isEmpty {
                 CardRow(title: a.heading ?? "For you", items: a.cards) { openCard($0, cue: cue, nav: nav) }
@@ -73,7 +75,7 @@ struct AskView: View {
                     .transition(.opacity)
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: answer?.reply)
         .task {
             ready = await cue.askReady()
@@ -86,7 +88,7 @@ struct AskView: View {
             ForEach(0..<2, id: \.self) { line in
                 HStack(spacing: 24) {
                     ForEach(AskView.ideas[(line * 3)..<(line * 3 + 3)], id: \.self) { idea in
-                        Button(idea) { send(idea) }
+                        Button(idea) { send(idea) }.buttonStyle(PillStyle())
                     }
                 }
             }

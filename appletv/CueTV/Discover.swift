@@ -18,13 +18,11 @@ struct TopTenView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 30) {
-                Text(page?.title ?? "Top 10").font(.title.bold())
-                HStack(spacing: 24) {
+                Text(page?.title ?? "Top 10").font(.system(size: 56, weight: .bold))
+                HStack(spacing: 8) {
                     ForEach(kinds, id: \.0) { k in
-                        Button { kind = k.0 } label: {
-                            Text(k.1).fontWeight(kind == k.0 ? .bold : .regular)
-                        }
-                        .tint(kind == k.0 ? cue.accentColor : nil)
+                        Button(k.1) { kind = k.0 }
+                            .buttonStyle(ChoiceStyle(selected: kind == k.0, accent: cue.accentColor))
                     }
                 }
                 if let page {
@@ -48,7 +46,7 @@ struct TopTenView: View {
                     Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 80)
+            .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
         .background(Color.cueBackground.ignoresSafeArea())
@@ -76,12 +74,12 @@ struct ComingSoonView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Coming Soon").font(.title.bold())
+                Text("Coming Soon").font(.system(size: 56, weight: .bold))
                 Text("Films on their way to streaming. Open one to be told when it's out.").foregroundStyle(.secondary)
                 if let items, items.isEmpty {
                     Text("Nothing announced right now.").foregroundStyle(.secondary).padding(.top, 40)
                 } else if let items {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 44)], alignment: .leading, spacing: 50) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 224), spacing: 48)], alignment: .leading, spacing: 50) {
                         ForEach(items) { c in
                             VStack(alignment: .leading, spacing: 6) {
                                 PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
@@ -96,7 +94,7 @@ struct ComingSoonView: View {
                     Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 80)
+            .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
         .background(Color.cueBackground.ignoresSafeArea())
