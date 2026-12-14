@@ -11,6 +11,9 @@ struct MainTabs: View {
     @State private var page: Page = .home
     @State private var backdrop: String?
     @FocusState private var menu: Page?
+    // The menu waits until Home has something to highlight: otherwise, at
+    // launch, the highlight lands on its first item and opens Search.
+    @State private var menuReady = false
 
     var body: some View {
         NavigationStack(path: $nav.path) {
@@ -25,11 +28,13 @@ struct MainTabs: View {
                     // Back from a page goes to the menu (and Back there leaves Cue).
                     .onExitCommand { menu = page }
                     .environment(\.setBackdrop, { backdrop = $0 })
+                    .environment(\.pageReady, { menuReady = true })
                 // Open, the page dims behind the menu.
                 Look.background.opacity(menu != nil ? 0.7 : 0)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 SideMenu(page: $page, focus: $menu, open: menu != nil)
+                    .disabled(!menuReady)
             }
             .animation(.easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
             .animation(.easeInOut(duration: 0.25), value: page)
@@ -39,6 +44,11 @@ struct MainTabs: View {
             }
         }
         .environmentObject(nav)
+        .task {
+            // However Home gets on, the menu works after a few seconds.
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            menuReady = true
+        }
         // The page follows the highlight down the menu.
         .onChange(of: menu) { if let p = menu { page = p } }
         .fullScreenCover(item: $cue.playing) { r in

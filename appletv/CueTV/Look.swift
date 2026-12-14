@@ -165,6 +165,8 @@ struct Chip: View {
     var body: some View {
         Text(text)
             .font(.system(size: 17, weight: .heavy))
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(fg)
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -210,6 +212,9 @@ struct Backdrop: View {
                 }
                 .frame(width: g.size.width * width, height: g.size.height * height)
                 .clipped()
+                // The picture's own left edge fades out, so no line shows where it starts.
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)],
+                                     startPoint: .leading, endPoint: .trailing))
                 .animation(.easeInOut(duration: 0.45), value: url)
                 LinearGradient(stops: [.init(color: Look.background, location: 0.16),
                                        .init(color: Look.background.opacity(0.7), location: 0.45),

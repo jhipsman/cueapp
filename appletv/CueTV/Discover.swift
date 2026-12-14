@@ -79,14 +79,9 @@ struct ComingSoonView: View {
                 if let items, items.isEmpty {
                     Text("Nothing announced right now.").foregroundStyle(.secondary).padding(.top, 40)
                 } else if let items {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 224), spacing: 48)], alignment: .leading, spacing: 50) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
-                            VStack(alignment: .leading, spacing: 6) {
-                                PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
-                                Text(ComingSoonView.when(c.outDate))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(cue.accentColor)
-                            }
+                            PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
                         }
                     }
                     .padding(.top, 30)

@@ -41,6 +41,7 @@ struct HomeView: View {
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var nav: Nav
     @Environment(\.setBackdrop) private var setBackdrop
+    @Environment(\.pageReady) private var pageReady
     let only: String?
     @State private var home: WatchHome?
     @State private var problem = ""
@@ -108,6 +109,9 @@ struct HomeView: View {
         do {
             let h = try await cue.home()
             withAnimation(.easeInOut(duration: 0.3)) { home = h }
+            // A moment for Play to be laid out and take the highlight.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            pageReady()
         } catch {
             if !quietly { problem = error.localizedDescription }
         }

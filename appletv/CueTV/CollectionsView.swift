@@ -214,7 +214,7 @@ struct BrowseGridView: View {
                 Text(title).font(.system(size: 56, weight: .bold))
                 Text(blurb).foregroundStyle(.secondary)
                 if let items {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 224), spacing: 48)], alignment: .leading, spacing: 50) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
                             PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
                         }

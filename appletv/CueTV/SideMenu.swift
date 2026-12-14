@@ -42,7 +42,17 @@ private struct BackdropKey: EnvironmentKey {
     static let defaultValue: (String?) -> Void = { _ in }
 }
 
+// For the first page to say it has something to highlight.
+private struct PageReadyKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
 extension EnvironmentValues {
+    var pageReady: () -> Void {
+        get { self[PageReadyKey.self] }
+        set { self[PageReadyKey.self] = newValue }
+    }
+
     var setBackdrop: (String?) -> Void {
         get { self[BackdropKey.self] }
         set { self[BackdropKey.self] = newValue }

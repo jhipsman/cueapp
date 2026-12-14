@@ -88,7 +88,9 @@ struct UpNextCard: View {
                         Label(label(at: ctx.date), systemImage: "play.fill")
                     }
                 }
+                .buttonStyle(PillStyle(primary: true))
                 Button("Watch Credits", action: credits)
+                    .buttonStyle(PillStyle())
             }
             .padding(.top, 10)
             Spacer()
