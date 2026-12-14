@@ -56,9 +56,11 @@ struct PosterCard: View {
     var removable = false
     var onOpen: (WatchCard) -> Void
     @FocusState private var focused: Bool
+    @State private var logo: String? // wide cards: the title's logo, looked up when first highlighted
 
     var body: some View {
         let w: CGFloat = wide ? 448 : 224
+        let showLogo = wide && focused && !(logo ?? "").isEmpty
         let h: CGFloat = wide ? 252 : 336
         VStack(alignment: .leading, spacing: 0) {
             Button { onOpen(card) } label: {
@@ -69,7 +71,16 @@ struct PosterCard: View {
                     if wide {
                         LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
                                        startPoint: .top, endPoint: .bottom)
-                        if let s = card.season, let e = card.episode {
+                        if showLogo, let u = logo.flatMap(URL.init(string:)) {
+                            // Highlighted, the title's logo, as on Fire TV.
+                            AsyncImage(url: u) { img in
+                                img.resizable().scaledToFit()
+                            } placeholder: { Color.clear }
+                            .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
+                            .shadow(color: .black.opacity(0.5), radius: 8)
+                            .padding(.leading, 20).padding(.bottom, 26)
+                            .transition(.opacity)
+                        } else if let s = card.season, let e = card.episode {
                             Chip(text: String(format: "S%02dE%02d", s, e))
                                 .padding(.leading, 16).padding(.bottom, 20)
                         }
@@ -120,6 +131,9 @@ struct PosterCard: View {
         .zIndex(focused ? 1 : 0)
         .animation(Look.settle, value: focused)
         .onChange(of: focused) { if focused { cardFocus?(card) } }
+        .task(id: focused) {
+            if wide && focused && logo == nil { logo = await cue.logo(card.kind, card.tmdbId) }
+        }
     }
 
     private var badges: some View {
