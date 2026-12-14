@@ -20,6 +20,9 @@ final class Cue: ObservableObject {
     @Published var accent: String
     // What's playing full screen (a film or an episode); Root shows it.
     @Published var playing: PlayRequest?
+    // Goes up when what Home shows has changed here (a title taken off
+    // Continue Watching, a thumb): Home loads again.
+    @Published var homeChanges = 0
     private(set) var profileToken: String
 
     static let userAgent = "CueAppleTV/1"
@@ -158,12 +161,51 @@ final class Cue: ObservableObject {
         let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/list/\(kind)/\(id)", body: nil)
     }
 
+    // This profile's thumb on a title: "up", "down" (Not for me: off Home) or "".
+    func setThumb(_ kind: String, _ id: Int, _ thumb: String) async throws {
+        let _: Empty? = try await send("PUT", "/api/watch/thumb/\(kind)/\(id)", body: ["thumb": thumb])
+        homeChanges += 1
+    }
+
+    // Takes a title off Continue Watching (and New Episodes); where you were is kept.
+    func hideFromContinue(_ kind: String, _ id: Int) async throws {
+        let _: Empty? = try await send("DELETE", "/api/watch/continue/\(kind)/\(id)", body: nil)
+        homeChanges += 1
+    }
+
+    // Tells this profile when a title not out yet comes out (or stops).
+    func setRemind(_ kind: String, _ id: Int, _ on: Bool) async throws {
+        let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/remind/\(kind)/\(id)", body: nil)
+    }
+
+    // Top 10 now: kind is "all", "movie" or "tv".
+    func top(_ kind: String) async throws -> TopPage {
+        let country = Locale.current.region?.identifier ?? "US"
+        return try await get("/api/watch/top?kind=\(kind)&country=\(query(country))")
+    }
+
+    // Films not out to stream yet, soonest first.
+    func comingSoon() async throws -> [WatchCard] { try await get("/api/watch/coming-soon") }
+
+    // Whether Ask Cue is set up on this server.
+    func askReady() async -> Bool {
+        struct Ready: Decodable { let ready: Bool }
+        let r: Ready? = try? await get("/api/watch/ask")
+        return r?.ready ?? false
+    }
+
+    // The conversation so far, ("user" or "assistant", what was said).
+    func ask(_ turns: [(String, String)]) async throws -> AskAnswer {
+        let messages = turns.map { ["role": $0.0, "text": $0.1] }
+        return try await send("POST", "/api/watch/ask", body: ["messages": messages])
+    }
+
     func play(_ card: WatchCard) {
         playing = PlayRequest(kind: card.kind, tmdbId: card.tmdbId, season: card.season ?? 1, episode: card.episode ?? 1,
                               title: card.title, subtitle: card.episodeLine, start: -1)
     }
 
-    private func query(_ s: String) -> String {
+    func query(_ s: String) -> String {
         s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
     }
 

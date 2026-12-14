@@ -40,6 +40,8 @@ struct PosterCard: View {
     @EnvironmentObject var cue: Cue
     let card: WatchCard
     var wide = false
+    // On Continue Watching and New Episodes: press and hold to take it off.
+    var removable = false
     var onOpen: (WatchCard) -> Void
 
     var body: some View {
@@ -82,6 +84,20 @@ struct PosterCard: View {
                 }
             }
             .buttonStyle(.card)
+            .contextMenu {
+                if removable {
+                    Button(role: .destructive) {
+                        Task { try? await cue.hideFromContinue(card.kind, card.tmdbId) }
+                    } label: {
+                        Label("Remove from Continue Watching", systemImage: "xmark.circle")
+                    }
+                }
+                Button {
+                    Task { try? await cue.setThumb(card.kind, card.tmdbId, "down") }
+                } label: {
+                    Label("Not for Me", systemImage: "hand.thumbsdown")
+                }
+            }
             if !wide {
                 Text(card.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .frame(width: w, alignment: .leading)
@@ -96,6 +112,7 @@ struct CardRow: View {
     let title: String
     let items: [WatchCard]
     var wide = false
+    var removable = false
     var onOpen: (WatchCard) -> Void
 
     var body: some View {
@@ -108,7 +125,7 @@ struct CardRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 44) {
                     ForEach(items) { c in
-                        PosterCard(card: c, wide: wide, onOpen: onOpen)
+                        PosterCard(card: c, wide: wide, removable: removable, onOpen: onOpen)
                     }
                 }
                 .padding(.horizontal, 80)

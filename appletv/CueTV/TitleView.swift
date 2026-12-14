@@ -13,6 +13,8 @@ struct TitleView: View {
     @State private var season = 0
     @State private var episodes: [WatchEpisode] = []
     @State private var inList = false
+    @State private var thumb = ""
+    @State private var reminding = false
 
     var body: some View {
         Group {
@@ -66,8 +68,23 @@ struct TitleView: View {
                     (Text(t.kind == "tv" ? "Created by  " : "Directed by  ").foregroundColor(.gray) + Text(d.prefix(2).joined(separator: ", ")))
                         .font(.caption)
                 }
+                if let note = t.notOut ?? t.theaterNote, !note.isEmpty {
+                    Text(note).font(.callout.weight(.semibold)).foregroundStyle(cue.accentColor)
+                }
                 HStack(spacing: 30) {
-                    Button { play(t) } label: { Label(playLabel(t), systemImage: "play.fill") }
+                    if t.notOut?.isEmpty == false {
+                        // Not out to stream yet: nothing to play, so be told when it is.
+                        Button {
+                            Task {
+                                let on = !reminding
+                                if (try? await cue.setRemind(t.kind, t.tmdbId, on)) != nil { reminding = on }
+                            }
+                        } label: {
+                            Label(reminding ? "Reminder Set" : "Remind Me", systemImage: reminding ? "bell.fill" : "bell")
+                        }
+                    } else {
+                        Button { play(t) } label: { Label(playLabel(t), systemImage: "play.fill") }
+                    }
                     Button {
                         Task {
                             let on = !inList
@@ -76,11 +93,29 @@ struct TitleView: View {
                     } label: {
                         Label(inList ? "In My List" : "My List", systemImage: inList ? "checkmark" : "plus")
                     }
+                    thumbButton(t, "up")
+                    thumbButton(t, "down")
                 }
                 .padding(.top, 10)
             }
             .padding(.leading, 80)
             .padding(.bottom, 40)
+        }
+    }
+
+    // Thumbs up, or down (Not for Me: it leaves Home); pressing the one that's
+    // on takes it off again.
+    private func thumbButton(_ t: WatchTitle, _ which: String) -> some View {
+        let on = thumb == which
+        let icon = which == "up" ? "hand.thumbsup" : "hand.thumbsdown"
+        return Button {
+            Task {
+                let next = on ? "" : which
+                if (try? await cue.setThumb(t.kind, t.tmdbId, next)) != nil { thumb = next }
+            }
+        } label: {
+            Image(systemName: on ? icon + ".fill" : icon)
+                .accessibilityLabel(which == "up" ? "I Like This" : "Not for Me")
         }
     }
 
@@ -182,6 +217,8 @@ struct TitleView: View {
             let t = try await cue.title(kind, tmdbId)
             title = t
             inList = t.inList ?? false
+            thumb = t.thumb ?? ""
+            reminding = t.reminding ?? false
             if kind == "tv" {
                 season = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1
             }

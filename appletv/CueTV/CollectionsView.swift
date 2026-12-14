@@ -47,6 +47,8 @@ enum BrowseTarget: Hashable {
     case service(BrowseHomeData.Service)
     case collection(BrowseHomeData.Collection)
     case franchise(BrowseHomeData.Franchise)
+    case topTen
+    case comingSoon
 }
 
 @MainActor
@@ -60,6 +62,18 @@ struct CollectionsView: View {
             if let home {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 50) {
+                        shelf("Discover") {
+                            NavigationLink(value: BrowseTarget.topTen) {
+                                DiscoverTile(title: "Top 10", blurb: "What everyone's watching today.", icon: "chart.bar.fill",
+                                             colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
+                            }
+                            .buttonStyle(.card)
+                            NavigationLink(value: BrowseTarget.comingSoon) {
+                                DiscoverTile(title: "Coming Soon", blurb: "Films on their way, with the day they're out.", icon: "calendar",
+                                             colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
+                            }
+                            .buttonStyle(.card)
+                        }
                         shelf("Streaming services") {
                             ForEach(home.services) { s in
                                 NavigationLink(value: BrowseTarget.service(s)) {
@@ -112,6 +126,8 @@ struct CollectionsView: View {
             case .service(let s): ServiceBrowseView(service: s)
             case .collection(let c): BrowseGridView(title: c.title, blurb: c.blurb, path: "/api/watch/browse/collection/\(c.key)")
             case .franchise(let f): BrowseGridView(title: f.name, blurb: "In the order they came out.", path: "/api/watch/browse/franchise/\(f.id)")
+            case .topTen: TopTenView()
+            case .comingSoon: ComingSoonView()
             }
         }
         .task {

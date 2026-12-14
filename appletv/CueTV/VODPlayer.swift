@@ -9,7 +9,7 @@ import SwiftUI
 // next one starts.
 
 @MainActor
-final class Playback: ObservableObject {
+final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate {
     @Published var player: AVPlayer?
     @Published var problem = ""
     @Published var status = "Finding a version…"
@@ -26,14 +26,23 @@ final class Playback: ObservableObject {
     private var skips: Skips?
     private weak var controller: AVPlayerViewController?
     private var shownAction = ""
+    // Up Next at the credits: asked for once per episode; nil until then,
+    // and the next episode once Apple's player has it.
+    private var proposed = false
+    private var skipsKnown = false // where the credits start, once asked
+    private var upNext: WatchEpisode?
 
     init(request: PlayRequest) {
         self.request = request
+        super.init()
     }
 
     func start(cue: Cue) async {
         self.cue = cue
-        Task { skips = await cue.skips(request) }
+        Task {
+            skips = await cue.skips(request)
+            skipsKnown = true
+        }
         var start = request.start
         if start < 0 {
             start = 0
@@ -157,13 +166,18 @@ final class Playback: ObservableObject {
 
     func save() async {
         guard let cue, duration > 0, position > 5 else { return }
-        await cue.saveProgress(request, position: position, duration: duration)
+        var at = position
+        // A film into its credits is finished: saved as the end, so it leaves
+        // Continue Watching (the credits start known, and past halfway).
+        if request.kind == "movie", let c = skips?.creditsStart, c > duration / 2, at >= c { at = duration }
+        await cue.saveProgress(request, position: at, duration: duration)
     }
 
     // ---- The player's own controls, with Cue's extras ----
 
     func configure(_ vc: AVPlayerViewController) {
         controller = vc
+        vc.delegate = self
         // Speeds in the player's menu (0.5x to 2x).
         vc.speeds = AVPlaybackSpeed.systemDefaultSpeeds
         var items: [UIMenuElement] = []
@@ -182,7 +196,13 @@ final class Playback: ObservableObject {
         if let r = skips?.recap, pos >= r.start, pos < r.end - 1 { want = "recap" }
         if request.kind == "tv", duration > 0 {
             let credits = skips?.creditsStart ?? skips?.creditsFromEnd.map { duration - $0 } ?? (duration - 40)
-            if pos >= credits { want = "next" }
+            if !proposed, skipsKnown, duration - pos > 5 {
+                proposed = true
+                Task { await proposeNext(at: max(credits, pos + 3)) }
+            }
+            // Apple's Up Next shows at the credits; a Next Episode button
+            // only when there's none (the next one couldn't be found).
+            if pos >= credits, upNext == nil { want = "next" }
         }
         guard want != shownAction else { return }
         shownAction = want
@@ -202,6 +222,46 @@ final class Playback: ObservableObject {
         default:
             vc.contextualActions = []
         }
+    }
+
+    // Gives Apple's player the next episode, to offer at the credits.
+    private func proposeNext(at credits: Double) async {
+        guard let cue, let item = player?.currentItem,
+              let n = try? await cue.next(request.tmdbId, season: request.season, episode: request.episode) else { return }
+        var picture: UIImage?
+        if let s = n.stillUrl, let u = URL(string: s), let (data, _) = try? await URLSession.shared.data(from: u) {
+            picture = UIImage(data: data)
+        }
+        guard item === player?.currentItem else { return }
+        let p = AVContentProposal(contentTimeForTransition: CMTime(seconds: max(credits - offset, 1), preferredTimescale: 600),
+                                  title: n.title, previewImage: picture)
+        p.automaticAcceptanceInterval = 20
+        item.nextContentProposal = p
+        upNext = n
+        if shownAction == "next" {
+            shownAction = ""
+            controller?.contextualActions = []
+        }
+    }
+
+    nonisolated func playerViewController(_ playerViewController: AVPlayerViewController, shouldPresent proposal: AVContentProposal) -> Bool {
+        MainActor.assumeIsolated {
+            guard let n = upNext, let cue else { return false }
+            let info = UpNextInfo(line: "S\(n.season):E\(n.episode) · \(n.title)", overview: n.overview ?? "", still: n.stillUrl)
+            playerViewController.contentProposalViewController = UpNextProposal(info: info, accent: cue.accentColor)
+            return true
+        }
+    }
+
+    nonisolated func playerViewController(_ playerViewController: AVPlayerViewController, didAccept proposal: AVContentProposal) {
+        MainActor.assumeIsolated {
+            Task { await self.ended() }
+        }
+    }
+
+    nonisolated func playerViewController(_ playerViewController: AVPlayerViewController, didReject proposal: AVContentProposal) {
+        // Watch Credits: the picture goes back full size and the credits play;
+        // at the end the next episode starts anyway.
     }
 
     private func otherVersion() async {
@@ -227,6 +287,9 @@ final class Playback: ObservableObject {
         request = PlayRequest(kind: "tv", tmdbId: request.tmdbId, season: n.season, episode: n.episode,
                               title: request.title, subtitle: "S\(n.season):E\(n.episode) · \(n.title)", start: 0)
         skips = await cue.skips(request)
+        skipsKnown = true
+        proposed = false
+        upNext = nil
         shownAction = ""
         controller?.contextualActions = []
         option = 1

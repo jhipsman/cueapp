@@ -56,7 +56,8 @@ struct HomeView: View {
                             Banner(cards: featured)
                         }
                         ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                            CardRow(title: r.title, items: r.items, wide: r.key == "continue" || r.key == "new-episodes") { c in
+                            CardRow(title: r.title, items: r.items, wide: r.key == "continue" || r.key == "new-episodes",
+                                    removable: r.key == "continue" || r.key == "new-episodes") { c in
                                 openCard(c, cue: cue, nav: nav)
                             }
                             // What's on live, after Continue Watching (or first).
@@ -82,14 +83,17 @@ struct HomeView: View {
         }
         .background(Color.cueBackground.ignoresSafeArea())
         .task { if home == nil { await load() } }
+        // Something changed here (taken off Continue Watching, Not for Me): again, in place.
+        .onChange(of: cue.homeChanges) { Task { await load(quietly: true) } }
     }
 
-    private func load() async {
-        problem = ""
+    private func load(quietly: Bool = false) async {
+        if !quietly { problem = "" }
         do {
-            home = try await cue.home()
+            let h = try await cue.home()
+            withAnimation(.easeInOut(duration: 0.3)) { home = h }
         } catch {
-            problem = error.localizedDescription
+            if !quietly { problem = error.localizedDescription }
         }
     }
 
@@ -277,8 +281,17 @@ struct SearchView: View {
 
     var body: some View {
         ScrollView {
+            if query.isEmpty {
+                // Not sure what to look for: ask.
+                NavigationLink(value: AskRoute()) {
+                    Label("Ask Cue for something to watch", systemImage: "sparkles")
+                        .padding(.horizontal, 20)
+                }
+                .padding(.top, 30)
+            }
             PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
         }
+        .navigationDestination(for: AskRoute.self) { _ in AskView() }
         .searchable(text: $query, prompt: "Movies and shows")
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
