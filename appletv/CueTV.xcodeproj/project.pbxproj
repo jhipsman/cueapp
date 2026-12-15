@@ -21,6 +21,12 @@
 		CE58C4706342FC98C498D156 /* Browse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE686DFE030317DF68705056 /* Browse.swift */; };
 		8B040E9485CEDB16D9A98EE9 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1ED53F3986EE3BB8301096 /* TitleView.swift */; };
 		4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F3466745F0C96006460FA2 /* VODPlayer.swift */; };
+		D1A0000000000000000000B1 /* Discover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F1 /* Discover.swift */; };
+		D1A0000000000000000000B2 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F2 /* AskView.swift */; };
+		D1A0000000000000000000B3 /* UpNext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F3 /* UpNext.swift */; };
+		D1A0000000000000000000B4 /* Shots.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F4 /* Shots.swift */; };
+		D1A0000000000000000000B5 /* Look.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F5 /* Look.swift */; };
+		D1A0000000000000000000B6 /* SideMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F6 /* SideMenu.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +46,12 @@
 		AE686DFE030317DF68705056 /* Browse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Browse.swift; sourceTree = "<group>"; };
 		5D1ED53F3986EE3BB8301096 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
 		75F3466745F0C96006460FA2 /* VODPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VODPlayer.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F1 /* Discover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Discover.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F2 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F3 /* UpNext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpNext.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F4 /* Shots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shots.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F5 /* Look.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Look.swift; sourceTree = "<group>"; };
+		D1A0000000000000000000F6 /* SideMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideMenu.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -86,6 +98,12 @@
 				AE686DFE030317DF68705056 /* Browse.swift */,
 				5D1ED53F3986EE3BB8301096 /* TitleView.swift */,
 				75F3466745F0C96006460FA2 /* VODPlayer.swift */,
+				D1A0000000000000000000F6 /* SideMenu.swift */,
+				D1A0000000000000000000F5 /* Look.swift */,
+				D1A0000000000000000000F4 /* Shots.swift */,
+				D1A0000000000000000000F3 /* UpNext.swift */,
+				D1A0000000000000000000F2 /* AskView.swift */,
+				D1A0000000000000000000F1 /* Discover.swift */,
 				99D288D75AE11A0DB2B6E1FB /* Info.plist */,
 			);
 			path = CueTV;
@@ -169,6 +187,12 @@
 				B2C3D4E5F6071829304A5B6C /* CollectionsView.swift in Sources */,
 				EFC863CE6EF5499F85314356 /* PlayerScreen.swift in Sources */,
 				4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */,
+				D1A0000000000000000000B6 /* SideMenu.swift in Sources */,
+				D1A0000000000000000000B5 /* Look.swift in Sources */,
+				D1A0000000000000000000B4 /* Shots.swift in Sources */,
+				D1A0000000000000000000B3 /* UpNext.swift in Sources */,
+				D1A0000000000000000000B2 /* AskView.swift in Sources */,
+				D1A0000000000000000000B1 /* Discover.swift in Sources */,
 				8B040E9485CEDB16D9A98EE9 /* TitleView.swift in Sources */,
 				CE58C4706342FC98C498D156 /* Browse.swift in Sources */,
 				0A85C70062229BC2223EDF85 /* Artwork.swift in Sources */,

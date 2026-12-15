@@ -6,6 +6,7 @@ import SwiftUI
 struct Artwork: View {
     let url: String?
     var label: String = ""
+    var quiet = false // no placeholder while it loads (a backdrop)
 
     var body: some View {
         if let s = url, let u = URL(string: s) {
@@ -22,7 +23,15 @@ struct Artwork: View {
         }
     }
 
-    private var placeholder: some View {
+    @ViewBuilder private var placeholder: some View {
+        if quiet {
+            Color.clear
+        } else {
+            plate
+        }
+    }
+
+    private var plate: some View {
         ZStack {
             LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)
             if !label.isEmpty {
@@ -32,61 +41,114 @@ struct Artwork: View {
     }
 }
 
-// A poster that lifts and catches the light when focused (Apple's card
-// style), its name underneath; wide cards are Continue Watching's: the
-// artwork with the name over it, and the progress.
+// A card as on Fire TV: the poster (or, wide, Continue Watching's picture)
+// with rounded corners, lifting with a thin white edge when the highlight
+// is on it; its name underneath, brightening and stepping down with it.
+// Badges as the big streaming apps have them: what's new, a very well rated
+// title's score, when one not out yet is coming.
 @MainActor
 struct PosterCard: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.cardFocus) private var cardFocus
     let card: WatchCard
     var wide = false
+    // On Continue Watching and New Episodes: press and hold to take it off.
+    var removable = false
     var onOpen: (WatchCard) -> Void
+    @FocusState private var focused: Bool
+    @State private var logo: String? // wide cards: the title's logo, looked up when first highlighted
 
     var body: some View {
-        let w: CGFloat = wide ? 460 : 250
-        VStack(alignment: .leading, spacing: 12) {
+        let w: CGFloat = wide ? 448 : 224
+        let showLogo = wide && focused && !(logo ?? "").isEmpty
+        let h: CGFloat = wide ? 252 : 336
+        VStack(alignment: .leading, spacing: 0) {
             Button { onOpen(card) } label: {
                 ZStack(alignment: .bottomLeading) {
                     Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, label: card.title)
-                        .frame(width: w, height: wide ? 259 : 375)
+                        .frame(width: w, height: h)
                         .clipped()
                     if wide {
-                        LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .bottom, endPoint: .center)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(card.title).font(.title3.weight(.bold)).lineLimit(1)
-                            if !card.episodeLine.isEmpty {
-                                Text(card.episodeLine).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                            }
+                        LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                        if showLogo, let u = logo.flatMap(URL.init(string:)) {
+                            // Highlighted, the title's logo, as on Fire TV.
+                            AsyncImage(url: u) { img in
+                                img.resizable().scaledToFit()
+                            } placeholder: { Color.clear }
+                            .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
+                            .shadow(color: .black.opacity(0.5), radius: 8)
+                            .padding(.leading, 20).padding(.bottom, 26)
+                            .transition(.opacity)
+                        } else if let s = card.season, let e = card.episode {
+                            Chip(text: String(format: "S%02dE%02d", s, e))
+                                .padding(.leading, 16).padding(.bottom, 20)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 20)
                     }
                     if let p = card.progress, p > 0 {
-                        VStack {
-                            Spacer()
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(Color.white.opacity(0.25))
-                                Rectangle().fill(cue.accentColor).frame(width: w * min(p, 1))
-                            }
-                            .frame(height: 6)
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.25))
+                            Capsule().fill(cue.accentColor).frame(width: (w - 32) * min(p, 1))
                         }
+                        .frame(height: 6)
+                        .padding(.horizontal, 16).padding(.bottom, 10)
                     }
-                    if card.isNew == true {
-                        Text("NEW EPISODE")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(cue.accentColor, in: RoundedRectangle(cornerRadius: 6))
-                            .padding(12)
-                            .frame(maxHeight: .infinity, alignment: .top)
+                    badges.frame(width: w, height: h, alignment: .top)
+                }
+                .frame(width: w, height: h)
+                .background(Look.panel)
+            }
+            .buttonStyle(LiftStyle(scale: wide ? 1.09 : 1.11))
+            .focused($focused)
+            .contextMenu {
+                if removable {
+                    Button(role: .destructive) {
+                        Task { try? await cue.hideFromContinue(card.kind, card.tmdbId) }
+                    } label: {
+                        Label("Remove from Continue Watching", systemImage: "xmark.circle")
                     }
                 }
+                Button {
+                    Task { try? await cue.setThumb(card.kind, card.tmdbId, "down") }
+                } label: {
+                    Label("Not for Me", systemImage: "hand.thumbsdown")
+                }
             }
-            .buttonStyle(.card)
-            if !wide {
-                Text(card.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(card.title)
+                .font(.system(size: wide ? 24 : 22, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(width: w, alignment: .leading)
+                .padding(.top, 18)
+                .opacity(focused ? 1 : 0.7)
+                .offset(y: focused ? 16 : 0)
+            if wide, let ep = card.episodeTitle {
+                Text(ep).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
                     .frame(width: w, alignment: .leading)
+                    .offset(y: focused ? 16 : 0)
             }
         }
+        .zIndex(focused ? 1 : 0)
+        .animation(Look.settle, value: focused)
+        .onChange(of: focused) { if focused { cardFocus?(card) } }
+        .task(id: focused) {
+            if wide && focused && logo == nil { logo = await cue.logo(card.kind, card.tmdbId) }
+        }
+    }
+
+    private var badges: some View {
+        HStack(alignment: .top) {
+            if card.isNew == true {
+                Chip(text: card.kind == "tv" ? "NEW EPISODE" : "NEW", bg: .white, fg: .black)
+            } else if card.soon == true {
+                Chip(text: card.outDate.map { "Streaming " + ComingSoonView.when($0) } ?? "COMING SOON", bg: .white.opacity(0.9), fg: .black)
+            }
+            Spacer()
+            if !wide, let r = card.rating, r >= 8 {
+                Chip(text: "★ " + String(format: "%.1f", r))
+            }
+        }
+        .padding(14)
     }
 }
 
@@ -96,26 +158,28 @@ struct CardRow: View {
     let title: String
     let items: [WatchCard]
     var wide = false
+    var removable = false
     var onOpen: (WatchCard) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 8) {
-                Text(title).font(.title3.weight(.semibold))
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-            }
-            .padding(.leading, 80)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.95))
+                .padding(.leading, Look.gutter + 4)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 44) {
+                LazyHStack(alignment: .top, spacing: 32) {
                     ForEach(items) { c in
-                        PosterCard(card: c, wide: wide, onOpen: onOpen)
+                        PosterCard(card: c, wide: wide, removable: removable, onOpen: onOpen)
                     }
                 }
-                .padding(.horizontal, 80)
-                .padding(.vertical, 30)
+                .padding(.horizontal, Look.gutter)
+                .padding(.top, 24)
+                .padding(.bottom, 40)
             }
             .scrollClipDisabled()
         }
+        .focusSection()
     }
 }
 

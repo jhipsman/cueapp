@@ -2,8 +2,9 @@
 
 A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 
-- **Tabs along the top**: Home, Shows, Movies, Live TV, Search, My List and
-  the profile.
+- **The look of Cue on Fire TV / Google TV**: a side menu (Search, Home,
+  Movies, Shows, Live TV, Sports, Browse and the profile), the highlighted
+  title's picture behind the page, and cards that lift when highlighted.
 - **Home**: a banner that moves through featured titles, On Now (live
   channels), Continue Watching and rows of posters that lift and catch the
   light when focused.
@@ -12,8 +13,14 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 - **Live TV**: a programme guide with channel tiles, shows across a timeline,
   a line at now and LIVE on what's on; press and hold a channel for
   Favorites.
-- **Playing in Apple's own player**, with Skip Intro and Skip Recap, Next
-  Episode at the credits, speeds and Other Version. Files Apple's player
+- **Browse**: Top 10 and Coming Soon (Remind Me on a film not out yet),
+  then each streaming service, collections and film series.
+- **Ask Cue**, from the top of Search: ask for something to watch.
+- **Thumbs** on a title's page; press and hold a card on Continue Watching
+  to remove it, or Not for Me on any card.
+- **Playing in Apple's own player**, with Skip Intro and Skip Recap, Up
+  Next at the credits (the picture steps aside and the next episode counts
+  down from 20), speeds and Other Version. Files Apple's player
   can't open (MKV) are converted by your Cue server as they play, keeping
   4K, HDR, Dolby Vision and surround; it resumes where you left off and
   plays the next episode at the end.
@@ -50,3 +57,12 @@ restart the Apple TV and quit and reopen Xcode.
 If Xcode says the Apple TV's tvOS is newer than it supports, your Mac's
 Xcode is too old for that Apple TV; OpenCore Legacy Patcher can put a newer
 macOS (and Xcode) on an older Mac.
+
+## Screenshots in CI
+
+Each push that changes the app builds it on GitHub's Macs and photographs
+its screens in the Apple TV simulator against a stand-in server
+(`tools/appletv/fake_cue.py`), published on the `appletv-shots` branch.
+Locally, a Debug build opens on one screen with launch arguments:
+`-server http://127.0.0.1:8899 -profileToken shots -profileName Sam -shot ask`
+(home, title, browse, top10, coming, ask or upnext).

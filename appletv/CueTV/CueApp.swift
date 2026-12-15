@@ -30,7 +30,7 @@ struct Root: View {
 
     var body: some View {
         ZStack {
-            Color.cueBackground.ignoresSafeArea()
+            Look.background.ignoresSafeArea()
             // Each stage fades into the next (the logo into sign-in or Home),
             // as on Fire TV.
             Group {
@@ -42,7 +42,15 @@ struct Root: View {
                 case .profiles:
                     ProfilesView()
                 case .ready:
+                    #if DEBUG
+                    if let shot = Shot.name {
+                        ShotScreen(name: shot)
+                    } else {
+                        MainTabs()
+                    }
+                    #else
                     MainTabs()
+                    #endif
                 }
             }
             .transition(.opacity)
@@ -75,9 +83,9 @@ extension Animation {
     static func cueSettle(_ duration: Double) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: duration) }
 }
 
-// The Cue mark: an even ring round a soft play button (Fire TV's
+// The Cue mark's outline: an even ring round a soft play button (Fire TV's
 // ic_cue_mark, drawn on a 256 square).
-struct CueMark: Shape {
+struct CueMarkShape: Shape {
     func path(in rect: CGRect) -> Path {
         let k = min(rect.width, rect.height) / 256
         let ox = rect.midX - 128 * k, oy = rect.midY - 128 * k
@@ -129,7 +137,7 @@ struct LaunchLogo: View {
                 .scaleEffect(breathe ? 1 : 0.94)
                 .opacity(mark ? (breathe ? 1 : 0.7) : 0)
             HStack(spacing: 36) {
-                CueMark()
+                CueMarkShape()
                     .fill(cue.accentColor)
                     .frame(width: 168, height: 168)
                     .scaleEffect(mark ? 1 : 0.7)
@@ -159,7 +167,7 @@ struct LoadingMark: View {
     @State private var k = false
 
     var body: some View {
-        CueMark()
+        CueMarkShape()
             .fill(Color.cueWhite)
             .frame(width: size, height: size)
             .scaleEffect(k ? 1.04 : 0.92)

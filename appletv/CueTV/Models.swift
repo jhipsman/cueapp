@@ -120,9 +120,12 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     let episodeTitle: String?
     let isNew: Bool?
     let logoUrl: String? // the Home banner only ("" when there is none)
+    let soon: Bool?      // not out anywhere yet (Coming soon)
+    let outDate: String? // on Coming soon: the day it streams ("2026-03-04"), when known
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
+        case soon, outDate
         case isNew = "new"
     }
 
@@ -175,6 +178,35 @@ struct WatchTitle: Decodable {
     let logoUrl: String?
     let directors: [String]?
     let ratings: Ratings?
+    let thumb: String?       // this profile's: "up", "down" or none
+    let notOut: String?      // not out to stream yet: when it's coming (no Play then)
+    let theaterNote: String? // in theaters now (it still plays)
+    let reminding: Bool?     // this profile asked to be told when it's out
+    let people: [Person]?    // the cast, with photos
+}
+
+struct Person: Decodable, Hashable, Identifiable {
+    let id: Int
+    let name: String
+    let character: String?
+    let photo: String?
+}
+
+// Top 10: the list for the choices made.
+struct TopPage: Decodable {
+    let title: String
+    let items: [WatchCard]
+}
+
+// Ask Cue's answer: what it says, a heading over the titles it picked, and
+// a title to open when asked for one by name.
+struct AskAnswer: Decodable {
+    struct Target: Decodable { let kind: String; let tmdbId: Int }
+    let reply: String
+    let heading: String?
+    let cards: [WatchCard]
+    let play: Target?
+    let open: Target?
 }
 
 // Scores from IMDb, Rotten Tomatoes and Metacritic (when Cue has an OMDb key).
@@ -185,6 +217,11 @@ struct Ratings: Decodable, Hashable {
 }
 
 struct WatchEpisode: Decodable, Hashable, Identifiable {
+    init(season: Int, episode: Int, title: String, overview: String?, runtime: Int?, stillUrl: String?) {
+        self.season = season; self.episode = episode; self.title = title; self.overview = overview
+        self.runtime = runtime; self.stillUrl = stillUrl; aired = true; progress = nil; finished = nil
+    }
+
     let season: Int
     let episode: Int
     let title: String

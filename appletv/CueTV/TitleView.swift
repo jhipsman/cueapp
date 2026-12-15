@@ -1,7 +1,9 @@
 import SwiftUI
 
-// A film's or a show's page: the artwork big, Play (or Resume) and My List,
-// a show's seasons and episodes, and more like it.
+// A film's or a show's page, as on Fire TV: its picture across the top
+// right fading into the page, the title big, its facts and story, the white
+// Play pill with round buttons beside it (My List, thumbs), then a show's
+// seasons and episodes, the cast, and more like it.
 @MainActor
 struct TitleView: View {
     @EnvironmentObject var cue: Cue
@@ -13,31 +15,42 @@ struct TitleView: View {
     @State private var season = 0
     @State private var episodes: [WatchEpisode] = []
     @State private var inList = false
+    @State private var thumb = ""
+    @State private var reminding = false
+    @State private var caption = ""
 
     var body: some View {
-        Group {
+        ZStack(alignment: .topLeading) {
+            Backdrop(url: title?.backdropUrl, width: 0.78, height: 0.9)
             if let t = title {
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 50) {
+                    VStack(alignment: .leading, spacing: 44) {
                         header(t)
                         if kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
-                            seasonPicker(seasons)
-                            episodeRow(t)
+                            VStack(alignment: .leading, spacing: 8) {
+                                seasonPicker(seasons)
+                                episodeRow(t)
+                            }
+                        }
+                        if let people = t.people, !people.isEmpty {
+                            castRow(people)
                         }
                         if let more = t.more, !more.isEmpty {
                             CardRow(title: "More Like This", items: Array(more.prefix(18))) { openCard($0, cue: cue, nav: nav) }
                         }
                     }
-                    .padding(.bottom, 80)
+                    .padding(.bottom, 120)
                 }
-                .ignoresSafeArea(edges: [.top, .horizontal])
+                .scrollClipDisabled()
+                .transition(.opacity)
             } else if !problem.isEmpty {
-                Text(problem)
+                Text(problem).foregroundStyle(Look.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                LoadingMark()
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.3), value: title == nil)
         .task { await load() }
         .task(id: season) { await loadEpisodes() }
     }
@@ -45,48 +58,77 @@ struct TitleView: View {
     // ---- The top ----
 
     private func header(_ t: WatchTitle) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            Artwork(url: t.backdropUrl)
-                .frame(maxWidth: .infinity)
-                .frame(height: 900)
-                .clipped()
-            LinearGradient(colors: [Color.cueBackground.opacity(0.97), Color.cueBackground.opacity(0.6), .clear],
-                           startPoint: .leading, endPoint: .init(x: 0.75, y: 0.5))
-            LinearGradient(colors: [Color.cueBackground, .clear], startPoint: .bottom, endPoint: .init(x: 0.5, y: 0.5))
-            TintGlow(kind: t.kind, tmdbId: t.tmdbId)
-            VStack(alignment: .leading, spacing: 20) {
-                TitleLogo(kind: t.kind, tmdbId: t.tmdbId, title: t.title, known: t.logoUrl ?? "", size: 80, maxWidth: 820, maxHeight: 260)
-                ScoresLine(ratings: t.ratings)
-                MetaLine(year: t.year, rating: t.rating, kind: t.kind, extra: [t.certification, runtime(t.runtime), t.genres?.prefix(3).joined(separator: ", ")]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "   "))
-                if let o = t.overview {
-                    Text(o).lineLimit(4).frame(maxWidth: 1100, alignment: .leading).foregroundStyle(.white.opacity(0.9))
-                }
-                if let d = t.directors, !d.isEmpty {
-                    (Text(t.kind == "tv" ? "Created by  " : "Directed by  ").foregroundColor(.gray) + Text(d.prefix(2).joined(separator: ", ")))
-                        .font(.caption)
-                }
-                HStack(spacing: 30) {
-                    Button { play(t) } label: { Label(playLabel(t), systemImage: "play.fill") }
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer().frame(height: 300)
+            TitleLogo(kind: t.kind, tmdbId: t.tmdbId, title: t.title, known: t.logoUrl ?? "", size: 96, maxWidth: 760, maxHeight: 220)
+            FactsLine(rating: t.rating, parts: [t.year.map(String.init) ?? "", t.certification ?? "", runtimeText(t.runtime),
+                                                t.genres?.prefix(2).joined(separator: ", ") ?? ""])
+                .padding(.top, 28)
+            ScoresLine(ratings: t.ratings).padding(.top, 14)
+            if let o = t.overview, !o.isEmpty {
+                Text(o).font(.system(size: 24)).foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(3).lineSpacing(8)
+                    .frame(width: 1100, alignment: .leading)
+                    .padding(.top, 20)
+            }
+            if let note = t.notOut ?? t.theaterNote, !note.isEmpty {
+                Text(note).font(.system(size: 22, weight: .semibold)).foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.09))
+                    .padding(.top, 16)
+            }
+            if let d = t.directors, !d.isEmpty {
+                (Text(t.kind == "tv" ? "Created by  " : "Directed by  ").foregroundColor(Look.dim) + Text(d.prefix(2).joined(separator: ", ")))
+                    .font(.system(size: 20))
+                    .padding(.top, 16)
+            }
+            HStack(spacing: 24) {
+                if t.notOut?.isEmpty == false {
+                    // Not out to stream yet: nothing to play, so be told when it is.
                     Button {
                         Task {
-                            let on = !inList
-                            if (try? await cue.setInList(t.kind, t.tmdbId, on)) != nil { inList = on }
+                            let on = !reminding
+                            if (try? await cue.setRemind(t.kind, t.tmdbId, on)) != nil { reminding = on }
                         }
                     } label: {
-                        Label(inList ? "In My List" : "My List", systemImage: inList ? "checkmark" : "plus")
+                        Label(reminding ? "Reminding You" : "Remind Me", systemImage: reminding ? "bell.fill" : "bell")
+                    }
+                    .buttonStyle(PillStyle(primary: true))
+                } else {
+                    Button { play(t) } label: { Label(playLabel(t), systemImage: "play.fill") }
+                        .buttonStyle(PillStyle(primary: true))
+                }
+                round(inList ? "In My List" : "Add to My List", inList ? "checkmark" : "plus", on: inList) {
+                    Task {
+                        let on = !inList
+                        if (try? await cue.setInList(t.kind, t.tmdbId, on)) != nil { inList = on }
                     }
                 }
-                .padding(.top, 10)
+                thumbButton(t, "up")
+                thumbButton(t, "down")
             }
-            .padding(.leading, 80)
-            .padding(.bottom, 40)
+            .padding(.top, 36)
+            .focusSection()
+            Text(caption).font(.system(size: 20)).foregroundStyle(Look.dim)
+                .frame(height: 28).padding(.top, 14).padding(.leading, 8)
         }
+        .padding(.leading, Look.gutter + 4)
     }
 
-    private func runtime(_ m: Int?) -> String? {
-        guard let m, m > 0 else { return nil }
-        return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
+    private func round(_ label: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        RoundAction(label: label, icon: icon, on: on, caption: $caption, action: action)
+    }
+
+    // Thumbs up, or down (Not for Me: it leaves Home); pressing the one
+    // that's on takes it off again.
+    private func thumbButton(_ t: WatchTitle, _ which: String) -> some View {
+        let on = thumb == which
+        let icon = which == "up" ? "hand.thumbsup" : "hand.thumbsdown"
+        let label = which == "up" ? (on ? "Liked" : "Like") : (on ? "Not for me (it stays off Home)" : "Not for me")
+        return round(label, on ? icon + ".fill" : icon, on: on) {
+            Task {
+                let next = on ? "" : which
+                if (try? await cue.setThumb(t.kind, t.tmdbId, next)) != nil { thumb = next }
+            }
+        }
     }
 
     private func playLabel(_ t: WatchTitle) -> String {
@@ -99,7 +141,7 @@ struct TitleView: View {
 
     private func play(_ t: WatchTitle) {
         if t.kind == "tv" {
-            let s = t.resumeSeason ?? t.seasons?.first?.number ?? 1
+            let s = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? 1
             let e = t.resumeEpisode ?? 1
             cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: s, episode: e, title: t.title, subtitle: "S\(s):E\(e)", start: -1)
         } else {
@@ -111,67 +153,53 @@ struct TitleView: View {
 
     private func seasonPicker(_ seasons: [SeasonInfo]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 24) {
+            HStack(spacing: 8) {
                 ForEach(seasons, id: \.number) { s in
-                    Button { season = s.number } label: {
-                        Text(s.name).fontWeight(season == s.number ? .bold : .regular)
-                    }
-                    .tint(season == s.number ? cue.accentColor : nil)
+                    Button(s.name) { season = s.number }
+                        .buttonStyle(ChoiceStyle(selected: season == s.number, accent: cue.accentColor))
                 }
             }
-            .padding(.horizontal, 80)
-            .padding(.vertical, 20)
+            .padding(.horizontal, Look.gutter - 8)
+            .padding(.vertical, 12)
         }
         .scrollClipDisabled()
+        .focusSection()
     }
 
     private func episodeRow(_ t: WatchTitle) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 44) {
+            LazyHStack(alignment: .top, spacing: 32) {
                 ForEach(episodes) { e in
-                    VStack(alignment: .leading, spacing: 12) {
-                        Button {
-                            cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: e.season, episode: e.episode,
-                                                      title: t.title, subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: -1)
-                        } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                Artwork(url: e.stillUrl, label: e.title)
-                                    .frame(width: 440, height: 248)
-                                    .clipped()
-                                if let p = e.progress, p > 0, e.finished != true {
-                                    GeometryReader { g in
-                                        VStack {
-                                            Spacer()
-                                            ZStack(alignment: .leading) {
-                                                Rectangle().fill(Color.white.opacity(0.25))
-                                                Rectangle().fill(cue.accentColor).frame(width: g.size.width * p)
-                                            }
-                                            .frame(height: 6)
-                                        }
-                                    }
-                                }
-                                if e.finished == true {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.title3)
-                                        .foregroundStyle(cue.accentColor)
-                                        .padding(12)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                                }
-                            }
-                        }
-                        .buttonStyle(.card)
-                        Text("\(e.episode). \(e.title)").font(.callout.weight(.semibold)).lineLimit(1)
-                        if let o = e.overview {
-                            Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        }
+                    EpisodeCard(episode: e) {
+                        cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: e.season, episode: e.episode,
+                                                  title: t.title, subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: -1)
                     }
-                    .frame(width: 440, alignment: .leading)
                 }
             }
-            .padding(.horizontal, 80)
-            .padding(.vertical, 30)
+            .padding(.horizontal, Look.gutter)
+            .padding(.top, 20)
+            .padding(.bottom, 30)
         }
         .scrollClipDisabled()
+        .focusSection()
+    }
+
+    private func castRow(_ people: [Person]) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Cast").font(.system(size: 28, weight: .semibold)).foregroundStyle(.white.opacity(0.95))
+                .padding(.leading, Look.gutter + 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 32) {
+                    ForEach(people.prefix(15)) { p in
+                        CastCard(person: p) { nav.path.append(PersonRoute(id: p.id, name: p.name)) }
+                    }
+                }
+                .padding(.horizontal, Look.gutter)
+                .padding(.vertical, 24)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+        }
     }
 
     // ---- Loading ----
@@ -182,6 +210,8 @@ struct TitleView: View {
             let t = try await cue.title(kind, tmdbId)
             title = t
             inList = t.inList ?? false
+            thumb = t.thumb ?? ""
+            reminding = t.reminding ?? false
             if kind == "tv" {
                 season = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1
             }
@@ -192,6 +222,123 @@ struct TitleView: View {
 
     private func loadEpisodes() async {
         guard kind == "tv", season > 0 || title?.seasons?.contains(where: { $0.number == 0 }) == true else { return }
-        episodes = (try? await cue.season(tmdbId, season)) ?? []
+        let list = (try? await cue.season(tmdbId, season)) ?? []
+        withAnimation(.easeInOut(duration: 0.25)) { episodes = list }
+    }
+}
+
+// A round button that says what it does underneath while highlighted.
+@MainActor
+struct RoundAction: View {
+    let label: String
+    let icon: String
+    let on: Bool
+    @Binding var caption: String
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).accessibilityLabel(label)
+        }
+        .buttonStyle(CircleStyle(on: on))
+        .focused($focused)
+        .onChange(of: focused) {
+            if focused { caption = label } else if caption == label { caption = "" }
+        }
+        .onChange(of: label) { if focused { caption = label } }
+    }
+}
+
+// An episode: its picture with the progress or a tick, its number and name,
+// and its story underneath.
+@MainActor
+struct EpisodeCard: View {
+    @EnvironmentObject var cue: Cue
+    let episode: WatchEpisode
+    let onPlay: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let e = episode
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: onPlay) {
+                ZStack(alignment: .bottomLeading) {
+                    Artwork(url: e.stillUrl, label: e.title)
+                        .frame(width: 448, height: 252)
+                        .clipped()
+                    if let p = e.progress, p > 0, e.finished != true {
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.25))
+                            Capsule().fill(cue.accentColor).frame(width: 416 * min(p, 1))
+                        }
+                        .frame(height: 6)
+                        .padding(.horizontal, 16).padding(.bottom, 12)
+                    }
+                    if e.finished == true {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.white, cue.accentColor)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    }
+                    if e.aired == false {
+                        Chip(text: "COMING SOON").padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
+                .frame(width: 448, height: 252)
+                .background(Look.panel)
+            }
+            .buttonStyle(LiftStyle(scale: 1.08))
+            .focused($focused)
+            Text("\(e.episode). \(e.title)")
+                .font(.system(size: 22, weight: .semibold)).lineLimit(1)
+                .padding(.top, 16)
+                .opacity(focused ? 1 : 0.8)
+                .offset(y: focused ? 12 : 0)
+            HStack(spacing: 12) {
+                if let r = e.runtime, r > 0 { Text(runtimeText(r)).foregroundStyle(Look.dim) }
+                if let o = e.overview { Text(o).foregroundStyle(Look.dim).lineLimit(2) }
+            }
+            .font(.system(size: 19))
+            .offset(y: focused ? 12 : 0)
+        }
+        .frame(width: 448, alignment: .leading)
+        .animation(Look.settle, value: focused)
+    }
+}
+
+// Someone in the cast: their photo (or initial), name and part. Opens their page.
+@MainActor
+struct CastCard: View {
+    let person: Person
+    let onOpen: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: onOpen) {
+                ZStack {
+                    Color(white: 0.27)
+                    Text(String(person.name.prefix(1))).font(.system(size: 64, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                    if let u = person.photo, !u.isEmpty {
+                        Artwork(url: u, quiet: true)
+                    }
+                }
+                .frame(width: 192, height: 232)
+            }
+            .buttonStyle(LiftStyle(scale: 1.08))
+            .focused($focused)
+            Text(person.name).font(.system(size: 22, weight: .medium)).lineLimit(1)
+                .padding(.top, 14)
+                .opacity(focused ? 1 : 0.8)
+                .offset(y: focused ? 12 : 0)
+            if let c = person.character, !c.isEmpty {
+                Text(c).font(.system(size: 19)).foregroundStyle(Look.dim).lineLimit(1)
+                    .offset(y: focused ? 12 : 0)
+            }
+        }
+        .frame(width: 192, alignment: .leading)
+        .animation(Look.settle, value: focused)
     }
 }
