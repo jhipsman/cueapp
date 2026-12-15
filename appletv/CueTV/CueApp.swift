@@ -30,32 +30,38 @@ struct Root: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.04, green: 0.05, blue: 0.07).ignoresSafeArea()
-            switch cue.stage {
-            case .starting:
-                ProgressView().task { await cue.start() }
-            case .signIn:
-                SignInView()
-            case .profiles:
-                ProfilesView()
-            case .ready:
-                #if DEBUG
-                if let shot = Shot.name {
-                    ShotScreen(name: shot)
-                } else {
+            Look.background.ignoresSafeArea()
+            // Each stage fades into the next (the logo into sign-in or Home),
+            // as on Fire TV.
+            Group {
+                switch cue.stage {
+                case .starting:
+                    LaunchLogo().task { await cue.start() }
+                case .signIn:
+                    SignInView()
+                case .profiles:
+                    ProfilesView()
+                case .ready:
+                    #if DEBUG
+                    if let shot = Shot.name {
+                        ShotScreen(name: shot)
+                    } else {
+                        MainTabs()
+                    }
+                    #else
                     MainTabs()
+                    #endif
                 }
-                #else
-                MainTabs()
-                #endif
             }
+            .transition(.opacity)
         }
+        .animation(.cueSettle(0.5), value: cue.stage)
     }
 }
 
 extension Cue {
-    // The profile's color, or Cue's teal.
-    var accentColor: Color { Color(hex: accent) ?? Color(red: 0.18, green: 0.83, blue: 0.75) }
+    // The profile's color, or Cue's own soft white (as on Fire TV).
+    var accentColor: Color { Color(hex: accent) ?? .cueWhite }
 }
 
 extension Color {
@@ -64,5 +70,111 @@ extension Color {
         if s.hasPrefix("#") { s.removeFirst() }
         guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
         self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+extension Color {
+    // Cue's own colour: a soft white on graphite greys (Fire TV's CueWhite).
+    static let cueWhite = Color(red: 0xE4 / 255, green: 0xE4 / 255, blue: 0xE7 / 255)
+}
+
+extension Animation {
+    // Fire TV's Settle easing: quick to start, settling gently into place.
+    static func cueSettle(_ duration: Double) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: duration) }
+}
+
+// The Cue mark's outline: an even ring round a soft play button (Fire TV's
+// ic_cue_mark, drawn on a 256 square).
+struct CueMarkShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 256
+        let ox = rect.midX - 128 * k, oy = rect.midY - 128 * k
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * k, y: oy + y * k) }
+        // An arc from one point to another round a centre; clockwise on
+        // screen when `screenClockwise` (SVG's sweep flag 1).
+        func arc(_ p: inout Path, from a: CGPoint, to b: CGPoint, centre c: CGPoint, radius r: CGFloat, screenClockwise: Bool) {
+            let at = pt(c.x, c.y)
+            let start = atan2((oy + a.y * k) - at.y, (ox + a.x * k) - at.x)
+            let end = atan2((oy + b.y * k) - at.y, (ox + b.x * k) - at.x)
+            // SwiftUI's y runs down, so its "clockwise: false" is clockwise on screen.
+            p.addArc(center: at, radius: r * k, startAngle: .radians(start), endAngle: .radians(end), clockwise: !screenClockwise)
+        }
+        var p = Path()
+        let outerA = CGPoint(x: 206.77, y: 198.93), outerB = CGPoint(x: 206.77, y: 57.07)
+        let innerA = CGPoint(x: 175.56, y: 85.18), innerB = CGPoint(x: 175.56, y: 170.82)
+        let mid = CGPoint(x: 128, y: 128)
+        p.move(to: pt(outerA.x, outerA.y))
+        arc(&p, from: outerA, to: outerB, centre: mid, radius: 106, screenClockwise: true)
+        arc(&p, from: outerB, to: innerA, centre: CGPoint(x: 191.165, y: 71.125), radius: 21, screenClockwise: true)
+        arc(&p, from: innerA, to: innerB, centre: mid, radius: 64, screenClockwise: false)
+        arc(&p, from: innerB, to: outerA, centre: CGPoint(x: 191.165, y: 184.875), radius: 21, screenClockwise: true)
+        p.closeSubpath()
+        // The play button, its corners softened.
+        p.move(to: pt(115.76, 106.20))
+        p.addQuadCurve(to: pt(125.60, 100.35), control: pt(115.76, 95.00))
+        p.addLine(to: pt(166.64, 122.65))
+        p.addQuadCurve(to: pt(166.64, 133.35), control: pt(176.48, 128.00))
+        p.addLine(to: pt(125.60, 155.65))
+        p.addQuadCurve(to: pt(115.76, 149.80), control: pt(115.76, 161.00))
+        p.closeSubpath()
+        return p
+    }
+}
+
+// The logo as Cue opens (Fire TV's LaunchLogo): the mark grows into place
+// with a soft glow breathing behind it, and "cue" slides in beside it.
+struct LaunchLogo: View {
+    @EnvironmentObject var cue: Cue
+    @State private var mark = false
+    @State private var word = false
+    @State private var breathe = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [cue.accentColor.opacity(0.32), .clear], center: .center, startRadius: 0, endRadius: 360))
+                .frame(width: 720, height: 720)
+                .scaleEffect(breathe ? 1 : 0.94)
+                .opacity(mark ? (breathe ? 1 : 0.7) : 0)
+            HStack(spacing: 36) {
+                CueMarkShape()
+                    .fill(cue.accentColor)
+                    .frame(width: 168, height: 168)
+                    .scaleEffect(mark ? 1 : 0.7)
+                    .rotationEffect(.degrees(mark ? 0 : -18))
+                    .opacity(mark ? 1 : 0)
+                    .accessibilityLabel("Cue")
+                Text("cue")
+                    .font(.system(size: 128, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .offset(x: word ? 0 : -48)
+                    .opacity(word ? 1 : 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            withAnimation(.cueSettle(0.7)) { mark = true }
+            withAnimation(.cueSettle(0.6).delay(0.22)) { word = true }
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { breathe = true }
+        }
+    }
+}
+
+// Loading (Fire TV's LoadingMark): the Cue mark gently breathing, growing
+// and fading a touch, rather than a spinning ring.
+struct LoadingMark: View {
+    var size: CGFloat = 72
+    @State private var k = false
+
+    var body: some View {
+        CueMarkShape()
+            .fill(Color.cueWhite)
+            .frame(width: size, height: size)
+            .scaleEffect(k ? 1.04 : 0.92)
+            .opacity(k ? 1 : 0.55)
+            .onAppear {
+                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.9).repeatForever(autoreverses: true)) { k = true }
+            }
+            .accessibilityLabel("Loading")
     }
 }

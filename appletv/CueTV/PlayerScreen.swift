@@ -30,7 +30,7 @@ struct PlayerScreen: View {
                 .padding(60)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
             } else if player == nil {
-                ProgressView()
+                LoadingMark()
             }
         }
         .task { await start() }

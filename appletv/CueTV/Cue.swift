@@ -7,6 +7,7 @@ import SwiftUI
 
 struct CueError: LocalizedError {
     let message: String
+    var code: Int = 0 // Cue's HTTP status, when it answered with one
     var errorDescription: String? { message }
 }
 
@@ -35,7 +36,9 @@ final class Cue: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard
-        server = saved.string(forKey: "server") ?? ""
+        // The address saved on this Apple TV, or cuetv.me, so a new one goes
+        // straight to signing in (as on Fire TV).
+        server = saved.string(forKey: "server") ?? "https://cuetv.me"
         profileToken = saved.string(forKey: "profileToken") ?? ""
         profileName = saved.string(forKey: "profileName") ?? ""
         accent = saved.string(forKey: "accent") ?? ""
@@ -43,34 +46,87 @@ final class Cue: ObservableObject {
     }
 
     // On opening: signed in already, and on a profile?
+    // The launch logo has its moment meanwhile, rather than flashing past.
     func start() async {
-        guard !server.isEmpty else { stage = .signIn; return }
-        do {
-            let _: Me = try await get("/api/auth/me")
-            stage = profileToken.isEmpty ? .profiles : .ready
-        } catch {
-            stage = .signIn
+        let began = Date()
+        var next = Stage.signIn
+        if !server.isEmpty, (try? await get("/api/auth/me") as Me) != nil {
+            next = profileToken.isEmpty ? .profiles : .ready
         }
+        let left = 1.1 - Date().timeIntervalSince(began)
+        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+        stage = next
     }
 
-    // "cuetv.me" becomes "https://cuetv.me"; no slash at the end.
+    // What people type, as a base address (as Fire TV's Server.normalize).
+    // A domain ("cuetv.me") is a cloud server: https, no port. An IP
+    // address, a bare computer name or a .local/.lan/.home name is a
+    // computer at home: http, with Cue's port 8264 unless one is given.
+    // Typed http:// or https:// addresses are kept. No slash at the end.
     static func tidy(_ address: String) -> String {
         var s = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") {
-            s = "https://" + s
-        }
         while s.hasSuffix("/") { s.removeLast() }
-        return s
+        if s.isEmpty { return s }
+        let lower = s.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return s }
+        let hostPart = String(s.prefix { $0 != "/" })
+        let host = hostPart.split(separator: ":", maxSplits: 1).first.map(String.init) ?? hostPart
+        let ip = host.range(of: #"^\d{1,3}(\.\d{1,3}){3}$"#, options: .regularExpression) != nil
+        let h = host.lowercased()
+        let atHome = ip || !host.contains(".") || h.hasSuffix(".local") || h.hasSuffix(".lan") || h.hasSuffix(".home")
+        guard atHome else { return "https://" + s }
+        if hostPart.contains(":") { return "http://" + s }
+        return "http://" + hostPart + ":8264" + s.dropFirst(hostPart.count)
     }
 
-    func signIn(server address: String, username: String, password: String) async throws {
-        server = Cue.tidy(address)
+    // Change server: check the address really is a Cue, then keep it.
+    func useServer(_ typed: String) async throws {
+        let address = Cue.tidy(typed)
+        guard !address.isEmpty, let u = URL(string: address + "/api/onboarding/status") else {
+            throw CueError(message: "Type your server's address first.")
+        }
+        var req = URLRequest(url: u, timeoutInterval: 6)
+        req.setValue(Cue.userAgent, forHTTPHeaderField: "User-Agent")
+        let data: Data
+        let resp: URLResponse
+        do {
+            (data, resp) = try await URLSession.shared.data(for: req)
+        } catch {
+            throw CueError(message: "Couldn't reach \(address): \(error.localizedDescription) Check the address and that the server is on.")
+        }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200, String(decoding: data, as: UTF8.self).contains("firstRunNeeded") else {
+            throw CueError(message: "That address answered, but it isn't Cue (status \(code)).")
+        }
+        server = address
+        defaults.set(server, forKey: "server")
+    }
+
+    func signIn(username: String, password: String) async throws {
         defaults.set(server, forKey: "server")
         let me: Me = try await send("POST", "/api/auth/login", body: ["username": username, "password": password])
-        // Two-step sign-in is on: the password alone doesn't sign in.
+        // Two-step sign-in is on: the TV signs in with the phone instead.
         if me.twoStep == true {
-            throw CueError(message: "This account uses two-step sign-in, which the Apple TV app can't do yet. Turn it off in Settings on the web, or sign in with another account.")
+            throw CueError(message: "This account uses two-step sign-in. Choose \"Sign in with your phone\" and scan the code instead.")
         }
+        stage = .profiles
+    }
+
+    // Signing in from a phone: a code for this Apple TV to show, and the
+    // secret token it asks with.
+    struct TVLink: Decodable { let code: String; let token: String }
+    func tvLinkStart() async throws -> TVLink { try await send("POST", "/api/auth/tv-link", body: [:]) }
+
+    // True once a phone has confirmed the code: this Apple TV is then signed
+    // in (Cue sets its cookie on this answer). 410 when the code ran out.
+    func tvLinkDone(_ token: String) async throws -> Bool {
+        struct Answer: Decodable { let ok: Bool? }
+        let a: Answer = try await get("/api/auth/tv-link/\(escape(token))")
+        return a.ok == true
+    }
+
+    func linkSignedIn() {
+        defaults.set(server, forKey: "server")
         stage = .profiles
     }
 
@@ -97,6 +153,9 @@ final class Cue: ObservableObject {
         let _: Empty? = try? await send("POST", "/api/auth/logout", body: [:])
         HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         switchProfile()
+        // Signing in again is in Cue's own colour, not the last profile's.
+        accent = ""
+        defaults.removeObject(forKey: "accent")
         stage = .signIn
     }
 
@@ -264,7 +323,7 @@ final class Cue: ObservableObject {
             throw CueError(message: "Couldn't reach Cue at \(server).")
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 401 && path != "/api/auth/login" {
+        if code == 401 && path != "/api/auth/login" && stage != .starting {
             stage = .signIn
         }
         if code == 403, path != "/api/profiles", (try? JSONDecoder().decode(Problem.self, from: data))?.error.lowercased().contains("profile") == true {
@@ -272,7 +331,7 @@ final class Cue: ObservableObject {
         }
         guard (200..<300).contains(code) else {
             let msg = (try? JSONDecoder().decode(Problem.self, from: data))?.error
-            throw CueError(message: msg ?? "Cue answered \(code).")
+            throw CueError(message: msg ?? "Cue answered \(code).", code: code)
         }
         if T.self == Empty?.self || data.isEmpty || data == Data("null".utf8) {
             if let none = Empty?.none as? T { return none }

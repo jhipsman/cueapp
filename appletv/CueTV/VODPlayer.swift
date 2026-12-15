@@ -363,7 +363,7 @@ struct VODPlayerScreen: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
             } else if playback.player == nil {
                 VStack(spacing: 24) {
-                    ProgressView()
+                    LoadingMark()
                     Text(request.title).font(.title3.bold())
                     Text(playback.status).foregroundStyle(.secondary)
                 }

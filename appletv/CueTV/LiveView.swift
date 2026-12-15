@@ -46,7 +46,7 @@ struct LiveView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if loading && channels.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !problem.isEmpty {
                 VStack(spacing: 30) {
                     Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim).frame(width: 1000)

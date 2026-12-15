@@ -96,7 +96,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task { if home == nil { await load() } }
@@ -364,7 +364,7 @@ struct MyListView: View {
             } else if let items {
                 PosterGrid(items: items) { openCard($0, cue: cue, nav: nav) }
             } else {
-                ProgressView().padding(80)
+                LoadingMark().padding(80)
             }
         }
         .task {

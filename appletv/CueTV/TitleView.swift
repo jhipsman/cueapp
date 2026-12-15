@@ -46,7 +46,7 @@ struct TitleView: View {
             } else if !problem.isEmpty {
                 Text(problem).foregroundStyle(Look.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Look.background.ignoresSafeArea())

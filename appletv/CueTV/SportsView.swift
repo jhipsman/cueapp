@@ -171,7 +171,7 @@ struct SportsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Look.background.ignoresSafeArea())

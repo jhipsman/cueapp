@@ -148,17 +148,9 @@ struct RailStyle: ButtonStyle {
     }
 }
 
-// Cue's mark: a C around a play button.
+// Cue's mark: a C around a play button (the real one, as on Fire TV).
 struct CueMark: View {
     var body: some View {
-        ZStack {
-            Circle().trim(from: 0.1, to: 0.9)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .rotationEffect(.degrees(0))
-                .frame(width: 44, height: 44)
-            Image(systemName: "play.fill").font(.system(size: 18, weight: .bold)).offset(x: 2)
-        }
-        .foregroundStyle(.white)
-        .frame(width: 48, height: 48)
+        CueMarkShape().fill(Color.white).frame(width: 48, height: 48)
     }
 }

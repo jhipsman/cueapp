@@ -54,7 +54,7 @@ struct AskView: View {
                     }
                     if thinking {
                         HStack(spacing: 20) {
-                            ProgressView()
+                            LoadingMark(size: 40)
                             Text("Thinking…").foregroundStyle(.secondary)
                         }
                     }

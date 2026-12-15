@@ -192,7 +192,7 @@ struct PersonView: View {
                 } else if !problem.isEmpty {
                     Text(problem).foregroundStyle(Look.dim).padding(.leading, Look.gutter)
                 } else if page == nil {
-                    ProgressView().padding(.leading, Look.gutter)
+                    LoadingMark().padding(.leading, Look.gutter)
                 }
             }
             .padding(.bottom, 80)
