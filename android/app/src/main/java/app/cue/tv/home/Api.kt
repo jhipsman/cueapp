@@ -294,6 +294,16 @@ class CueApi(ctx: Context, val server: String) {
     }
 
     /** Takes a title off Continue Watching (where you were is kept). */
+    /** Marks an episode watched (all of it) or not watched (forgotten). */
+    suspend fun setEpisodeWatched(id: Int, season: Int, episode: Int, runtimeMin: Int?, on: Boolean) {
+        if (on) {
+            val secs = ((runtimeMin ?: 0) * 60).coerceAtLeast(60).toDouble()
+            request("PUT", "/api/watch/progress", JSONObject().put("kind", "tv").put("tmdbId", id).put("season", season)
+                .put("episode", episode).put("position", secs).put("duration", secs))
+        } else {
+            request("DELETE", "/api/watch/progress/tv/$id?season=$season&episode=$episode")
+        }
+    }
     suspend fun hideFromContinue(kind: String, id: Int) {
         request("DELETE", "/api/watch/continue/$kind/$id")
     }

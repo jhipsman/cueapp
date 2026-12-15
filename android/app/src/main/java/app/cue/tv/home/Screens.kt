@@ -1281,10 +1281,16 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         }
                     }
                 }
+                item { Text("Hold OK on an episode to mark it watched", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp)) }
                 item {
                     LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         items(episodes.distinctBy { "${it.season}-${it.episode}" }, key = { "${it.season}-${it.episode}" }) { e ->
-                            EpisodeCard(e) { playback.playTitle("tv", c.tmdbId, e.season, e.episode) }
+                            // Held OK: marked watched, or not watched again.
+                            EpisodeCard(e, onLongClick = {
+                                val on = !e.finished
+                                episodes = episodes.map { x -> if (x.season == e.season && x.episode == e.episode) x.copy(finished = on, progress = if (on) 1.0 else null) else x }
+                                scope.launch { runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
+                            }) { playback.playTitle("tv", c.tmdbId, e.season, e.episode) }
                         }
                     }
                 }
@@ -1375,13 +1381,14 @@ private fun TitlePreview(card: Tile, playFocus: FocusRequester) {
 }
 
 @Composable
-fun EpisodeCard(e: Episode, onClick: () -> Unit) {
+fun EpisodeCard(e: Episode, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val accent = LocalAccent.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(CardCorner)
     Column(Modifier.width(220.dp).zIndex(if (focused) 1f else 0f)) {
         Card(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier.size(220.dp, 124.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused },
             shape = CardDefaults.shape(shape),
             scale = CardDefaults.scale(focusedScale = 1f),

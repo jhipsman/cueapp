@@ -227,7 +227,7 @@ Everything Watch shows comes from the API, so a TV app can show the same things.
 | `GET /api/watch/providers/{kind}/{tmdbId}?region=US` | the services it's free on (`free`) and on with a subscription (`subscription`), each `{"name","logo","url"}` |
 | `GET /api/watch/progress/{kind}/{tmdbId}?season=&episode=` | where to resume |
 | `PUT /api/watch/progress` | save where you are: `{"kind","tmdbId","season","episode","position","duration"}` in seconds |
-| `DELETE /api/watch/progress/{kind}/{tmdbId}` | take a title off Continue Watching |
+| `DELETE /api/watch/progress/{kind}/{tmdbId}` | take a title off Continue Watching; with `?season=&episode=` on a show, forget only that episode (mark it not watched) |
 | `GET /api/live/channels` | Live TV's groups and channels, with what's on now and next and the profile's favourites |
 | `GET /api/live/search?q=` | shows on now and coming up whose title has every word, and channels by name |
 | `GET /api/live/guide?ids=&from=&hours=` | the guide for those channels (up to 300), from a Unix time, up to 24 hours |
