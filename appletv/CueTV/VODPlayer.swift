@@ -385,6 +385,7 @@ struct VODPlayerScreen: View {
                     Text(playback.status).foregroundStyle(.secondary)
                 }
             }
+            PinnedScoreView()
         }
         .task { await playback.start(cue: cue) }
         .onDisappear { playback.stop() }

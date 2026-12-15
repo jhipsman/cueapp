@@ -38,6 +38,8 @@ struct MainTabs: View {
                 Look.background.opacity(menu != nil ? 0.7 : 0)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
+                // A pinned game's score (Sports), over every page.
+                PinnedScoreView()
                 SideMenu(page: $page, focus: $menu, open: menu != nil) {
                     // Picking a page goes into it.
                     Task { @MainActor in

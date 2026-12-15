@@ -83,6 +83,9 @@ struct Channel: Decodable, Identifiable, Hashable {
     var favorite: Bool
     let now: Programme?
     let next: Programme?
+    // Hidden by this profile (it waits under Hidden), and its place in Favorites (0: not set).
+    var hidden: Bool? = nil
+    var favPos: Int? = nil
 }
 
 struct Category: Decodable, Hashable {
@@ -234,8 +237,8 @@ struct WatchEpisode: Decodable, Hashable, Identifiable {
     let runtime: Int?
     let stillUrl: String?
     let aired: Bool?
-    let progress: Double?
-    let finished: Bool?
+    var progress: Double?
+    var finished: Bool?
     var id: String { "\(season)-\(episode)" }
 }
 
