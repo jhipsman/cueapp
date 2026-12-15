@@ -34,7 +34,7 @@ struct TitleView: View {
             } else if !problem.isEmpty {
                 Text(problem)
             } else {
-                ProgressView()
+                LoadingMark()
             }
         }
         .background(Color.cueBackground.ignoresSafeArea())

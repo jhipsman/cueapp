@@ -46,7 +46,7 @@ struct LiveView: View {
             groupsColumn
                 .frame(width: 330)
             if loading && channels.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !problem.isEmpty {
                 VStack(spacing: 24) {
                     Text(problem).multilineTextAlignment(.center)

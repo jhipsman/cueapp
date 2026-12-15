@@ -13,7 +13,7 @@ struct ProfilesView: View {
             Text("Who's watching?")
                 .font(.system(size: 56, weight: .bold))
             if list.isEmpty && problem.isEmpty {
-                ProgressView()
+                LoadingMark()
             }
             HStack(spacing: 48) {
                 ForEach(list) { p in

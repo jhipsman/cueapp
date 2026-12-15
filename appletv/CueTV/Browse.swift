@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Color {
-    static let cueBackground = Color(red: 0.04, green: 0.05, blue: 0.07)
+    static let cueBackground = Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0C / 255) // Fire TV's graphite
 }
 
 // Where a tab has got to: the titles opened, one over another, so Back
@@ -77,7 +77,7 @@ struct HomeView: View {
                     Button("Try again") { Task { await load() } }
                 }
             } else {
-                ProgressView()
+                LoadingMark()
             }
         }
         .background(Color.cueBackground.ignoresSafeArea())
@@ -306,7 +306,7 @@ struct MyListView: View {
             } else if let items {
                 PosterGrid(items: items) { openCard($0, cue: cue, nav: nav) }
             } else {
-                ProgressView().padding(80)
+                LoadingMark().padding(80)
             }
         }
         .task {
