@@ -11,6 +11,9 @@ struct PlayerScreen: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.dismiss) private var dismiss
     let channel: Channel
+    // A reminder set to switch changed the channel (LiveReminders.swift).
+    @State private var switched: Channel?
+    private var shown: Channel { switched ?? channel }
     @State private var player: AVPlayer?
     @State private var problem = ""
     @State private var watcher: NSKeyValueObservation?
@@ -23,7 +26,7 @@ struct PlayerScreen: View {
             }
             if !problem.isEmpty {
                 VStack(spacing: 24) {
-                    Text(channel.name).font(.title2.bold())
+                    Text(shown.name).font(.title2.bold())
                     Text(problem).multilineTextAlignment(.center)
                     Button("Back") { dismiss() }
                 }
@@ -34,16 +37,27 @@ struct PlayerScreen: View {
             }
         }
         .task { await start() }
+        .onAppear { cue.liveOpen += 1 }
         .onDisappear {
+            cue.liveOpen -= 1
             watcher?.invalidate()
             player?.pause()
             player = nil
         }
+        .onChange(of: cue.liveSwitch) { _, ch in
+            guard let ch else { return }
+            cue.liveSwitch = nil
+            guard ch.id != shown.id else { return }
+            switched = ch
+            problem = ""
+            Task { await start() }
+        }
+        .cueNotices()
     }
 
     private func start() async {
         do {
-            let play = try await cue.play(channel.id)
+            let play = try await cue.play(shown.id)
             var tries: [URL] = []
             if let d = play.direct, let u = URL(string: d) { tries.append(u) }
             if let u = cue.url(play.url) { tries.append(u) }
@@ -91,9 +105,9 @@ struct PlayerScreen: View {
             m.extendedLanguageTag = "und"
             return m.copy() as! AVMetadataItem
         }
-        let title = channel.num > 0 ? "\(channel.num)  \(channel.name)" : channel.name
+        let title = shown.num > 0 ? "\(shown.num)  \(shown.name)" : shown.name
         var out = [item(.commonIdentifierTitle, title)]
-        if let now = channel.now {
+        if let now = shown.now {
             out.append(item(.iTunesMetadataTrackSubTitle, "\(now.title)  ·  \(now.times)"))
             if let d = now.desc, !d.isEmpty { out.append(item(.commonIdentifierDescription, d)) }
         }

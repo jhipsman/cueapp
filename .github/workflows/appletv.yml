@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: appletv-app
+  group: appletv-app-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

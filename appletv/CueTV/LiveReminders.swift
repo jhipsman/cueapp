@@ -1,0 +1,116 @@
+import SwiftUI
+
+// Live TV reminders on the Apple TV (Fire TV's LiveReminders): the shows
+// this profile asked to be told about, set on the web or on a phone.
+// Checked every half minute while Cue is open, playing or not: a show
+// starting says so, and one set to "Switch to it" changes to its channel
+// once it has started.
+
+struct LiveReminder: Decodable {
+    let channelId: String
+    let title: String
+    let start: String
+    let stop: String
+    let channel: String?
+    let switchTo: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case channelId, title, start, stop, channel
+        case switchTo = "switch"
+    }
+}
+
+@MainActor
+final class LiveReminders {
+    struct Due {
+        let channelId: String
+        let title: String
+        let channel: String
+        let switchTo: Bool
+        let started: Bool
+        var key: String { "\(channelId)|\(title)" }
+
+        // What to say for a reminder that isn't switching.
+        var words: String {
+            (started ? "Starting now: " : "Starting in a minute: ") + title + (channel.isEmpty ? "" : " on \(channel)")
+        }
+    }
+
+    // What's been said or done for each reminder (until the app restarts).
+    private var announced = Set<String>()
+    private var switched = Set<String>()
+
+    // The reminder to act on now, if any.
+    func check(_ cue: Cue) async -> Due? {
+        guard let list: [LiveReminder] = try? await cue.get("/api/live/reminders") else { return nil }
+        let now = Date()
+        for r in list {
+            guard let start = Programme.date(r.start), let stop = Programme.date(r.stop) else { continue }
+            if now < start.addingTimeInterval(-60) || now >= stop || now.timeIntervalSince(start) > 30 * 60 { continue }
+            let d = Due(channelId: r.channelId, title: r.title, channel: r.channel ?? "", switchTo: r.switchTo == true, started: now >= start)
+            if d.switchTo && d.started && !switched.contains(d.key) {
+                switched.insert(d.key)
+                announced.insert(d.key)
+                return d
+            }
+            if !announced.contains(d.key) {
+                announced.insert(d.key)
+                return d
+            }
+        }
+        return nil
+    }
+
+    // Says it, or for one set to switch that has started, changes to its
+    // channel: in the live player if one is open, otherwise over whatever
+    // is showing (a film stops, saving its place).
+    func act(_ d: Due, cue: Cue) async {
+        guard d.switchTo, d.started,
+              let ch = (try? await cue.channels())?.channels?.first(where: { $0.id == d.channelId }) else {
+            cue.say(d.words)
+            return
+        }
+        cue.say("Switching to \(ch.name): \(d.title)")
+        if cue.liveOpen > 0 {
+            cue.liveSwitch = ch
+            return
+        }
+        if cue.playing != nil {
+            cue.playing = nil
+            try? await Task.sleep(for: .milliseconds(900)) // the film's player closes first
+        }
+        cue.livePlaying = ch
+    }
+}
+
+// A note across the bottom of the screen for a few seconds (Fire TV's
+// toast): a reminder, or a channel being switched to.
+@MainActor
+struct NoticeBanner: ViewModifier {
+    @EnvironmentObject var cue: Cue
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if let note = cue.notice {
+                HStack(spacing: 18) {
+                    Image(systemName: "bell.fill").foregroundStyle(cue.accentColor)
+                    Text(note).lineLimit(2)
+                }
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 22)
+                .background(Color(rgb: 0x202228).opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.bottom, 70)
+                .transition(.opacity.combined(with: .offset(y: 30)))
+                .allowsHitTesting(false)
+                .id(note)
+            }
+        }
+        .animation(.cueSettle(0.4), value: cue.notice)
+    }
+}
+
+extension View {
+    func cueNotices() -> some View { modifier(NoticeBanner()) }
+}

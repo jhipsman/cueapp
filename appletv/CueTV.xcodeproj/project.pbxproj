@@ -20,6 +20,11 @@
 		0A85C70062229BC2223EDF85 /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 362C5739F73262540589584B /* Artwork.swift */; };
 		CE58C4706342FC98C498D156 /* Browse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE686DFE030317DF68705056 /* Browse.swift */; };
 		8B040E9485CEDB16D9A98EE9 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1ED53F3986EE3BB8301096 /* TitleView.swift */; };
+		DA012B439C48947756A3A202 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4D2E1A1126CC6C78D6EB7C /* Theme.swift */; };
+		8657E10D4072FDFEE223A0D7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CC19934C2A96C3CCE347E3 /* SettingsView.swift */; };
+		E994171892B0F6093CEEC2C3 /* Screensaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50FC7DBDF2DF1B4201AD7B2 /* Screensaver.swift */; };
+		27B29D044E9DB6EF6D44FF59 /* Tour.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76FFADFF9477824F12748E1 /* Tour.swift */; };
+		EB7A95815C36CDAD301201C9 /* LiveReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */; };
 		4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F3466745F0C96006460FA2 /* VODPlayer.swift */; };
 		D1A0000000000000000000B1 /* Discover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F1 /* Discover.swift */; };
 		D1A0000000000000000000B2 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F2 /* AskView.swift */; };
@@ -45,6 +50,11 @@
 		362C5739F73262540589584B /* Artwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Artwork.swift; sourceTree = "<group>"; };
 		AE686DFE030317DF68705056 /* Browse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Browse.swift; sourceTree = "<group>"; };
 		5D1ED53F3986EE3BB8301096 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
+		1A4D2E1A1126CC6C78D6EB7C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		64CC19934C2A96C3CCE347E3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F50FC7DBDF2DF1B4201AD7B2 /* Screensaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screensaver.swift; sourceTree = "<group>"; };
+		A76FFADFF9477824F12748E1 /* Tour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tour.swift; sourceTree = "<group>"; };
+		DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveReminders.swift; sourceTree = "<group>"; };
 		75F3466745F0C96006460FA2 /* VODPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VODPlayer.swift; sourceTree = "<group>"; };
 		D1A0000000000000000000F1 /* Discover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Discover.swift; sourceTree = "<group>"; };
 		D1A0000000000000000000F2 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
@@ -98,6 +108,11 @@
 				AE686DFE030317DF68705056 /* Browse.swift */,
 				5D1ED53F3986EE3BB8301096 /* TitleView.swift */,
 				75F3466745F0C96006460FA2 /* VODPlayer.swift */,
+				DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */,
+				A76FFADFF9477824F12748E1 /* Tour.swift */,
+				F50FC7DBDF2DF1B4201AD7B2 /* Screensaver.swift */,
+				64CC19934C2A96C3CCE347E3 /* SettingsView.swift */,
+				1A4D2E1A1126CC6C78D6EB7C /* Theme.swift */,
 				D1A0000000000000000000F6 /* SideMenu.swift */,
 				D1A0000000000000000000F5 /* Look.swift */,
 				D1A0000000000000000000F4 /* Shots.swift */,
@@ -187,6 +202,11 @@
 				B2C3D4E5F6071829304A5B6C /* CollectionsView.swift in Sources */,
 				EFC863CE6EF5499F85314356 /* PlayerScreen.swift in Sources */,
 				4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */,
+				EB7A95815C36CDAD301201C9 /* LiveReminders.swift in Sources */,
+				27B29D044E9DB6EF6D44FF59 /* Tour.swift in Sources */,
+				E994171892B0F6093CEEC2C3 /* Screensaver.swift in Sources */,
+				8657E10D4072FDFEE223A0D7 /* SettingsView.swift in Sources */,
+				DA012B439C48947756A3A202 /* Theme.swift in Sources */,
 				D1A0000000000000000000B6 /* SideMenu.swift in Sources */,
 				D1A0000000000000000000B5 /* Look.swift in Sources */,
 				D1A0000000000000000000B4 /* Shots.swift in Sources */,

@@ -67,6 +67,12 @@ struct MainTabs: View {
         .fullScreenCover(item: $cue.playing) { r in
             VODPlayerScreen(request: r).environmentObject(cue)
         }
+        // A live TV reminder switching to its channel (LiveReminders.swift).
+        .background {
+            Color.clear.fullScreenCover(item: $cue.livePlaying) { ch in
+                PlayerScreen(channel: ch).environmentObject(cue)
+            }
+        }
     }
 
     @ViewBuilder private var current: some View {
@@ -78,51 +84,7 @@ struct MainTabs: View {
         case .live: LiveView()
         case .sports: SportsView()
         case .browse: CollectionsView()
-        case .profile: ProfilePage()
+        case .profile: SettingsView()
         }
-    }
-}
-
-// The profile: who's watching, switching, signing out, and Infuse.
-@MainActor
-struct ProfilePage: View {
-    @EnvironmentObject var cue: Cue
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 36) {
-            HStack(spacing: 40) {
-                Circle()
-                    .fill(cue.accentColor)
-                    .frame(width: 160, height: 160)
-                    .overlay(Text(String(cue.profileName.prefix(1)).uppercased())
-                        .font(.system(size: 72, weight: .bold)).foregroundStyle(.black))
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(cue.profileName).font(.system(size: 56, weight: .bold))
-                    Text(cue.server).font(.system(size: 24)).foregroundStyle(Look.dim)
-                }
-            }
-            HStack(spacing: 24) {
-                Button("Switch Profile") { cue.switchProfile() }.buttonStyle(PillStyle(primary: true))
-                Button("Sign Out") { Task { await cue.signOut() } }.buttonStyle(PillStyle())
-            }
-            if Infuse.installed {
-                VStack(alignment: .leading, spacing: 14) {
-                    Button {
-                        cue.useInfuse.toggle()
-                    } label: {
-                        Label(cue.useInfuse ? "MKV files play in Infuse" : "MKV files play in Cue",
-                              systemImage: cue.useInfuse ? "checkmark.circle.fill" : "circle")
-                    }
-                    .buttonStyle(PillStyle())
-                    Text("Infuse plays them straight from the link, with no converting on your Cue server, so they don't buffer and you can skip anywhere. Where you got to stays in Infuse.")
-                        .font(.system(size: 22)).foregroundStyle(Look.dim).frame(width: 1100, alignment: .leading)
-                }
-                .padding(.top, 20)
-            }
-            Spacer()
-        }
-        .padding(.leading, Look.gutter)
-        .padding(.top, 120)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
