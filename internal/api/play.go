@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"path"
 	"regexp"
@@ -475,7 +476,12 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 	// Premiumize's cache can drop a release between the check and now, and a
 	// pack may not hold the episode wanted: then the next option is used. So
 	// is a file far from the title's length: another video with its name.
-	expect := s.expectedLength(ctx, previewWantOf(t))
+	want := previewWantOf(t)
+	expect := s.expectedLength(ctx, want)
+	// Lengths turned away so far: a second version as long as one already
+	// turned away (within a tenth) means TMDB has the length wrong, not the
+	// versions, so it plays (each check costs seconds of waiting).
+	var refused []float64
 	wrongLength := func(link string) bool {
 		if expect <= 0 || link == "" {
 			return false
@@ -483,9 +489,16 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 		pctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 		defer cancel()
 		info, err := probeFile(pctx, link)
-		if err != nil || lengthMatches(info.Duration, expect) {
+		if err != nil || episodeLengthMatches(want.kind, info.Duration, expect) {
 			return false
 		}
+		for _, d := range refused {
+			if math.Abs(info.Duration-d) <= d/10 {
+				slog.Info("play: versions agree on a length TMDB doesn't; playing", "title", t.label, "minutes", int(info.Duration/60), "want", int(expect/60))
+				return false
+			}
+		}
+		refused = append(refused, info.Duration)
 		slog.Info("play: a version's length is far from the title's; trying the next", "title", t.label, "minutes", int(info.Duration/60), "want", int(expect/60))
 		return true
 	}

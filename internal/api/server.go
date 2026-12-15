@@ -73,17 +73,18 @@ type Server struct {
 	OpenLibrary       *books.Client
 	Requests          *requests.Repo
 	Audnexus          *books.Audnexus
-	bookImport        bookImports    // the "import books already on disk" job (books_import.go)
-	authorCheck       authorCheck    // when followed authors were last checked (books_authors.go)
-	seriesCheck       authorCheck    // when followed series were last checked (books_series.go)
-	hc                hardcoverState // the Hardcover client for the saved token (books_series.go)
-	premiumizeBase    string         // tests point Premiumize elsewhere; "" = the real one (premiumize.go)
-	omdb              omdbState      // the OMDb client for the saved key (watch_api.go)
-	fallback          fallbackState  // Internet Archive and YouTube, when nothing else is found (play_fallback.go)
-	recorder          recorderState  // Live TV recordings running (live_record.go)
-	shift             timeshiftState // Live TV kept a while, for pausing and going back (live_timeshift.go)
-	profileBox        *crypto.Box    // seals profile tokens (watch_profiles.go)
-	live              liveState      // Live TV's channel list and guide (live.go)
+	bookImport        bookImports      // the "import books already on disk" job (books_import.go)
+	authorCheck       authorCheck      // when followed authors were last checked (books_authors.go)
+	seriesCheck       authorCheck      // when followed series were last checked (books_series.go)
+	hc                hardcoverState   // the Hardcover client for the saved token (books_series.go)
+	premiumizeBase    string           // tests point Premiumize elsewhere; "" = the real one (premiumize.go)
+	omdb              omdbState        // the OMDb client for the saved key (watch_api.go)
+	fallback          fallbackState    // Internet Archive and YouTube, when nothing else is found (play_fallback.go)
+	recorder          recorderState    // Live TV recordings running (live_record.go)
+	shift             timeshiftState   // Live TV kept a while, for pausing and going back (live_timeshift.go)
+	profileBox        *crypto.Box      // seals profile tokens (watch_profiles.go)
+	live              liveState        // Live TV's channel list and guide (live.go)
+	sportsCache       sportsCacheState // the Sports answer, kept a moment per profile (live_sports_cache.go)
 
 	mediaClient    *mediaservers.Client
 	mediaRefresher *mediaservers.Refresher // rescans Plex/Jellyfin/Emby after imports

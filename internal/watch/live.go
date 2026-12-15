@@ -29,13 +29,86 @@ func (r *Repo) LiveFavorites(profileID int64) (map[string]bool, error) {
 func (r *Repo) SetLiveFavorite(profileID int64, streamID string, on bool) error {
 	var err error
 	if on {
-		_, err = r.db.Exec(`INSERT INTO live_favorites (profile_id, stream_id, added_at) VALUES (?, ?, ?)
-			ON CONFLICT(profile_id, stream_id) DO NOTHING`, profileID, streamID, time.Now().UTC().Format(time.RFC3339))
+		// A new favorite goes to the end of the profile's order.
+		_, err = r.db.Exec(`INSERT INTO live_favorites (profile_id, stream_id, added_at, position)
+			VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM live_favorites WHERE profile_id = ?))
+			ON CONFLICT(profile_id, stream_id) DO NOTHING`, profileID, streamID, time.Now().UTC().Format(time.RFC3339), profileID)
 	} else {
 		_, err = r.db.Exec(`DELETE FROM live_favorites WHERE profile_id = ? AND stream_id = ?`, profileID, streamID)
 	}
 	if err != nil {
 		return fmt.Errorf("save live favorite: %w", err)
+	}
+	return nil
+}
+
+// LiveFavoriteOrder is profileID's favorites in its own order (first
+// starred first, until it moves them).
+func (r *Repo) LiveFavoriteOrder(profileID int64) ([]string, error) {
+	rows, err := r.db.Query(`SELECT stream_id FROM live_favorites WHERE profile_id = ? ORDER BY position, added_at, stream_id`, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("list live favorites: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// SetLiveFavoriteOrder puts profileID's favorites in the order of ids; a
+// favorite left out keeps its place after them, and an id that isn't a
+// favorite is ignored.
+func (r *Repo) SetLiveFavoriteOrder(profileID int64, ids []string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE live_favorites SET position = position + ? WHERE profile_id = ?`, len(ids)+1, profileID); err != nil {
+		return fmt.Errorf("order live favorites: %w", err)
+	}
+	for i, id := range ids {
+		if _, err := tx.Exec(`UPDATE live_favorites SET position = ? WHERE profile_id = ? AND stream_id = ?`, i+1, profileID, id); err != nil {
+			return fmt.Errorf("order live favorites: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// LiveHidden is the channels profileID hid from its lists.
+func (r *Repo) LiveHidden(profileID int64) (map[string]bool, error) {
+	rows, err := r.db.Query(`SELECT stream_id FROM live_hidden WHERE profile_id = ?`, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("list hidden channels: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// SetLiveHidden hides a channel from profileID's lists, or shows it again.
+func (r *Repo) SetLiveHidden(profileID int64, streamID string, on bool) error {
+	var err error
+	if on {
+		_, err = r.db.Exec(`INSERT INTO live_hidden (profile_id, stream_id) VALUES (?, ?) ON CONFLICT(profile_id, stream_id) DO NOTHING`, profileID, streamID)
+	} else {
+		_, err = r.db.Exec(`DELETE FROM live_hidden WHERE profile_id = ? AND stream_id = ?`, profileID, streamID)
+	}
+	if err != nil {
+		return fmt.Errorf("save hidden channel: %w", err)
 	}
 	return nil
 }

@@ -294,6 +294,16 @@ class CueApi(ctx: Context, val server: String) {
     }
 
     /** Takes a title off Continue Watching (where you were is kept). */
+    /** Marks an episode watched (all of it) or not watched (forgotten). */
+    suspend fun setEpisodeWatched(id: Int, season: Int, episode: Int, runtimeMin: Int?, on: Boolean) {
+        if (on) {
+            val secs = ((runtimeMin ?: 0) * 60).coerceAtLeast(60).toDouble()
+            request("PUT", "/api/watch/progress", JSONObject().put("kind", "tv").put("tmdbId", id).put("season", season)
+                .put("episode", episode).put("position", secs).put("duration", secs))
+        } else {
+            request("DELETE", "/api/watch/progress/tv/$id?season=$season&episode=$episode")
+        }
+    }
     suspend fun hideFromContinue(kind: String, id: Int) {
         request("DELETE", "/api/watch/continue/$kind/$id")
     }
@@ -334,7 +344,13 @@ class CueApi(ctx: Context, val server: String) {
         get() = prefs.getString("live-country", null)
         set(v) { prefs.edit().putString("live-country", v).apply() }
     /** The Sports tab: ESPN's games (none when Cue reads them from the TV guide instead). */
-    suspend fun sportsBoard(): SportsBoard {
+    /** The games as last read, shown at once the next time Sports or Live TV opens. */
+    @Volatile var lastBoard: SportsBoard? = null
+        private set
+
+    suspend fun sportsBoard(): SportsBoard = readBoard().also { lastBoard = it }
+
+    private suspend fun readBoard(): SportsBoard {
         val o = obj("/api/live/sports")
         if (o.optString("source") != "espn") return SportsBoard(null, emptyList(), emptyList())
         fun side(t: JSONObject?): GameSide {
@@ -386,6 +402,12 @@ class CueApi(ctx: Context, val server: String) {
     suspend fun livePlay(id: String): JSONObject = obj("/api/live/play/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
     suspend fun setFavorite(id: String, on: Boolean) {
         request(if (on) "PUT" else "DELETE", "/api/live/favorites/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
+    }
+    suspend fun setHidden(id: String, on: Boolean) {
+        request(if (on) "PUT" else "DELETE", "/api/live/hidden/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
+    }
+    suspend fun setFavoriteOrder(ids: List<String>) {
+        request("PUT", "/api/live/favorites-order", JSONObject().put("ids", JSONArray(ids)))
     }
 }
 
@@ -595,14 +617,33 @@ data class Channel(
     // ("##### UK #####") are left out of the lists.
     val country: String = "", val topic: String = "", val copy: Boolean = false, val divider: Boolean = false,
     val rank: Int = 1, // 0 the big networks … 4 adult: the order lists start in
+    // This profile hid it (it shows only under Hidden); its place in Favorites, from 1.
+    val hidden: Boolean = false, val favPos: Int = 0,
+    // The channel's language ("English") and the provider's own name (where
+    // the picture's quality shows: "UK: BBC One FHD").
+    val language: String = "", val raw: String = "",
 ) {
+    // The picture, from the provider's name: "4K", "HD" (FHD and HD) or "".
+    val quality: String get() {
+        val n = (raw.ifEmpty { name }).uppercase()
+        return when {
+            UHD_NAME.containsMatchIn(n) -> "4K"
+            HD_NAME.containsMatchIn(n) -> "HD"
+            else -> ""
+        }
+    }
+
     companion object {
         // Shown by its plain name ("ESPN" for "US ★ ESPN FHD").
         fun from(o: JSONObject) = Channel(o.optString("id"), o.optInt("num"), o.str("clean") ?: o.optString("name"), o.optString("category"),
             o.str("logo"), o.optBoolean("favorite"), Show.from(o.optJSONObject("now")), Show.from(o.optJSONObject("next")),
-            o.optString("country"), o.optString("topic"), o.optString("copyOf").isNotEmpty(), o.optBoolean("divider"), o.optInt("rank", 1))
+            o.optString("country"), o.optString("topic"), o.optString("copyOf").isNotEmpty(), o.optBoolean("divider"), o.optInt("rank", 1),
+            o.optBoolean("hidden"), o.optInt("favPos"), o.optString("language"), o.optString("raw"))
     }
 }
+
+private val UHD_NAME = Regex("""\b(4K|UHD|2160P?)\b""")
+private val HD_NAME = Regex("""\b(FHD|HD|1080P?|720P?|HEVC)\b""")
 
 data class LiveList(val id: Long, val name: String, val items: List<String>)
 

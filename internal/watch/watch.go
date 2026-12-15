@@ -156,6 +156,14 @@ func (r *Repo) Recent(profileID int64, limit int) ([]Progress, error) {
 
 // ForgetTitle removes profileID's progress in a title (every episode of a show),
 // to take it off Continue Watching.
+// ForgetEpisode forgets one episode of a show for profileID (marked as
+// not watched).
+func (r *Repo) ForgetEpisode(profileID int64, tmdbID, season, episode int) error {
+	_, err := r.db.Exec(`DELETE FROM watch_progress WHERE profile_id = ? AND kind = ? AND tmdb_id = ? AND season = ? AND episode = ?`,
+		profileID, KindTV, tmdbID, season, episode)
+	return err
+}
+
 func (r *Repo) ForgetTitle(profileID int64, kind string, tmdbID int) error {
 	_, err := r.db.Exec(`DELETE FROM watch_progress WHERE profile_id = ? AND kind = ? AND tmdb_id = ?`, profileID, kind, tmdbID)
 	return err

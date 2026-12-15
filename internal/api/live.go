@@ -303,6 +303,10 @@ type liveChannel struct {
 	// Language: "English", "Spanish"… (chancat); Renamed: this profile gave it its name.
 	Language string `json:"language,omitempty"`
 	Renamed  bool   `json:"renamed,omitempty"`
+	// Hidden: this profile hid it (the apps keep it out of their lists but
+	// Hidden); FavPos: its place in the profile's Favorites, from 1.
+	Hidden bool `json:"hidden,omitempty"`
+	FavPos int  `json:"favPos,omitempty"`
 }
 
 // GET /api/live/channels: every channel with what's on now and next.
@@ -324,13 +328,20 @@ func (s *Server) handleLiveChannels(w http.ResponseWriter, r *http.Request) {
 	favs, _ := s.WatchRepo.LiveFavorites(pid)
 	names, _ := s.WatchRepo.LiveNames(pid)
 	lists, _ := s.WatchRepo.LiveLists(pid)
+	hidden, _ := s.WatchRepo.LiveHidden(pid)
+	favOrder, _ := s.WatchRepo.LiveFavoriteOrder(pid)
+	favPos := make(map[string]int, len(favOrder))
+	for i, id := range favOrder {
+		favPos[id] = i + 1
+	}
 	guide, loading := s.liveGuide()
 	now := time.Now()
 	cat := s.liveCatalogFor(cats, chans)
 	out := make([]liveChannel, 0, len(chans))
 	langCount := map[string]int{}
 	for _, ch := range chans {
-		lc := liveChannel{ID: ch.ID, Num: ch.Num, Name: ch.Name, Category: ch.Category, Favorite: favs[ch.ID], Catchup: ch.CatchupDays}
+		lc := liveChannel{ID: ch.ID, Num: ch.Num, Name: ch.Name, Category: ch.Category, Favorite: favs[ch.ID], Catchup: ch.CatchupDays,
+			Hidden: hidden[ch.ID], FavPos: favPos[ch.ID]}
 		in := cat.info[ch.ID]
 		lc.Clean, lc.Country, lc.Topic, lc.Divider = in.Clean, in.Country, in.Topic, in.Divider
 		if in.Clean != "" && !in.Divider { // the plain name shows everywhere; the provider's is kept
@@ -447,6 +458,46 @@ func (s *Server) handleLiveFavorite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"favorite": r.Method == http.MethodPut})
+}
+
+// PUT or DELETE /api/live/hidden/{id}: hide a channel from this profile's
+// lists, or show it again.
+func (s *Server) handleLiveHidden(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.watchProfile(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" || len(id) > 64 {
+		writeError(w, http.StatusBadRequest, "That isn't a channel.")
+		return
+	}
+	if err := s.WatchRepo.SetLiveHidden(pid, id, r.Method == http.MethodPut); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't save that.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"hidden": r.Method == http.MethodPut})
+}
+
+// PUT /api/live/favorites-order {"ids": [...]}: this profile's Favorites in
+// a new order.
+func (s *Server) handleLiveFavoriteOrder(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.watchProfile(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil || len(req.IDs) > 2000 {
+		writeError(w, http.StatusBadRequest, "A list of channels, please.")
+		return
+	}
+	if err := s.WatchRepo.SetLiveFavoriteOrder(pid, req.IDs); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't save that.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // liveChannelByID is the channel with that id, and the client to play it.
