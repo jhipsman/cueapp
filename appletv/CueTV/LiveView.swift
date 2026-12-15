@@ -164,6 +164,7 @@ struct LiveView: View {
                     }
                     .buttonStyle(ChoiceStyle(selected: group == g.id, accent: cue.accentColor))
                 }
+                LiveTools(channels: channels)
             }
             .padding(.horizontal, Look.gutter - 16)
             .padding(.vertical, 14)
