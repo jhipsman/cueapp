@@ -41,6 +41,12 @@ func TestDiscoverQueryParams(t *testing.T) {
 		{"tv exact year, oldest", true, metadata.DiscoverQuery{Year: 2011, Sort: metadata.SortOldest}, map[string]string{
 			"first_air_date_year": "2011", "sort_by": "first_air_date.asc",
 		}, "/discover/tv"},
+		{"movie short, released by today, newest", false, metadata.DiscoverQuery{MaxRuntime: 89, ReleasedBy: "2026-12-15", Sort: metadata.SortNewest}, map[string]string{
+			"with_runtime.lte": "89", "primary_release_date.lte": "2026-12-15", "sort_by": "primary_release_date.desc",
+		}, "/discover/movie"},
+		{"released by gives way to a year range", false, metadata.DiscoverQuery{YearTo: 1999, ReleasedBy: "2026-12-15"}, map[string]string{
+			"primary_release_date.lte": "1999-12-31", "with_runtime.lte": "",
+		}, "/discover/movie"},
 		{"tv range from only, page capped", true, metadata.DiscoverQuery{YearFrom: 2020, Page: 9999}, map[string]string{
 			"first_air_date.gte": "2020-01-01", "first_air_date.lte": "", "page": "500",
 		}, "/discover/tv"},

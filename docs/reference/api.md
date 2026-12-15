@@ -754,7 +754,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/watch/coming-soon` | signed in | GET /api/watch/coming-soon: the Coming soon page. |
 | DELETE | `/api/watch/continue/{kind}/{tmdbId}` | signed in | DELETE /api/watch/continue/{kind}/{tmdbId}: takes a title off Continue Watching. |
 | GET | `/api/watch/extras/{kind}/{tmdbId}` | signed in | GET /api/watch/extras/{kind}/{tmdbId}: a title's logo, the main colour of its picture (for the glow and highlights) and its trailer (for the living banner), ... |
-| GET | `/api/watch/genre` | signed in | GET /api/watch/genre?kind=movie\|tv&genre=ID&page=N |
+| GET | `/api/watch/genre` | signed in | The TV apps' Library view uses it too: genre 0 is every genre, sort is popular, newest or rating, and short=1 keeps films under 90 minutes. |
 | DELETE | `/api/watch/history` | signed in | DELETE /api/watch/history: the active profile's Continue Watching and what it has watched, forgotten. |
 | GET | `/api/watch/home` | signed in | GET /api/watch/home: Continue Watching, My List and the shelves. |
 | DELETE | `/api/watch/list/{kind}/{tmdbId}` | signed in | DELETE /api/watch/list/{kind}/{tmdbId} |

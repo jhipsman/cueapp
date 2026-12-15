@@ -41,6 +41,13 @@ class TopTenBounceTest {
             throw AssertionError("never saw \"$t\"")
         }
         waitFor("Continue watching")
+        // Home puts the highlight on its featured Play a moment after its
+        // rows show (more so on a slow build machine): Left goes to the menu
+        // from there, so wait for it.
+        for (i in 0 until 1200) {
+            if (compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) break
+            Thread.sleep(50); compose.mainClock.advanceTimeBy(100)
+        }
         press(KeyEvent.KEYCODE_DPAD_LEFT); compose.mainClock.advanceTimeBy(500)
         press(KeyEvent.KEYCODE_DPAD_DOWN); compose.mainClock.advanceTimeBy(1500) // Movies: Top 10 first
         waitFor("Top 10 on")
