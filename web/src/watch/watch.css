@@ -498,6 +498,42 @@ html.watch-mode body {
 .wx-ep:focus-visible {
   background: var(--wx-panel);
 }
+/* An episode, with its "watched" tick beside it (mark it, or unmark it). */
+.wx-ep-wrap {
+  position: relative;
+}
+.wx-ep-wrap .wx-ep {
+  width: 100%;
+  padding-right: 64px;
+}
+.wx-ep-mark {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+.wx-ep-mark:hover,
+.wx-ep-mark:focus-visible {
+  color: #fff;
+  border-color: #fff;
+}
+.wx-ep-mark.on {
+  background: var(--wx-accent, #fff);
+  border-color: transparent;
+  color: #000;
+}
+.wx-seasons .wx-btn.small {
+  margin-left: auto;
+}
 .wx-ep.unaired {
   cursor: default;
   opacity: 0.5;
@@ -9620,4 +9656,65 @@ html.lite .wx-player .wx-upnext-fill {
   .wx-rec-actions {
     flex-wrap: wrap;
   }
+}
+
+/* A pinned game's score, top right of every Watch page and the player. */
+.wx-pinned-score {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 12, 15, 0.86);
+  color: #fff;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+}
+.wx-pinned-score span {
+  opacity: 0.7;
+}
+.wx-pinned-score button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 0 6px;
+}
+.wx-pinned-score button:hover {
+  opacity: 1;
+}
+.wx-pinned-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+}
+.wx-sports-game-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+.wx-sports-pin {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.wx-sports-game-wrap:hover .wx-sports-pin,
+.wx-sports-pin:focus-visible,
+.wx-sports-pin.on {
+  opacity: 1;
 }

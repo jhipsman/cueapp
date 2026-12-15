@@ -28,8 +28,15 @@ const PAGE = 40
 // "recent" the channels last watched on this device, "all" everything, and
 // anything else a provider group id.
 export function channelsIn(data: LiveChannels | null, cat: string): LiveChannel[] {
-  const all = data?.channels ?? []
-  if (cat === 'fav') return all.filter((c) => c.favorite)
+  const every = data?.channels ?? []
+  // Hidden channels leave every list and wait under Hidden.
+  if (cat === 'hidden') return every.filter((c) => c.hidden && !c.divider)
+  const all = every.filter((c) => !c.hidden)
+  if (cat === 'fav') {
+    // In the profile's own order (Move up / Move down); the rest after, as listed.
+    const place = (c: LiveChannel) => (c.favPos && c.favPos > 0 ? c.favPos : Number.MAX_SAFE_INTEGER)
+    return all.filter((c) => c.favorite).sort((a, b) => place(a) - place(b))
+  }
   if (cat === 'recent') {
     const byId = new Map(all.map((c) => [c.id, c]))
     return recentChannels()
@@ -246,7 +253,8 @@ export default function LivePage() {
     return () => clearTimeout(t)
   }, [data, load])
 
-  const favCount = data?.channels?.filter((c) => c.favorite).length ?? 0
+  const favCount = data?.channels?.filter((c) => c.favorite && !c.hidden).length ?? 0
+  const hiddenCount = data?.channels?.filter((c) => c.hidden && !c.divider).length ?? 0
   const recentCount = useMemo(() => channelsIn(data, 'recent').length, [data, ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const cat = params.get('cat') ?? (favCount > 0 ? 'fav' : 'all')
   const place = country ?? data?.homeCountry ?? ''
@@ -269,7 +277,7 @@ export default function LivePage() {
     const found = findText
       ? list.filter((c) => c.name.toLowerCase().includes(findText) || (c.now?.title ?? '').toLowerCase().includes(findText))
       : list
-    if (cat === 'recent' || cat.startsWith('list:')) return found // their own order
+    if (cat === 'recent' || cat === 'fav' || cat.startsWith('list:')) return found // their own order
     const byNum = (a: LiveChannel, b: LiveChannel) => (Number(a.num) || 1e9) - (Number(b.num) || 1e9)
     return [...found].sort((a, b) =>
       sort === 'num' ? byNum(a, b) : sort === 'top' ? (a.rank ?? 1) - (b.rank ?? 1) || Number(!a.now) - Number(!b.now) || byNum(a, b) : a.name.localeCompare(b.name),
@@ -583,6 +591,32 @@ export default function LivePage() {
     return () => io.disconnect()
   }, [shownList.length, shown, view])
 
+  async function toggleHidden(c: LiveChannel) {
+    const on = !c.hidden
+    setData((d) => d && { ...d, channels: d.channels?.map((x) => (x.id === c.id ? { ...x, hidden: on } : x)) })
+    try {
+      await api.setLiveHidden(c.id, on)
+    } catch {
+      setData((d) => d && { ...d, channels: d.channels?.map((x) => (x.id === c.id ? { ...x, hidden: !on } : x)) })
+    }
+  }
+
+  // Moves a channel up (-1) or down (1) in Favourites, kept for the profile.
+  async function moveFavorite(c: LiveChannel, by: number) {
+    const order = channelsIn(data, 'fav')
+    const i = order.findIndex((x) => x.id === c.id)
+    const j = i + by
+    if (i < 0 || j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    const pos = new Map(order.map((x, n) => [x.id, n + 1]))
+    setData((d) => d && { ...d, channels: d.channels?.map((x) => (pos.has(x.id) ? { ...x, favPos: pos.get(x.id) } : x)) })
+    try {
+      await api.setLiveFavoriteOrder(order.map((x) => x.id))
+    } catch {
+      load()
+    }
+  }
+
   async function toggleFavorite(c: LiveChannel) {
     const on = !c.favorite
     setData((d) => d && { ...d, channels: d.channels?.map((x) => (x.id === c.id ? { ...x, favorite: on } : x)) })
@@ -633,6 +667,7 @@ export default function LivePage() {
     { id: 'all', name: 'All channels', count: allCount, fixed: true },
     { id: 'recordings', name: 'Recordings', count: recs.list.length, fixed: true },
     ...cats.map((c) => ({ id: c.id, name: c.name, count: counts.get(c.id) ?? 0, fixed: false })),
+    ...(hiddenCount > 0 ? [{ id: 'hidden', name: 'Hidden', count: hiddenCount, fixed: true }] : []),
   ]
   // How far back the guide goes: the longest catch-up of any channel.
   const maxBack = Math.min(3, Math.max(0, ...(data.channels ?? []).map((c) => c.catchupDays ?? 0))) * 86_400_000
@@ -718,6 +753,19 @@ export default function LivePage() {
                 {!catchup && nowShow && recordButton(channel.id, nowShow)}
                 <button className="wx-btn small" onClick={() => void toggleFavorite(channel)} aria-pressed={channel.favorite}>
                   <Icon name="star" size={16} /> {channel.favorite ? 'Favourite' : 'Add to Favourites'}
+                </button>
+                {cat === 'fav' && channel.favorite && (
+                  <>
+                    <button className="wx-btn small" onClick={() => void moveFavorite(channel, -1)} aria-label={`Move ${channel.name} up in Favourites`}>
+                      <Icon name="chevron-up" size={16} /> Move up
+                    </button>
+                    <button className="wx-btn small" onClick={() => void moveFavorite(channel, 1)} aria-label={`Move ${channel.name} down in Favourites`}>
+                      <Icon name="chevron-down" size={16} /> Move down
+                    </button>
+                  </>
+                )}
+                <button className="wx-btn small" onClick={() => void toggleHidden(channel)} aria-pressed={!!channel.hidden}>
+                  <Icon name={channel.hidden ? 'eye' : 'eye-off'} size={16} /> {channel.hidden ? 'Show again' : 'Hide channel'}
                 </button>
               </div>
               <ChannelTools channel={channel} lists={data.lists ?? []} owner={!!main && active?.id === main.id} onChanged={load} />
