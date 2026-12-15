@@ -128,6 +128,50 @@ class PlayerActivity : Activity() {
     private var otherButton: View? = null
     // Times this version was picked up again after the stream dropped.
     private var hiccups = 0
+    // The pinned game's score line, read every 45 s while one is pinned.
+    private var pinView: TextView? = null
+    private var pinMissing = 0
+    private val pinTicker = object : Runnable {
+        override fun run() {
+            val key = getSharedPreferences("cue", MODE_PRIVATE).getString("pinned-game", null)
+            if (key == null || server.isEmpty() || finished) {
+                pinView?.visibility = View.GONE
+                return
+            }
+            val token = info.optString("token")
+            Thread {
+                val board = CueHttp.json(server, "/api/live/sports", token, readTimeoutMs = 30000)
+                val g = board?.let { b ->
+                    (listOfNotNull(b.optJSONObject("big")) + listOf("now", "soon").flatMap { k ->
+                        val a = b.optJSONArray(k) ?: org.json.JSONArray()
+                        (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    }).firstOrNull { it.optString("league") + "-" + it.optString("id") == key }
+                }
+                runOnUiThread {
+                    if (finished) return@runOnUiThread
+                    if (board == null) return@runOnUiThread // couldn't ask: keep what shows
+                    if (g == null) {
+                        if (++pinMissing >= 2) {
+                            // Over: unpinned, as Home does.
+                            getSharedPreferences("cue", MODE_PRIVATE).edit().remove("pinned-game").apply()
+                            pinView?.visibility = View.GONE
+                        }
+                        return@runOnUiThread
+                    }
+                    pinMissing = 0
+                    fun side(t: JSONObject?) = t?.optString("short")?.ifEmpty { t.optString("name") }.orEmpty()
+                    val away = g.optJSONObject("away"); val home = g.optJSONObject("home")
+                    val sa = away?.optString("score").orEmpty(); val sh = home?.optString("score").orEmpty()
+                    val live = g.optString("state") == "in"
+                    val score = if (sa.isNotEmpty() || sh.isNotEmpty()) "${side(away)} $sa – $sh ${side(home)}" else "${side(away)} at ${side(home)}"
+                    val detail = if (live) g.optString("detail") else app.cue.tv.home.shortTime(g.optString("start"))
+                    pinView?.text = (if (live) "● " else "") + score + "   " + detail
+                    pinView?.visibility = View.VISIBLE
+                }
+            }.start()
+            main.postDelayed(this, 45_000)
+        }
+    }
     // Live TV: how often the stream dropped lately, and when it last did.
     private var liveDrops = 0
     private var liveDropAt = 0L
@@ -396,6 +440,21 @@ class PlayerActivity : Activity() {
             val un = buildUpNext()
             upNext = un
             addView(un, FrameLayout.LayoutParams(MATCH, MATCH))
+            // A pinned game's score (hold OK on a game on Sports), top right.
+            val pin = TextView(this@PlayerActivity).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                typeface = Fonts.text(this@PlayerActivity, 600)
+                Fonts.numbers(this)
+                setPadding(px(14), px(7), px(14), px(7))
+                background = GradientDrawable().apply { cornerRadius = px(20).toFloat(); setColor(0xD90B0C0F.toInt()) }
+                visibility = View.GONE
+            }
+            pinView = pin
+            addView(pin, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                topMargin = px(24)
+                marginEnd = px(28)
+            })
             val floats = FrameLayout(this@PlayerActivity)
             partyFloats = floats
             addView(floats, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -597,6 +656,7 @@ class PlayerActivity : Activity() {
         }
         if (!live && !catchup) main.postDelayed(saver, SAVE_EVERY_MS)
         main.post(ticker)
+        main.post(pinTicker)
         main.postDelayed(freezeWatch, 4000)
         showControls()
         // A new title from a phone: this player hands over to Home, which opens it.
