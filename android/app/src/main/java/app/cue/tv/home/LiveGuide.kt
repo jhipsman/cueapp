@@ -37,6 +37,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +59,11 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.focus.focusRequester
 
 // ---- Live TV ----
 //
@@ -71,7 +77,6 @@ import kotlinx.coroutines.withContext
 // channel; in the player, up and down change channel.
 
 private const val HALF_HOUR = 30 * 60_000L
-private const val WINDOW = 4 * HALF_HOUR // two hours across the guide
 private val NameWidth = 176.dp // the channel names down the left of the guide
 private val CellGap = 4.dp
 private val RowHeight = 44.dp
@@ -138,27 +143,44 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // channel (no copies, no dividers), in the picked country.
     val place = country.orEmpty()
     // The big networks first; the 24/7 loops, events and adult last; then by number.
-    val real = remember(l) { l.channels.filter { !it.divider && !it.copy }.sortedWith(compareBy({ it.rank }, { it.now == null }, { if (it.num > 0) it.num else Int.MAX_VALUE })) }
+    val real = remember(l) { l.channels.filter { !it.divider && !it.copy && !it.hidden }.sortedWith(compareBy({ it.rank }, { it.now == null }, { if (it.num > 0) it.num else Int.MAX_VALUE })) }
     // A channel the list gives no country shows in every one.
     val here = remember(real, place) { if (place.isEmpty()) real else real.filter { it.country == place || it.country.isEmpty() } }
     val topicCounts = remember(here) { here.groupingBy { it.topic }.eachCount() }
-    val favorites = remember(l) { l.channels.filter { it.favorite } }
+    // Favorites in the profile's own order (held OK on one moves it); the
+    // channels it hid wait under Hidden, to be shown again.
+    val favorites = remember(l) { l.channels.filter { it.favorite && !it.hidden }.sortedBy { if (it.favPos > 0) it.favPos else Int.MAX_VALUE } }
+    val hiddenList = remember(l) { l.channels.filter { it.hidden && !it.divider } }
     // The channel last watched on this TV leads the list (when it's in it),
     // so Live TV opens on it, playing at the top.
     val lastId = remember { LastChannel.get(ctx) }
-    val shown = remember(l, here, group, find, picks) {
+    // Filters (above the guide): "4K" or "HD" pictures, one language, only
+    // channels with a guide, A to Z.
+    var picture by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("") }
+    var withGuide by remember { mutableStateOf(false) }
+    var az by remember { mutableStateOf(false) }
+    val languages = remember(here) { here.mapNotNull { it.language.ifEmpty { null } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8) }
+    val shown = remember(l, here, group, find, picks, picture, language, withGuide, az) {
         val list = when {
             find.isNotEmpty() -> real.filter { it.name.contains(find, true) || it.now?.title?.contains(find, true) == true }
             group == "★" -> favorites
+            group == "hidden" -> hiddenList
             group == "you" -> picks.forYou.mapNotNull { id -> real.firstOrNull { it.id == id } }
             group == "tonight" -> picks.tonight.mapNotNull { (id, _) -> real.firstOrNull { it.id == id } }
             group.startsWith("list:") -> l.lists.firstOrNull { "list:${it.id}" == group }?.items.orEmpty().mapNotNull { id -> real.firstOrNull { it.id == id } }
             group == "*" || group.isEmpty() -> here
             else -> here.filter { it.topic == group }
         }.distinctBy { it.id }
-        val last = list.firstOrNull { it.id == lastId }
-        val ownOrder = group.startsWith("list:") || group == "you" || group == "tonight"
-        (if (last != null && find.isEmpty() && !ownOrder) listOf(last) + (list - last) else list).take(300)
+        // The filters: the picture, the language, only channels with a guide, A to Z.
+        val list2 = list.filter { c ->
+            (picture.isEmpty() || c.quality == picture || (picture == "HD" && c.quality == "4K")) &&
+                (language.isEmpty() || c.language == language) &&
+                (!withGuide || c.now != null)
+        }.let { l2 -> if (az) l2.sortedBy { it.name.lowercase() } else l2 }
+        val last = list2.firstOrNull { it.id == lastId }
+        val ownOrder = group.startsWith("list:") || group == "you" || group == "tonight" || group == "★" || group == "hidden"
+        (if (last != null && find.isEmpty() && !ownOrder && !az) listOf(last) + (list2 - last) else list2).take(300)
     }
     val countryName = l.countries.firstOrNull { it.first == place }?.second ?: "Every country"
     // Back closes the country tabs, or the search for a game, first.
@@ -168,23 +190,29 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // The guide's two hours start at the half hour before now.
     // Tonight: the guide opens at the evening's first show.
     val evening = picks.tonight.minOfOrNull { it.second }?.takeIf { group == "tonight" && it > now }
-    val start = (evening ?: now) - (evening ?: now) % HALF_HOUR
+    // The guide's controls: earlier or later an hour at a time (back to a
+    // day ago, on to two days ahead), and the zoom: 2, 4 or 6 hours across.
+    var shift by remember { mutableLongStateOf(0L) }
+    var hours by remember { mutableIntStateOf(2) }
+    val window = hours * 2 * HALF_HOUR
+    val start = (evening ?: now) - (evening ?: now) % HALF_HOUR + shift
     // What the guide has read, kept while the app runs: coming back to Live
     // TV shows it at once. Only channels and hours not asked for yet are
     // fetched (Live TV opening used to read every channel two or three
     // times as the list settled, redrawing every row each time).
     var guide by remember { mutableStateOf(GuideKept.shows) }
     val ids = remember(shown) { shown.map { it.id } }
-    LaunchedEffect(ids, start) {
+    LaunchedEffect(ids, start, hours) {
         delay(120) // the list often changes twice as Live TV opens: ask once
-        val need = ids.filter { GuideKept.asked.add("$it@$start") }
+        val need = ids.filter { GuideKept.asked.add("$it@$start@$hours") }
         if (need.isEmpty()) return@LaunchedEffect
-        val fetched = runCatching { api.guide(need, start, 3) }.getOrNull()
+        val fetched = runCatching { api.guide(need, start, hours + 1) }.getOrNull()
         if (fetched == null) {
-            need.forEach { GuideKept.asked.remove("$it@$start") } // ask again next time
+            need.forEach { GuideKept.asked.remove("$it@$start@$hours") } // ask again next time
             return@LaunchedEffect
         }
-        guide = guide + fetched
+        // Merged show by show, so moving the guide keeps what it had.
+        guide = guide + fetched.mapValues { (id, list) -> (guide[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
         GuideKept.shows = guide
     }
 
@@ -192,6 +220,27 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     var spot by remember { mutableStateOf<Channel?>(null) }
     val games = remember(board) { listOfNotNull(board.big) + board.now.filter { it.key != board.big?.key } }
 
+    // Held OK on a channel: its options, in a panel on the right.
+    var options by remember { mutableStateOf<Channel?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    BackHandler(enabled = options != null) { options = null }
+    fun change(id: String, f: (Channel) -> Channel) {
+        live = live?.let { it.copy(channels = it.channels.map { c -> if (c.id == id) f(c) else c }) }
+        options = options?.let { o -> live?.channels?.firstOrNull { it.id == o.id } }
+    }
+    fun moveFavorite(ch: Channel, by: Int) {
+        val order = favorites.toMutableList()
+        val i = order.indexOfFirst { it.id == ch.id }
+        val j = i + by
+        if (i < 0 || j !in order.indices) return
+        order.add(j, order.removeAt(i))
+        val pos = order.mapIndexed { n, c -> c.id to n + 1 }.toMap()
+        live = live?.let { it.copy(channels = it.channels.map { c -> pos[c.id]?.let { p -> c.copy(favPos = p) } ?: c }) }
+        options = options?.let { o -> live?.channels?.firstOrNull { it.id == o.id } }
+        scope.launch { runCatching { api.setFavoriteOrder(order.map { it.id }) } }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         val at = spot ?: shown.firstOrNull()
         if (at != null) GuideHero(api, at, guide[at.id], now)
@@ -242,32 +291,122 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
                 items(l.topics.filter { (topicCounts[it.first] ?: 0) > 0 }, key = { "t-" + it.first }) { (key, name) ->
                     ChoiceTab("$name  ·  ${topicCounts[key] ?: 0}", selected = group == key && find.isEmpty()) { group = key; find = "" }
                 }
+                if (hiddenList.isNotEmpty()) item(key = "hidden") {
+                    ChoiceTab("Hidden  ·  ${hiddenList.size}", selected = group == "hidden" && find.isEmpty()) { group = "hidden"; find = "" }
+                }
                 if (l.countries.isNotEmpty()) item(key = "country") {
                     ChoiceTab("$countryName  ›", selected = false) { picking = true }
                 }
                 item(key = "web") { Pill("Full guide", modifier = Modifier.padding(start = 10.dp)) { openWeb("/watch/live") } }
+                item(key = "hint") {
+                    Text("Hold OK on a channel for options", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = 14.dp, top = 9.dp))
+                }
             }
         }
 
         Gap(8.dp)
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, end = Gutter)) {
             val area = maxWidth - NameWidth - CellGap
-            val at: (Long) -> Dp = { t -> area * ((t - start).toFloat() / WINDOW).coerceIn(0f, 1f) }
+            val at: (Long) -> Dp = { t -> area * ((t - start).toFloat() / window).coerceIn(0f, 1f) }
             Column(Modifier.fillMaxSize()) {
-                GuideRuler(start, area)
+                GuideRuler(start, window, area, now, shifted = shift != 0L, hours = hours,
+                    onEarlier = { if (shift > -24 * 2 * HALF_HOUR) shift -= 2 * HALF_HOUR },
+                    onLater = { if (shift < 48 * 2 * HALF_HOUR) shift += 2 * HALF_HOUR },
+                    onNow = { shift = 0L },
+                    onZoom = { hours = when (hours) { 2 -> 4; 4 -> 6; else -> 2 } },
+                    filters = {
+                        GuideButton(if (picture.isEmpty()) "Any picture" else "$picture only", { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } }, bright = picture.isNotEmpty())
+                        if (languages.size > 1) GuideButton(language.ifEmpty { "Any language" }, {
+                            language = (listOf("") + languages).let { all -> all[(all.indexOf(language) + 1) % all.size] }
+                        }, bright = language.isNotEmpty())
+                        GuideButton(if (withGuide) "With a guide" else "All channels", { withGuide = !withGuide }, bright = withGuide)
+                        GuideButton(if (az) "A–Z" else "Usual order", { az = !az }, bright = az)
+                    })
                 Gap(6.dp)
                 CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(shown, key = { it.id }) { ch ->
-                            GuideRow(ch, guide[ch.id], start, now, area, onFocus = { spot = ch }) { playback.playLive(ch, shown) }
+                            GuideRow(ch, guide[ch.id], start, window, now, area, onFocus = { spot = ch }, onLongClick = { options = ch }) { playback.playLive(ch, shown) }
                         }
                     }
                 }
             }
-            // The time now, down the whole guide.
-            Box(Modifier.offset(x = NameWidth + CellGap + at(now)).width(2.dp).fillMaxHeight().background(Color(0xCCFFFFFF)))
+            // The time now, down the whole guide (while it's in view).
+            if (now in start..(start + window)) {
+                // (below the controls, from the times down)
+                Box(Modifier.padding(top = 36.dp).offset(x = NameWidth + CellGap + at(now)).width(2.dp).fillMaxHeight().background(Color(0xCCFFFFFF)))
+            }
         }
     }
+    options?.let { ch ->
+        val inFavorites = group == "★" && find.isEmpty()
+        val place = favorites.indexOfFirst { it.id == ch.id }
+        ChannelOptions(
+            ch,
+            canMoveUp = inFavorites && place > 0,
+            canMoveDown = inFavorites && place in 0 until favorites.size - 1,
+            onPlay = { options = null; playback.playLive(ch, shown) },
+            onFavorite = {
+                val on = !ch.favorite
+                change(ch.id) { it.copy(favorite = on, favPos = if (on) (favorites.maxOfOrNull { f -> f.favPos } ?: 0) + 1 else 0) }
+                scope.launch { runCatching { api.setFavorite(ch.id, on) }.onFailure { change(ch.id) { c -> c.copy(favorite = !on) } } }
+                options = null
+            },
+            onHide = {
+                val on = !ch.hidden
+                change(ch.id) { it.copy(hidden = on) }
+                scope.launch { runCatching { api.setHidden(ch.id, on) }.onFailure { change(ch.id) { c -> c.copy(hidden = !on) } } }
+                options = null
+            },
+            onMove = { by -> moveFavorite(ch, by) },
+            onClose = { options = null },
+        )
+    }
+    }
+}
+
+// A channel's options, from holding OK on it: play, add to or remove from
+// Favorites, move it within Favorites, hide it (or show it again).
+@Composable
+private fun ChannelOptions(ch: Channel, canMoveUp: Boolean, canMoveDown: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit,
+                           onHide: () -> Unit, onMove: (Int) -> Unit, onClose: () -> Unit) {
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(ch.id) { runCatching { first.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
+        Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).background(Color(0xF2141416))
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(ch.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ch.now?.title?.let { Text("Now: $it", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Gap(10.dp)
+            OptionButton("Watch now", Modifier.focusRequester(first), onPlay)
+            OptionButton(if (ch.favorite) "Remove from Favorites" else "Add to Favorites", onClick = onFavorite)
+            if (canMoveUp) OptionButton("Move up in Favorites") { onMove(-1) }
+            if (canMoveDown) OptionButton("Move down in Favorites") { onMove(1) }
+            OptionButton(if (ch.hidden) "Show this channel again" else "Hide this channel", onClick = onHide)
+            OptionButton("Close", onClick = onClose)
+            Spacer(Modifier.weight(1f))
+            Text(if (ch.hidden) "Hidden channels wait under Hidden." else "Hidden channels leave every list but Hidden, where you can bring them back.",
+                fontSize = 11.sp, color = Dim)
+        }
+    }
+}
+
+@Composable
+private fun OptionButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    androidx.tv.material3.Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(44.dp),
+        shape = androidx.tv.material3.ButtonDefaults.shape(RoundedCornerShape(10.dp)),
+        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1.02f),
+        colors = androidx.tv.material3.ButtonDefaults.colors(
+            containerColor = Color(0x14FFFFFF), contentColor = Color.White,
+            focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0B0C0F),
+        ),
+    ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 private val HeroHeight = 192.dp
@@ -337,23 +476,73 @@ private fun GuideHero(api: CueApi, ch: Channel, shows: List<GuideShow>?, now: Lo
     }
 }
 
-// "1h 0m · Started at 11:00 PM", or "· Starts at" for one still to come.
+// "1h 0m · ends in 25 min · at 11:00 PM", or "· Starts at" for one still to come.
 private fun showTimes(s: GuideShow, now: Long): String {
     val mins = ((s.stop - s.start) / 60_000L).coerceAtLeast(0)
     val length = if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
-    return length + " · " + (if (s.start <= now) "Started at " else "Starts at ") + clockTime(s.start)
+    val left = ((s.stop - now) / 60_000L).coerceAtLeast(0)
+    return if (s.start <= now && s.stop > now) {
+        length + " · " + (if (left >= 60) "ends in ${left / 60}h ${left % 60}m" else "ends in ${left} min") + " · at " + clockTime(s.stop)
+    } else {
+        length + " · Starts at " + clockTime(s.start)
+    }
 }
 
-// The times along the top of the guide, every half hour.
+// The top of the guide: the day, its controls (earlier, later, back to
+// now, the zoom), and the times along it (every half hour, or every hour
+// zoomed out).
 @Composable
-private fun GuideRuler(start: Long, area: Dp) {
-    Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Today", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.width(NameWidth + CellGap))
-        Box(Modifier.width(area).fillMaxHeight()) {
-            for (i in 0 until 4) {
-                Text(clockTime(start + i * HALF_HOUR), fontSize = 11.sp, color = Dim, modifier = Modifier.offset(x = area * (i / 4f)))
+private fun GuideRuler(start: Long, window: Long, area: Dp, now: Long, shifted: Boolean, hours: Int,
+                       onEarlier: () -> Unit, onLater: () -> Unit, onNow: () -> Unit, onZoom: () -> Unit,
+                       filters: @Composable () -> Unit = {}) {
+    Column {
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(dayName(start, now), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.width(NameWidth - 6.dp))
+            GuideButton("‹  Earlier", onEarlier)
+            GuideButton("Later  ›", onLater)
+            if (shifted) GuideButton("Back to now", onNow, bright = true)
+            GuideButton("$hours hours", onZoom)
+            Spacer(Modifier.width(10.dp))
+            filters()
+        }
+        Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(NameWidth + CellGap))
+            Box(Modifier.width(area).fillMaxHeight()) {
+                val step = if (window > 4 * HALF_HOUR) 2 * HALF_HOUR else HALF_HOUR
+                val marks = (window / step).toInt()
+                for (i in 0 until marks) {
+                    Text(clockTime(start + i * step), fontSize = 11.sp, color = Dim, modifier = Modifier.offset(x = area * (i.toFloat() / marks)))
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun GuideButton(text: String, onClick: () -> Unit, bright: Boolean = false) {
+    androidx.tv.material3.Button(
+        onClick = onClick,
+        modifier = Modifier.height(28.dp),
+        shape = androidx.tv.material3.ButtonDefaults.shape(RoundedCornerShape(50)),
+        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1.04f),
+        colors = androidx.tv.material3.ButtonDefaults.colors(
+            containerColor = if (bright) Color(0x40FFFFFF) else Color(0x14FFFFFF), contentColor = Color.White,
+            focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0B0C0F),
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    ) { Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+// "Today", "Tomorrow", "Yesterday", or the weekday, for the guide's start.
+private fun dayName(at: Long, now: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    fun day(t: Long): Int { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) * 400 + cal.get(java.util.Calendar.DAY_OF_YEAR) }
+    return when (day(at) - day(now)) {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        -1 -> "Yesterday"
+        else -> java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(java.util.Date(at))
     }
 }
 
@@ -361,11 +550,12 @@ private fun GuideRuler(start: Long, area: Dp) {
 // row takes the highlight (the name turns into a white pill, the show on
 // now lights up); select plays the channel.
 @Composable
-private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, now: Long, area: Dp, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: Long, now: Long, area: Dp, onFocus: () -> Unit, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = Modifier.fillMaxWidth().height(RowHeight).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = 1f),
@@ -388,7 +578,7 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, now: Lon
             }
             HGap(CellGap)
             Box(Modifier.width(area).fillMaxHeight()) {
-                val end = start + WINDOW
+                val end = start + window
                 val list = shows?.filter { it.stop > start && it.start < end }.orEmpty().ifEmpty {
                     // No guide: what the channel list says is on, else the channel's name across the row.
                     listOf(ch.now?.let { GuideShow(it.title, "", it.start, it.stop) } ?: GuideShow(ch.name, "", start, end))
@@ -396,8 +586,8 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, now: Lon
                 list.forEach { s ->
                     val from = maxOf(s.start, start)
                     val to = minOf(s.stop, end)
-                    val x = area * ((from - start).toFloat() / WINDOW)
-                    val w = (area * ((to - from).toFloat() / WINDOW) - CellGap).coerceAtLeast(6.dp)
+                    val x = area * ((from - start).toFloat() / window)
+                    val w = (area * ((to - from).toFloat() / window) - CellGap).coerceAtLeast(6.dp)
                     val on = s.start <= now && s.stop > now
                     val cell = RoundedCornerShape(6.dp)
                     Box(

@@ -128,6 +128,50 @@ class PlayerActivity : Activity() {
     private var otherButton: View? = null
     // Times this version was picked up again after the stream dropped.
     private var hiccups = 0
+    // The pinned game's score line, read every 45 s while one is pinned.
+    private var pinView: TextView? = null
+    private var pinMissing = 0
+    private val pinTicker = object : Runnable {
+        override fun run() {
+            val key = getSharedPreferences("cue", MODE_PRIVATE).getString("pinned-game", null)
+            if (key == null || server.isEmpty() || finished) {
+                pinView?.visibility = View.GONE
+                return
+            }
+            val token = info.optString("token")
+            Thread {
+                val board = CueHttp.json(server, "/api/live/sports", token, readTimeoutMs = 30000)
+                val g = board?.let { b ->
+                    (listOfNotNull(b.optJSONObject("big")) + listOf("now", "soon").flatMap { k ->
+                        val a = b.optJSONArray(k) ?: org.json.JSONArray()
+                        (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    }).firstOrNull { it.optString("league") + "-" + it.optString("id") == key }
+                }
+                runOnUiThread {
+                    if (finished) return@runOnUiThread
+                    if (board == null) return@runOnUiThread // couldn't ask: keep what shows
+                    if (g == null) {
+                        if (++pinMissing >= 2) {
+                            // Over: unpinned, as Home does.
+                            getSharedPreferences("cue", MODE_PRIVATE).edit().remove("pinned-game").apply()
+                            pinView?.visibility = View.GONE
+                        }
+                        return@runOnUiThread
+                    }
+                    pinMissing = 0
+                    fun side(t: JSONObject?) = t?.optString("short")?.ifEmpty { t.optString("name") }.orEmpty()
+                    val away = g.optJSONObject("away"); val home = g.optJSONObject("home")
+                    val sa = away?.optString("score").orEmpty(); val sh = home?.optString("score").orEmpty()
+                    val live = g.optString("state") == "in"
+                    val score = if (sa.isNotEmpty() || sh.isNotEmpty()) "${side(away)} $sa – $sh ${side(home)}" else "${side(away)} at ${side(home)}"
+                    val detail = if (live) g.optString("detail") else app.cue.tv.home.shortTime(g.optString("start"))
+                    pinView?.text = (if (live) "● " else "") + score + "   " + detail
+                    pinView?.visibility = View.VISIBLE
+                }
+            }.start()
+            main.postDelayed(this, 45_000)
+        }
+    }
     // Live TV: how often the stream dropped lately, and when it last did.
     private var liveDrops = 0
     private var liveDropAt = 0L
@@ -327,7 +371,8 @@ class PlayerActivity : Activity() {
         video = PlayerView(this).apply {
             player = this@PlayerActivity.player
             useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            resizeMode = pictureModes.getOrNull(getSharedPreferences("player", MODE_PRIVATE).getInt("picture", 0))?.second
+                ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.BLACK)
             setKeepContentOnPlayerReset(true)
             styleSubtitles(subtitleView)
@@ -395,6 +440,21 @@ class PlayerActivity : Activity() {
             val un = buildUpNext()
             upNext = un
             addView(un, FrameLayout.LayoutParams(MATCH, MATCH))
+            // A pinned game's score (hold OK on a game on Sports), top right.
+            val pin = TextView(this@PlayerActivity).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                typeface = Fonts.text(this@PlayerActivity, 600)
+                Fonts.numbers(this)
+                setPadding(px(14), px(7), px(14), px(7))
+                background = GradientDrawable().apply { cornerRadius = px(20).toFloat(); setColor(0xD90B0C0F.toInt()) }
+                visibility = View.GONE
+            }
+            pinView = pin
+            addView(pin, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                topMargin = px(24)
+                marginEnd = px(28)
+            })
             val floats = FrameLayout(this@PlayerActivity)
             partyFloats = floats
             addView(floats, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -557,6 +617,12 @@ class PlayerActivity : Activity() {
                         return
                     }
                 }
+                if (live && channelList().size > 1) {
+                    // A channel that won't play: say why in plain words, and
+                    // offer what to do, instead of leaving Live TV.
+                    liveTrouble(error)
+                    return
+                }
                 end("error", error.errorCodeName)
             }
         }
@@ -590,6 +656,7 @@ class PlayerActivity : Activity() {
         }
         if (!live && !catchup) main.postDelayed(saver, SAVE_EVERY_MS)
         main.post(ticker)
+        main.post(pinTicker)
         main.postDelayed(freezeWatch, 4000)
         showControls()
         // A new title from a phone: this player hands over to Home, which opens it.
@@ -1121,12 +1188,98 @@ class PlayerActivity : Activity() {
             add("Back to ${c.optString("name")}" to { zapBack() })
         }
         if (live && channelList().size > 1) add("Multiview: 2 or 4 channels at once" to { openMultiview() })
+        add("Sleep timer: ${sleepText()}" to { sleepMenu() })
+        add("Picture: ${pictureModes.firstOrNull { it.second == video.resizeMode }?.first ?: "Fit"}" to { pictureMenu() })
         if (!live) add("Speed: ${speedText(speed)}" to { speedMenu() })
         if (hasOther && !live && !catchup) add("Other version" to { end("other") })
         if (!live && !catchup && info.optString("release").isNotEmpty()) add("Wrong video (never use this one again)" to { end("wrong", info.optString("release")) })
         partyButton?.let { b -> add((if (b.text.isNullOrEmpty() || b.text == "Watch party") "Watch party" else "Party") to { partyPressed() }) }
         if (!live && !catchup) add("Report a problem" to { reportProblem() })
     })
+
+    // ---- Sleep timer ----
+    // The player stops by itself after a while (15 minutes to 2 hours); a
+    // minute before, it says so, and any key in that minute keeps watching.
+    private var sleepAt = 0L
+    private val sleepWarn = Runnable {
+        Toast.makeText(this, "Sleep timer: Cue stops in 1 minute. Press any button to keep watching.", Toast.LENGTH_LONG).show()
+    }
+    private val sleepNow = Runnable {
+        sleepAt = 0L
+        runCatching { player.pause() }
+        end("sleep")
+    }
+
+    private fun sleepText(): String {
+        if (sleepAt == 0L) return "Off"
+        val left = ((sleepAt - android.os.SystemClock.uptimeMillis()) / 60_000L).coerceAtLeast(1)
+        return "$left min left"
+    }
+
+    private fun setSleep(minutes: Int) {
+        main.removeCallbacks(sleepWarn)
+        main.removeCallbacks(sleepNow)
+        sleepAt = 0L
+        if (minutes <= 0) return
+        val ms = minutes * 60_000L
+        sleepAt = android.os.SystemClock.uptimeMillis() + ms
+        main.postAtTime(sleepWarn, sleepAt - 60_000L)
+        main.postAtTime(sleepNow, sleepAt)
+    }
+
+    private fun sleepMenu() = menu("Sleep timer", buildList {
+        add((if (sleepAt == 0L) "Off  ✓" else "Off") to { setSleep(0) })
+        for (m in listOf(15, 30, 45, 60, 90, 120)) {
+            add((if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "${m / 60.0} hours".replace(".0", "")) to { setSleep(m) })
+        }
+    })
+
+    // The picture's fit: whole (black bars where the shape differs), zoomed
+    // to fill the screen (the edges cut), or stretched to fill it. Kept for
+    // the next video.
+    private val pictureModes = listOf(
+        "Fit" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        "Zoom" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+        "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+    )
+
+    private fun pictureMenu() = menu("Picture", pictureModes.mapIndexed { i, (name, mode) ->
+        (name + if (video.resizeMode == mode) "  ✓" else "") to {
+            video.resizeMode = mode
+            getSharedPreferences("player", MODE_PRIVATE).edit().putInt("picture", i).apply()
+        }
+    })
+
+    // A live channel that stopped or never started: why, in plain words,
+    // and what to do (try again, the channel before, the channel list, leave).
+    private fun liveTrouble(error: PlaybackException) {
+        val code = ((error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode)
+        val why = when {
+            code == 401 || code == 403 -> "Your provider refused this channel (the login, or too many screens watching at once)."
+            code == 404 || code == 410 -> "This channel is off the air right now."
+            code != null -> "Your provider answered with an error ($code)."
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Couldn't reach your provider. Check the internet connection."
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This TV can't play this channel's picture."
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> "The channel is sending a broken stream."
+            else -> "The channel stopped playing."
+        }
+        menu(why, buildList {
+            add("Try again" to {
+                player.prepare()
+                player.playWhenReady = true
+            })
+            channelList().firstOrNull { it.optString("id") == lastChannelId && lastChannelId != info.optString("id") }?.let { c ->
+                add("Back to ${c.optString("name")}" to { zapBack() })
+            }
+            if (guide != null) add("Pick another channel" to { showGuide() })
+            add("Leave Live TV" to { end("error", error.errorCodeName) })
+        })
+    }
 
     private fun speedText(sp: Float) = (if (sp % 1f == 0f) "${sp.toInt()}" else "$sp") + "×"
 
@@ -1661,6 +1814,11 @@ class PlayerActivity : Activity() {
         val code = event.keyCode
         // Someone's there: the "Still watching?" count starts again.
         if (event.action == KeyEvent.ACTION_DOWN) autoInARow = 0
+        // The sleep timer's last minute: a key keeps watching (the timer is off).
+        if (event.action == KeyEvent.ACTION_DOWN && sleepAt != 0L && android.os.SystemClock.uptimeMillis() > sleepAt - 60_000L) {
+            setSleep(0)
+            Toast.makeText(this, "Sleep timer off. Keep watching.", Toast.LENGTH_SHORT).show()
+        }
         // Any key but OK stops the next episode's countdown.
         if (event.action == KeyEvent.ACTION_DOWN && countdownLeft >= 0 &&
             code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) {

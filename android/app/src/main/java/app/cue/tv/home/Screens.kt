@@ -231,11 +231,15 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
                 // place of the screens so the remote only moves within it.
                 Stage.Ready -> if (Tour.showing && !(AppUpdate.showing && AppUpdate.offer != null)) {
                     TourScreen { Tour.done(ctx) }
-                } else MainScreen(api, playback, openWeb, changeServer) {
-                    api.forgetProfile()
-                    homeCache = null // the next profile's own Home, not this one's
-                    switching = true
-                    stage = Stage.Profiles
+                } else Box(Modifier.fillMaxSize()) {
+                    MainScreen(api, playback, openWeb, changeServer) {
+                        api.forgetProfile()
+                        homeCache = null // the next profile's own Home, not this one's
+                        switching = true
+                        stage = Stage.Profiles
+                    }
+                    // A pinned game's score, over every screen.
+                    PinnedScore(api, Modifier.align(Alignment.TopEnd))
                 }
             }
             }
@@ -1279,12 +1283,28 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         items(t.seasons.distinctBy { it.number }, key = { it.number }) { s ->
                             ChoiceTab(s.name, selected = s.number == season) { season = s.number }
                         }
+                        // The whole season watched (or not) at once.
+                        if (episodes.isNotEmpty()) item(key = "season-watched") {
+                            val all = episodes.all { it.finished }
+                            Pill(if (all) "Mark season unwatched" else "Mark season watched", modifier = Modifier.padding(start = 10.dp)) {
+                                val on = !all
+                                val list = episodes
+                                episodes = list.map { it.copy(finished = on, progress = if (on) 1.0 else null) }
+                                scope.launch { for (e in list) if (e.finished != on) runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
+                            }
+                        }
                     }
                 }
+                item { Text("Hold OK on an episode to mark it watched", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp)) }
                 item {
                     LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         items(episodes.distinctBy { "${it.season}-${it.episode}" }, key = { "${it.season}-${it.episode}" }) { e ->
-                            EpisodeCard(e) { playback.playTitle("tv", c.tmdbId, e.season, e.episode) }
+                            // Held OK: marked watched, or not watched again.
+                            EpisodeCard(e, onLongClick = {
+                                val on = !e.finished
+                                episodes = episodes.map { x -> if (x.season == e.season && x.episode == e.episode) x.copy(finished = on, progress = if (on) 1.0 else null) else x }
+                                scope.launch { runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
+                            }) { playback.playTitle("tv", c.tmdbId, e.season, e.episode) }
                         }
                     }
                 }
@@ -1375,13 +1395,14 @@ private fun TitlePreview(card: Tile, playFocus: FocusRequester) {
 }
 
 @Composable
-fun EpisodeCard(e: Episode, onClick: () -> Unit) {
+fun EpisodeCard(e: Episode, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val accent = LocalAccent.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(CardCorner)
     Column(Modifier.width(220.dp).zIndex(if (focused) 1f else 0f)) {
         Card(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier.size(220.dp, 124.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused },
             shape = CardDefaults.shape(shape),
             scale = CardDefaults.scale(focusedScale = 1f),
@@ -1833,6 +1854,8 @@ fun SportsScreen(api: CueApi, playback: Playback) {
     }
     val byId = remember(channels) { channels.associateBy { it.id } }
     val withGames = remember(b, channels) { (listOfNotNull(b.big) + b.now + b.soon).mapNotNull { g -> g.channelId?.let { byId[it] } }.distinctBy { it.id } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pinned = PinnedGame.get(ctx)
     val watch: (GameRow) -> Unit = { g ->
         val ch = g.channelId?.let { byId[it] }
         if (ch != null) playback.playLive(ch, withGames.ifEmpty { listOf(ch) })
@@ -1842,7 +1865,7 @@ fun SportsScreen(api: CueApi, playback: Playback) {
         b.big?.let { g ->
             item(key = "big") {
                 Box(Modifier.padding(horizontal = Gutter)) {
-                    Card(onClick = { watch(g) }, shape = CardDefaults.shape(RoundedCornerShape(PanelCorner)), scale = CardDefaults.scale(focusedScale = 1.02f),
+                    Card(onClick = { watch(g) }, onLongClick = { PinnedGame.toggle(ctx, g.key) }, shape = CardDefaults.shape(RoundedCornerShape(PanelCorner)), scale = CardDefaults.scale(focusedScale = 1.02f),
                         colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
                         border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, LocalAccent.current), shape = RoundedCornerShape(PanelCorner)))) {
                         BigGameCard(BigGame(
@@ -1853,13 +1876,17 @@ fun SportsScreen(api: CueApi, playback: Playback) {
             }
         }
         if (note.isNotEmpty()) item(key = "note") { Text(note, color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = Gutter)) }
+        item(key = "pin-hint") {
+            Text(if (pinned != null) "Hold OK on the pinned game to unpin it" else "Hold OK on a game to pin its score to the corner, even while you watch",
+                color = Dim, fontSize = 11.sp, modifier = Modifier.padding(horizontal = Gutter))
+        }
         for ((label, list) in listOf("On now" to b.now, "Coming up" to b.soon)) {
             if (list.isEmpty()) continue
             item(key = label) {
                 Column {
                     Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp))
                     LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(list.distinctBy { it.key }, key = { it.key }) { g -> GameCard(g) { watch(g) } }
+                        items(list.distinctBy { it.key }, key = { it.key }) { g -> GameCard(g, pinned = g.key == pinned, onLongClick = { PinnedGame.toggle(ctx, g.key) }) { watch(g) } }
                     }
                 }
             }
@@ -1868,11 +1895,12 @@ fun SportsScreen(api: CueApi, playback: Playback) {
 }
 
 @Composable
-private fun GameCard(g: GameRow, onClick: () -> Unit) {
+private fun GameCard(g: GameRow, pinned: Boolean = false, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     val shape = RoundedCornerShape(CardCorner)
     val red = Color(0xFFFF5A6E)
     Card(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = Modifier.width(250.dp),
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = 1.05f),
@@ -1883,7 +1911,8 @@ private fun GameCard(g: GameRow, onClick: () -> Unit) {
         ),
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text((if (g.favorite) "★ " else "") + g.league, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (pinned) "PINNED · " else "") + (if (g.favorite) "★ " else "") + g.league, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                color = if (pinned) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Gap(8.dp)
             for (side in listOf(g.away, g.home)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {

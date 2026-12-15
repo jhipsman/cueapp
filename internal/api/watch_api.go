@@ -1136,6 +1136,17 @@ func (s *Server) handleForgetWatchProgress(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	// ?season=&episode= on a show: only that episode (marked not watched).
+	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
+	episode, _ := strconv.Atoi(r.URL.Query().Get("episode"))
+	if kind == watch.KindTV && episode > 0 {
+		if err := s.WatchRepo.ForgetEpisode(pid, tmdbID, season, episode); err != nil {
+			writeError(w, http.StatusInternalServerError, "Couldn't remove it.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.WatchRepo.ForgetTitle(pid, kind, tmdbID); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't remove it.")
 		return
