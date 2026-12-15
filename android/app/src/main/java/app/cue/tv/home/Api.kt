@@ -393,6 +393,12 @@ class CueApi(ctx: Context, val server: String) {
     suspend fun setFavorite(id: String, on: Boolean) {
         request(if (on) "PUT" else "DELETE", "/api/live/favorites/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
     }
+    suspend fun setHidden(id: String, on: Boolean) {
+        request(if (on) "PUT" else "DELETE", "/api/live/hidden/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}")
+    }
+    suspend fun setFavoriteOrder(ids: List<String>) {
+        request("PUT", "/api/live/favorites-order", JSONObject().put("ids", JSONArray(ids)))
+    }
 }
 
 fun JSONArray.cards(): List<Tile> = (0 until length()).map { Tile.from(getJSONObject(it)) }
@@ -601,12 +607,15 @@ data class Channel(
     // ("##### UK #####") are left out of the lists.
     val country: String = "", val topic: String = "", val copy: Boolean = false, val divider: Boolean = false,
     val rank: Int = 1, // 0 the big networks … 4 adult: the order lists start in
+    // This profile hid it (it shows only under Hidden); its place in Favorites, from 1.
+    val hidden: Boolean = false, val favPos: Int = 0,
 ) {
     companion object {
         // Shown by its plain name ("ESPN" for "US ★ ESPN FHD").
         fun from(o: JSONObject) = Channel(o.optString("id"), o.optInt("num"), o.str("clean") ?: o.optString("name"), o.optString("category"),
             o.str("logo"), o.optBoolean("favorite"), Show.from(o.optJSONObject("now")), Show.from(o.optJSONObject("next")),
-            o.optString("country"), o.optString("topic"), o.optString("copyOf").isNotEmpty(), o.optBoolean("divider"), o.optInt("rank", 1))
+            o.optString("country"), o.optString("topic"), o.optString("copyOf").isNotEmpty(), o.optBoolean("divider"), o.optInt("rank", 1),
+            o.optBoolean("hidden"), o.optInt("favPos"))
     }
 }
 

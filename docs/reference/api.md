@@ -219,6 +219,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/live/channels` | signed in | GET /api/live/channels: every channel with what's on now and next. |
 | PUT | `/api/live/channels/{id}/guide` | admin | PUT /api/live/channels/{id}/guide {key}: matches the channel to a guide channel by hand ("" goes back to the automatic one). |
 | PUT | `/api/live/channels/{id}/name` | signed in | PUT /api/live/channels/{id}/name {name}: this profile's name for a channel ("" gives it back its own). |
+| PUT | `/api/live/favorites-order` | signed in | PUT /api/live/favorites-order {"ids": [...]}: this profile's Favorites in a new order. |
 | DELETE | `/api/live/favorites/{id}` | signed in | PUT and DELETE /api/live/favorites/{id}: star a channel for this profile. |
 | PUT | `/api/live/favorites/{id}` | signed in | PUT and DELETE /api/live/favorites/{id}: star a channel for this profile. |
 | DELETE | `/api/live/follows` | signed in | PUT or DELETE /api/live/follows {"phrase"}: follow, or stop following. |
@@ -228,6 +229,8 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/live/guide-channels` | admin | GET /api/live/guide-channels?q=: guide channels to match a channel to by hand, by name (up to 40), with each one's guide. |
 | GET | `/api/live/guide-setup` | admin | GET /api/live/guide-setup: the extra guides (how each went) and the channels matched by hand. |
 | PUT | `/api/live/guide-setup` | admin |  |
+| DELETE | `/api/live/hidden/{id}` | signed in | PUT or DELETE /api/live/hidden/{id}: hide a channel from this profile's lists, or show it again. |
+| PUT | `/api/live/hidden/{id}` | signed in | PUT or DELETE /api/live/hidden/{id}: hide a channel from this profile's lists, or show it again. |
 | GET | `/api/live/hls` | signed in | GET /api/live/hls?u=<sealed address>: a provider's playlist, with every address in it pointed back here, or a piece of video passed through. |
 | POST | `/api/live/lists` | signed in | POST /api/live/lists {name, items?}: a new list. |
 | DELETE | `/api/live/lists/{id}` | signed in | PUT /api/live/lists/{id} {name?, items?}: renames the list and/or sets its channels, in order. |
@@ -795,4 +798,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-460 routes.
+463 routes.

@@ -232,6 +232,8 @@ Everything Watch shows comes from the API, so a TV app can show the same things.
 | `GET /api/live/search?q=` | shows on now and coming up whose title has every word, and channels by name |
 | `GET /api/live/guide?ids=&from=&hours=` | the guide for those channels (up to 300), from a Unix time, up to 24 hours |
 | `PUT` / `DELETE /api/live/favorites/{id}` | star or unstar a channel for the profile |
+| `PUT /api/live/favorites-order` | the profile's Favorites in a new order (`{"ids": [...]}`); `favPos` on each channel gives its place |
+| `PUT` / `DELETE /api/live/hidden/{id}` | hide a channel from the profile's lists, or show it again; hidden channels come back with `hidden: true` |
 | `GET /api/live/catchup/{id}?start=&stop=` | where a past show plays from its start (Unix times) |
 | `GET`, `PUT`, `DELETE /api/live/reminders` | the profile's reminders: `{"channelId","start","stop","title"}` |
 | `GET /api/live/play/{id}` | where a channel plays: `url` through Cue, and `direct` (the provider's) for the TV app |
