@@ -24,9 +24,9 @@ struct MainTabs: View {
                 current
                     .id(page)
                     .transition(.opacity)
-                    // Open, the menu pushes the page over, so Right always
-                    // has the page to go to.
-                    .padding(.leading, menu != nil ? Rail.open : Rail.closed)
+                    // The page sits right of the closed menu, and the menu
+                    // opens over it (as on Fire TV): the page doesn't move.
+                    .padding(.leading, Rail.closed)
                     .prefersDefaultFocus(true, in: scope)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .focusSection()
@@ -62,8 +62,19 @@ struct MainTabs: View {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             menuReady = true
         }
-        // The page follows the highlight down the menu.
-        .onChange(of: menu) { if let p = menu { page = p } }
+        // Moving onto the menu from a page lands on that page's own item
+        // (Fire TV's enter), not whichever is nearest, so Left never
+        // changes the page by itself.
+        .onChange(of: menu) { old, new in
+            if old == nil, let p = new, p != page { menu = page }
+        }
+        // The page follows the highlight once it rests on an item: passing
+        // over one doesn't build its page.
+        .task(id: menu) {
+            guard let p = menu, p != page else { return }
+            try? await Task.sleep(for: .milliseconds(240))
+            if !Task.isCancelled, menu == p { page = p }
+        }
         .fullScreenCover(item: $cue.playing) { r in
             VODPlayerScreen(request: r).environmentObject(cue)
         }
