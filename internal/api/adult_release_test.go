@@ -69,3 +69,16 @@ func TestLengthMatches(t *testing.T) {
 		t.Error("episode lengths")
 	}
 }
+
+func TestEpisodeLengthMatches(t *testing.T) {
+	// A double-length pilot plays; a film-length "episode" of a half-hour show doesn't; films stay strict.
+	if !episodeLengthMatches("tv", 92*60, 47*60) || !episodeLengthMatches("tv", 96*60, 44*60) {
+		t.Fatal("a double-length pilot should match")
+	}
+	if episodeLengthMatches("tv", 21*60, 54*60) || episodeLengthMatches("tv", 120*60, 22*60) {
+		t.Fatal("far shorter, or far longer than a double episode, shouldn't match")
+	}
+	if episodeLengthMatches("movie", 92*60, 47*60) {
+		t.Fatal("films keep the strict rule")
+	}
+}

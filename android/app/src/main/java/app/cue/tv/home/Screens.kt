@@ -199,7 +199,7 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
     }
     androidx.tv.material3.MaterialTheme(
         colorScheme = androidx.tv.material3.darkColorScheme(primary = accent, onPrimary = Color.Black, surface = Panel, background = Background),
-    ) { CompositionLocalProvider(LocalAccent provides accent, LocalTint provides tintState, LocalApi provides api) { androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = Type.text())) {
+    ) { CompositionLocalProvider(LocalAccent provides accent, LocalTint provides tintState, LocalApi provides api) { androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = Type.text(), fontFeatureSettings = "tnum")) {
         Box(Modifier.fillMaxSize().background(Background).onPreviewKeyEvent {
             // Any button wakes the screen; the first one only ends the screensaver.
             lastInput = System.currentTimeMillis()
@@ -311,7 +311,7 @@ fun LaunchLogo() {
                 },
             )
             HGap(18.dp)
-            Text("cue", fontFamily = Type.display(), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            Text("cue", fontFamily = Type.brand(), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.graphicsLayer { alpha = word.value; translationX = -24.dp.toPx() * (1f - word.value) })
         }
     }
@@ -718,7 +718,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 modifier = Modifier.fillMaxSize(),
             ) { showing ->
                 // Shown from the side menu: no rising into place (see rise).
-                CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)]) {
+                CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)], LocalOpenPage provides { p -> pageTakesFocus = true; tab = p }) {
                 when (showing) {
                     // Cue's Home; in the Cue Home build, the TV's home screen (Launcher.kt).
                     0 -> Flavor.HomePage(api, playback, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard,
@@ -731,8 +731,8 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                             pageTakesFocus = true
                             tab = 3
                         })
-                    1 -> HomeScreen(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
-                    2 -> HomeScreen(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    1 -> VodPage(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    2 -> VodPage(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
                     4 -> if (asking) AskScreen(api, memories[11], onCard, takeFocus = true, onClose = { asking = false; askedBack = true })
                     else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false }, onAsk = { asking = true }, askFocus = askedBack, askFocused = { askedBack = false }, onCard = onCard)
@@ -881,7 +881,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     // here would rebuild the whole page (every row and card) on each press
     // of the remote; only the banner follows it, once it settles.
     val spot = remember { mutableStateOf<Tile?>(null) }
-    val listState = rememberLazyListState()
+    val listState = memory.page
     // Back from the player (or another app), Home asks again: what was just
     // watched goes to the front of Continue watching. Home stays open the
     // whole time (Cue Home never closes), so it used to keep the rows it
@@ -966,7 +966,10 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                 // The Top 10 comes after what you're watching (or the first row).
                 val topAt = maxOf(0, rows.count { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" } - 1)
                 rows.forEachIndexed { i, r ->
-                    item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, onClick = onCard) }
+                    item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, keepPlace = true, onClick = onCard) }
+                    // Big tiles under the first row: back to the last channel,
+                    // and Live TV, Movies, Shows, My List.
+                    if (only == null && playback != null && i == 0) item(key = "tiles") { QuickTiles(api, playback, memory, onFocus = { spot.value = null }) }
                     if (only == null && i == topAt && h.top10.isNotEmpty()) item(key = "top10") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 }
             }
@@ -1804,11 +1807,16 @@ private fun GameSideView(s: GameSide, modifier: Modifier = Modifier) {
 // provider; with Live TV set up, picking a game plays the channel it's on.
 @Composable
 fun SportsScreen(api: CueApi, playback: Playback) {
-    var board by remember { mutableStateOf<SportsBoard?>(null) }
+    // The last scores at once (then fresh ones), and the channels as kept
+    // last time while the provider's list loads beside the games.
+    var board by remember { mutableStateOf(api.lastBoard) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var note by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        channels = runCatching { api.channels() }.getOrNull()?.takeIf { it.configured }?.channels ?: emptyList()
+        withContext(Dispatchers.IO) { api.savedChannels() }?.takeIf { it.configured }?.let { channels = it.channels }
+        runCatching { api.channels() }.getOrNull()?.takeIf { it.configured }?.let { channels = it.channels }
+    }
+    LaunchedEffect(Unit) {
         while (true) {
             runCatching { api.sportsBoard() }.onSuccess { board = it }.onFailure { if (board == null) note = it.message ?: "Couldn't load the games." }
             delay(60_000)

@@ -226,6 +226,9 @@ class CueApi(ctx: Context, val server: String) {
     }
     /** A genre's most popular films or shows (Search's genre tabs). */
     suspend fun genre(kind: String, id: Int): List<Tile> = arr("/api/watch/genre?kind=$kind&genre=$id").cards()
+    /** Library view: one page of every title (genre 0) or a genre's, sorted, films optionally under 90 minutes. */
+    suspend fun library(kind: String, genre: Int, sort: String, short: Boolean, page: Int): List<Tile> =
+        arr("/api/watch/genre?kind=$kind&genre=$genre&sort=$sort&page=$page" + if (short) "&short=1" else "").cards()
     /** What a phone has typed for this TV's search (code from the QR), and its count. */
     suspend fun remoteSearch(code: String): Pair<String, Int> = obj("/api/watch/remote/$code").let { it.optString("q") to it.optInt("seq") }
     suspend fun title(kind: String, id: Int): Title = Title.from(obj("/api/watch/$kind/$id"))
@@ -331,7 +334,13 @@ class CueApi(ctx: Context, val server: String) {
         get() = prefs.getString("live-country", null)
         set(v) { prefs.edit().putString("live-country", v).apply() }
     /** The Sports tab: ESPN's games (none when Cue reads them from the TV guide instead). */
-    suspend fun sportsBoard(): SportsBoard {
+    /** The games as last read, shown at once the next time Sports or Live TV opens. */
+    @Volatile var lastBoard: SportsBoard? = null
+        private set
+
+    suspend fun sportsBoard(): SportsBoard = readBoard().also { lastBoard = it }
+
+    private suspend fun readBoard(): SportsBoard {
         val o = obj("/api/live/sports")
         if (o.optString("source") != "espn") return SportsBoard(null, emptyList(), emptyList())
         fun side(t: JSONObject?): GameSide {

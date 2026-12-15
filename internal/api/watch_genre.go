@@ -13,12 +13,16 @@ import (
 // popular films or shows of that genre, as Watch cards (with a profile's
 // age limit applied, like everywhere else).
 
-// GET /api/watch/genre?kind=movie|tv&genre=ID&page=N
+// The TV apps' Library view uses it too: genre 0 is every genre, sort is
+// popular, newest or rating, and short=1 keeps films under 90 minutes.
+//
+// GET /api/watch/genre?kind=movie|tv&genre=ID&page=N[&sort=newest][&short=1]
 func (s *Server) handleWatchGenre(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	genre, _ := strconv.Atoi(r.URL.Query().Get("genre"))
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	if (kind != "movie" && kind != "tv") || genre <= 0 {
+	sort := r.URL.Query().Get("sort")
+	if (kind != "movie" && kind != "tv") || genre < 0 || (genre == 0 && r.URL.Query().Get("genre") != "0") || !metadata.ValidSort(sort) {
 		writeError(w, http.StatusBadRequest, "Pick films or shows, and a genre.")
 		return
 	}
@@ -32,7 +36,16 @@ func (s *Server) handleWatchGenre(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	q := metadata.DiscoverQuery{Genre: genre, Sort: metadata.SortPopular, Page: page}
+	if sort == "" {
+		sort = metadata.SortPopular
+	}
+	q := metadata.DiscoverQuery{Genre: genre, Sort: sort, Page: page}
+	if sort == metadata.SortNewest {
+		q.ReleasedBy = time.Now().UTC().Format("2006-01-02")
+	}
+	if kind == "movie" && r.URL.Query().Get("short") == "1" {
+		q.MaxRuntime = 89
+	}
 	cards := []watchCard{}
 	if kind == "movie" {
 		p, err := tm.DiscoverMovies(ctx, q)

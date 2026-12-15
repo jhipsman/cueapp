@@ -243,7 +243,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/live/reminders` | signed in | GET /api/live/reminders: this profile's reminders, soonest first, each with its channel. |
 | PUT | `/api/live/reminders` | signed in | PUT /api/live/reminders {channelId, start, stop, title}: remind this profile when a show starts. |
 | GET | `/api/live/search` | signed in | GET /api/live/search?q=: what's on now and coming up whose title (or description) has every word searched for, and channels named that way. |
-| GET | `/api/live/sports` | signed in | GET /api/live/sports |
+| GET | `/api/live/sports` | signed in | GET /api/live/sports: the games on now and coming up, and where they're on (handleLiveSports), kept a moment per profile and shared by everyone asking. |
 | GET | `/api/live/sports/teams` | signed in | GET /api/live/sports/teams?league=nfl: the league's teams to follow, and the profile's. |
 | DELETE | `/api/live/sports/teams/{league}/{id}` | signed in | PUT\|DELETE /api/live/sports/teams/{league}/{id} {name, logo}: follow a team (or stop). |
 | PUT | `/api/live/sports/teams/{league}/{id}` | signed in | PUT\|DELETE /api/live/sports/teams/{league}/{id} {name, logo}: follow a team (or stop). |
@@ -754,7 +754,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/watch/coming-soon` | signed in | GET /api/watch/coming-soon: the Coming soon page. |
 | DELETE | `/api/watch/continue/{kind}/{tmdbId}` | signed in | DELETE /api/watch/continue/{kind}/{tmdbId}: takes a title off Continue Watching. |
 | GET | `/api/watch/extras/{kind}/{tmdbId}` | signed in | GET /api/watch/extras/{kind}/{tmdbId}: a title's logo, the main colour of its picture (for the glow and highlights) and its trailer (for the living banner), ... |
-| GET | `/api/watch/genre` | signed in | GET /api/watch/genre?kind=movie\|tv&genre=ID&page=N |
+| GET | `/api/watch/genre` | signed in | The TV apps' Library view uses it too: genre 0 is every genre, sort is popular, newest or rating, and short=1 keeps films under 90 minutes. |
 | DELETE | `/api/watch/history` | signed in | DELETE /api/watch/history: the active profile's Continue Watching and what it has watched, forgotten. |
 | GET | `/api/watch/home` | signed in | GET /api/watch/home: Continue Watching, My List and the shelves. |
 | DELETE | `/api/watch/list/{kind}/{tmdbId}` | signed in | DELETE /api/watch/list/{kind}/{tmdbId} |

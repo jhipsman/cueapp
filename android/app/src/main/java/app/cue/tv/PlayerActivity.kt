@@ -128,6 +128,9 @@ class PlayerActivity : Activity() {
     private var otherButton: View? = null
     // Times this version was picked up again after the stream dropped.
     private var hiccups = 0
+    // Live TV: how often the stream dropped lately, and when it last did.
+    private var liveDrops = 0
+    private var liveDropAt = 0L
     private var subtitle: TextView? = null
     // Whether Watch has another version to try, and whether the sound was
     // checked yet (a version whose sound this TV can't play moves on).
@@ -534,6 +537,25 @@ class PlayerActivity : Activity() {
                     Toast.makeText(this@PlayerActivity, msg, Toast.LENGTH_LONG).show()
                     showControls(otherButton)
                     return
+                }
+                if (live && started && error.errorCode < PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) {
+                    // A live channel that was playing and dropped (the
+                    // provider or the network blinked): picked up again
+                    // quietly, three times in a minute, before saying so.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - liveDropAt > 60_000) liveDrops = 0
+                    liveDropAt = now
+                    if (liveDrops < 3) {
+                        liveDrops++
+                        spinner.visibility = View.VISIBLE
+                        main.postDelayed({
+                            if (finished) return@postDelayed
+                            if (!shift.on) player.seekToDefaultPosition() // the provider's own stream: back to live
+                            player.prepare()
+                            player.playWhenReady = true
+                        }, 700L * liveDrops)
+                        return
+                    }
                 }
                 end("error", error.errorCodeName)
             }
@@ -967,11 +989,13 @@ class PlayerActivity : Activity() {
             setTextColor(0xFFE6E7EA.toInt())
             size(11f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
         }
         timeLeft = TextView(this).apply {
             setTextColor(0xFFE6E7EA.toInt())
             size(11f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
         }
         val timeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1217,10 +1241,12 @@ class PlayerActivity : Activity() {
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Debrid links often redirect, sometimes from http to https.
+        // Live TV waits less for an answer: a channel that's down says so in
+        // seconds, and a dropped one is picked up again sooner.
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(30000)
+            .setConnectTimeoutMs(if (live) 8000 else 15000)
+            .setReadTimeoutMs(if (live) 12000 else 30000)
             .setUserAgent("CueTV/1")
         // Tunneled when the TV can: the picture goes from the video chip
         // straight to the screen, timed by the chip, as Netflix and IPTV
@@ -1234,7 +1260,13 @@ class PlayerActivity : Activity() {
         val selector = DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setTunnelingEnabled(live || !canChangeRefreshRate()))
         }
+        // Live TV starts playing with a second of picture in hand (the usual
+        // is two and a half), so a channel comes up as soon as it can.
+        val load = if (live) androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
+            .build() else androidx.media3.exoplayer.DefaultLoadControl()
         val p = ExoPlayer.Builder(this, renderers)
+            .setLoadControl(load)
             .setTrackSelector(selector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .setSeekBackIncrementMs(10_000)
@@ -2360,6 +2392,7 @@ class PlayerActivity : Activity() {
             setTextColor(Color.WHITE)
             size(13f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
             setPadding(0, px(4), 0, px(2))
         }
         frameTime = time
