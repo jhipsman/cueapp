@@ -3,18 +3,33 @@ package app.cue.tv
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
+import android.widget.TextView
 
-// Cue's own fonts, as on its web pages: Sora for names and headings, IBM
-// Plex Sans for everything else, IBM Plex Mono for times and numbers
-// (assets/fonts, the same files as web/public/fonts).
+// The TV app's fonts: Inter for every word and number (a clean, even face
+// that reads well from the sofa), with numbers drawn at one width so times
+// and channel numbers line up; Sora only for Cue's own name, as on its web
+// pages (assets/fonts).
 object Fonts {
     private val cache = HashMap<String, Typeface>()
 
-    fun display(ctx: Context, weight: Int = 700): Typeface = load(ctx, "fonts/Sora-Variable.ttf", weight)
+    const val INTER = "fonts/InterVariable.ttf"
 
-    fun text(ctx: Context, weight: Int = 400): Typeface = load(ctx, "fonts/IBMPlexSans-Variable.ttf", weight)
+    // Headings and names: Inter, heavier.
+    fun display(ctx: Context, weight: Int = 700): Typeface = load(ctx, INTER, weight)
 
-    fun mono(ctx: Context): Typeface = load(ctx, "fonts/IBMPlexMono-Medium.ttf", 500)
+    fun text(ctx: Context, weight: Int = 400): Typeface = load(ctx, INTER, weight)
+
+    // Times and numbers: Inter at medium weight; pair with [numbers] so the
+    // digits keep one width.
+    fun mono(ctx: Context): Typeface = load(ctx, INTER, 500)
+
+    // Cue's name in its logo lettering.
+    fun brand(ctx: Context, weight: Int = 700): Typeface = load(ctx, "fonts/Sora-Variable.ttf", weight)
+
+    // Digits of one width in a TextView (times that tick, channel numbers).
+    fun numbers(v: TextView) {
+        v.fontFeatureSettings = "tnum"
+    }
 
     private fun load(ctx: Context, path: String, weight: Int): Typeface = cache.getOrPut("$path@$weight") {
         try {

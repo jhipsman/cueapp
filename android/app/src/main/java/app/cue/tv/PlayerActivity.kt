@@ -967,11 +967,13 @@ class PlayerActivity : Activity() {
             setTextColor(0xFFE6E7EA.toInt())
             size(11f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
         }
         timeLeft = TextView(this).apply {
             setTextColor(0xFFE6E7EA.toInt())
             size(11f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
         }
         val timeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2360,6 +2362,7 @@ class PlayerActivity : Activity() {
             setTextColor(Color.WHITE)
             size(13f)
             typeface = Fonts.mono(this@PlayerActivity)
+            Fonts.numbers(this)
             setPadding(0, px(4), 0, px(2))
         }
         frameTime = time

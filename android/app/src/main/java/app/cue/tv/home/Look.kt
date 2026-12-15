@@ -65,23 +65,38 @@ import coil.request.ImageRequest
 // artwork, buttons are pills that turn white when highlighted, and the
 // words are small and quiet so the pictures lead.
 
-// Cue's fonts in the app's screens (the player has them too): IBM Plex
-// Sans for words, Sora for a name when a title has no logo.
+// The app's fonts (the player has them too): Inter for words and
+// headings, every weight drawn from its one variable file so bold is real
+// bold; Sora only for Cue's own name.
 object Type {
     @Volatile private var text: FontFamily? = null
-    @Volatile private var display: FontFamily? = null
+    @Volatile private var brand: FontFamily? = null
 
     @Composable
     fun text(): FontFamily {
         val ctx = LocalContext.current
-        return text ?: FontFamily(Fonts.text(ctx, 450)).also { text = it }
+        return text ?: inter(ctx.assets).also { text = it }
     }
 
+    // Headings: the same family, set heavier where they're drawn.
     @Composable
-    fun display(): FontFamily {
+    fun display(): FontFamily = text()
+
+    @Composable
+    fun brand(): FontFamily {
         val ctx = LocalContext.current
-        return display ?: FontFamily(Fonts.display(ctx, 750)).also { display = it }
+        return brand ?: FontFamily(Fonts.brand(ctx, 750)).also { brand = it }
     }
+
+    @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+    private fun inter(assets: android.content.res.AssetManager): FontFamily = FontFamily(
+        listOf(300, 400, 500, 600, 700, 800, 900).map { w ->
+            androidx.compose.ui.text.font.Font(
+                Fonts.INTER, assets, FontWeight(w),
+                variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)),
+            )
+        },
+    )
 }
 
 // TMDB's smallest backdrop, for the glow behind a screen: drawn full screen
@@ -176,7 +191,7 @@ fun tint(): Color {
     return androidx.compose.animation.animateColorAsState(t, tween(800), label = "tint").value
 }
 
-// A title's name as its logo, left-aligned, or in Sora when it has none.
+// A title's name as its logo, left-aligned, or in bold type when it has none.
 // Until the lookup answers nothing is drawn, so the name doesn't flash
 // before the logo replaces it.
 @Composable

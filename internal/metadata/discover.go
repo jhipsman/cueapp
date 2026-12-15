@@ -35,6 +35,11 @@ type DiscoverQuery struct {
 	YearTo   int
 	Sort     string
 	Page     int
+	// MaxRuntime keeps films (or episodes) of at most this many minutes.
+	MaxRuntime int
+	// ReleasedBy (YYYY-MM-DD) leaves out titles dated later: a "newest"
+	// list starts with what's out, not next year's announcements.
+	ReleasedBy string
 }
 
 // ValidSort reports whether sort is empty or one of the Sort* constants.
@@ -82,6 +87,12 @@ func (q DiscoverQuery) params(dateField, yearParam string) url.Values {
 		if q.YearTo > 0 {
 			v.Set(dateField+".lte", fmt.Sprintf("%04d-12-31", q.YearTo))
 		}
+	}
+	if q.MaxRuntime > 0 {
+		v.Set("with_runtime.lte", strconv.Itoa(q.MaxRuntime))
+	}
+	if q.ReleasedBy != "" && q.Year == 0 && q.YearTo == 0 {
+		v.Set(dateField+".lte", q.ReleasedBy)
 	}
 	switch q.Sort {
 	case SortRating:
