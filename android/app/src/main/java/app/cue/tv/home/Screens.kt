@@ -881,7 +881,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     // here would rebuild the whole page (every row and card) on each press
     // of the remote; only the banner follows it, once it settles.
     val spot = remember { mutableStateOf<Tile?>(null) }
-    val listState = rememberLazyListState()
+    val listState = memory.page
     // Back from the player (or another app), Home asks again: what was just
     // watched goes to the front of Continue watching. Home stays open the
     // whole time (Cue Home never closes), so it used to keep the rows it
@@ -966,7 +966,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                 // The Top 10 comes after what you're watching (or the first row).
                 val topAt = maxOf(0, rows.count { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" } - 1)
                 rows.forEachIndexed { i, r ->
-                    item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, onClick = onCard) }
+                    item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, keepPlace = true, onClick = onCard) }
                     // Big tiles under the first row: back to the last channel,
                     // and Live TV, Movies, Shows, My List.
                     if (only == null && playback != null && i == 0) item(key = "tiles") { QuickTiles(api, playback, memory, onFocus = { spot.value = null }) }
