@@ -1,15 +1,16 @@
 import SwiftUI
 
-// Live TV as a programme guide: the groups down the left (Favorites first),
-// then each channel's tile and its shows across a timeline, as wide as
-// they are long, with a line at now. The show on now says LIVE and fills
-// in as it goes. A channel's tile or its show on now plays it full screen;
-// press and hold a tile to add it to (or take it off) Favorites.
+// Live TV, laid out as on Fire TV: the highlighted programme big at the top
+// (its channel, name, times, story and how far through), the groups as
+// tabs across (Favorites first, each with its count), then the guide: each
+// channel down the left and its shows across a timeline, as wide as they
+// are long, with a line at now. A channel or its show on now plays it full
+// screen; press and hold a channel to add it to (or take it off) Favorites.
 //
-// The guide is one list of rows (a channel's tile and its shows), built
-// only as they come on screen, so a provider with thousands of channels
-// opens at once. The timeline shows what fits across the screen and moves
-// on an hour when focus reaches its right edge (back an hour at its left).
+// The guide is one list of rows, built only as they come on screen, so a
+// provider with thousands of channels opens at once. The timeline shows
+// what fits across the screen and moves on an hour when the highlight
+// reaches its right edge (back an hour at its left).
 
 @MainActor
 struct LiveView: View {
@@ -29,52 +30,101 @@ struct LiveView: View {
     @State private var viewStart = LiveView.startOfWindow()
     @State private var spanMinutes: Double = 120
     @State private var now = Date()
-    @FocusState private var focusedGroup: String?
+    // What the banner shows: the highlighted show (or the channel's show on now).
+    @State private var spot: (channel: Channel, show: Programme?)?
     @FocusState private var focusedShow: ShowKey?
 
     static let favorites = "★"
     static let all = "*"
-    static let perMinute: CGFloat = 9 // points of timeline a minute
-    static let rowHeight: CGFloat = 112
-    static let tileWidth: CGFloat = 330
-    static let gap: CGFloat = 14 // between a channel's tile and its shows
+    static let perMinute: CGFloat = 10 // points of timeline a minute
+    static let rowHeight: CGFloat = 88
+    static let tileWidth: CGFloat = 380
+    static let gap: CGFloat = 16 // between a channel and its shows
     static let hours = 5
     static let maxRows = 300
 
     var body: some View {
-        HStack(spacing: 0) {
-            groupsColumn
-                .frame(width: 330)
+        VStack(alignment: .leading, spacing: 0) {
             if loading && channels.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !problem.isEmpty {
-                VStack(spacing: 24) {
-                    Text(problem).multilineTextAlignment(.center)
-                    Button("Try again") { Task { await load() } }
+                VStack(spacing: 30) {
+                    Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim).frame(width: 1000)
+                    Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                banner
+                tabs
                 grid
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
         .task { await load() }
         .task(id: group) { await loadGuide() }
         .task { await keepCurrent() }
-        // Moving down the groups shows each in turn, once focus rests on
-        // one: holding down on the remote doesn't redraw every group passed.
-        .task(id: focusedGroup) {
-            guard let g = focusedGroup, g != group else { return }
-            try? await Task.sleep(for: .milliseconds(350))
-            if !Task.isCancelled, focusedGroup == g { group = g }
-        }
         .onChange(of: group) { _, _ in rows = shown }
         .onChange(of: focusedShow) { _, key in
-            if let key { follow(key) }
+            guard let key else { return }
+            follow(key)
+            if let ch = channels.first(where: { $0.id == key.channel }) {
+                let list = guide[ch.id] ?? []
+                spot = (ch, key.index >= 0 && key.index < list.count ? list[key.index] : ch.now)
+            }
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
         }
+    }
+
+    // ---- The top: the highlighted programme ----
+
+    private var banner: some View {
+        let ch = spot?.channel ?? rows.first
+        let show = spot?.show ?? ch?.now
+        let live = show.map { ($0.startDate ?? .distantFuture) <= now && now < ($0.stopDate ?? .distantPast) } ?? false
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 18) {
+                if live {
+                    HStack(spacing: 8) {
+                        Circle().fill(Color.red).frame(width: 12, height: 12)
+                        Text("LIVE").font(.system(size: 20, weight: .heavy))
+                    }
+                }
+                if let ch {
+                    Text((ch.num > 0 ? "\(ch.num)  " : "") + ch.name)
+                        .font(.system(size: 22, weight: .medium)).foregroundStyle(Look.dim)
+                }
+            }
+            Text(show?.title ?? ch?.name ?? "")
+                .font(.system(size: 64, weight: .bold))
+                .lineLimit(1)
+            Text(showTimes(show, live: live))
+                .font(.system(size: 22)).foregroundStyle(.white.opacity(0.75))
+            Text(show?.desc ?? " ")
+                .font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
+                .lineLimit(2).frame(width: 1100, alignment: .leading)
+            if live, let show {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.2))
+                    Capsule().fill(Color.white.opacity(0.9)).frame(width: 480 * show.progress(at: now))
+                }
+                .frame(width: 480, height: 6)
+                .padding(.top, 6)
+            }
+        }
+        .padding(.leading, Look.gutter)
+        .padding(.top, 50)
+        .frame(height: 380, alignment: .topLeading)
+        .animation(.easeInOut(duration: 0.25), value: show?.title)
+    }
+
+    private func showTimes(_ p: Programme?, live: Bool) -> String {
+        guard let p, let a = p.startDate, let b = p.stopDate else { return " " }
+        let mins = Int(b.timeIntervalSince(a) / 60)
+        let length = mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m"
+        let when = live ? "Started at \(Programme.clock.string(from: a))" : p.times
+        return "\(length) · \(when)"
     }
 
     static func startOfWindow(at date: Date = Date()) -> Date {
@@ -95,7 +145,7 @@ struct LiveView: View {
         var out: [ChannelGroup] = []
         let favs = channels.filter(\.favorite).count
         if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
-        out.append(ChannelGroup(id: LiveView.all, name: "All Channels", count: channels.count))
+        out.append(ChannelGroup(id: LiveView.all, name: "All", count: channels.count))
         var counts: [String: Int] = [:]
         for c in channels { counts[c.category, default: 0] += 1 }
         for c in categories where counts[c.id, default: 0] > 0 {
@@ -104,34 +154,22 @@ struct LiveView: View {
         return out
     }
 
-    private var groupsColumn: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Live TV").font(.system(size: 40, weight: .bold)).padding(.leading, 12).padding(.bottom, 10)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(groups, id: \.id) { g in
-                        Button { group = g.id } label: {
-                            HStack {
-                                if g.id == LiveView.favorites {
-                                    Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
-                                }
-                                Text(g.name).lineLimit(1)
-                                Spacer()
-                                Text("\(g.count)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .font(.callout.weight(group == g.id ? .bold : .regular))
-                            .padding(.horizontal, 12)
-                        }
-                        .buttonStyle(.plain)
-                        .focused($focusedGroup, equals: g.id)
+    // The groups as tabs across, each with its count.
+    private var tabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(groups, id: \.id) { g in
+                    Button { group = g.id } label: {
+                        Text(g.name + "  ·  \(g.count)")
                     }
+                    .buttonStyle(ChoiceStyle(selected: group == g.id, accent: cue.accentColor))
                 }
-                .padding(.vertical, 10)
             }
+            .padding(.horizontal, Look.gutter - 16)
+            .padding(.vertical, 14)
         }
-        .padding(.leading, 50)
-        .padding(.trailing, 16)
-        .padding(.top, 30)
+        .scrollClipDisabled()
+        .focusSection()
     }
 
     // ---- The guide ----
@@ -150,18 +188,20 @@ struct LiveView: View {
 
     private var grid: some View {
         GeometryReader { geo in
-            let timeline = max(geo.size.width - LiveView.tileWidth - LiveView.gap - 20, 300)
+            let timeline = max(geo.size.width - LiveView.tileWidth - LiveView.gap - Look.gutter - 40, 300)
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: LiveView.gap) {
-                        Text(dayLabel).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-                            .frame(width: LiveView.tileWidth)
+                        Text(dayLabel).font(.system(size: 22, weight: .semibold)).foregroundStyle(Look.dim)
+                            .frame(width: LiveView.tileWidth, alignment: .leading)
+                            .padding(.leading, 8)
                         ruler.frame(width: timeline, alignment: .leading).clipped()
                     }
-                    .frame(height: 50)
+                    .frame(height: 44)
                     ForEach(rows) { ch in
                         HStack(spacing: LiveView.gap) {
                             ChannelTile(channel: ch) { playing = ch } onFavorite: { Task { await toggleFavorite(ch) } }
+                                onFocus: { spot = (ch, ch.now) }
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
                             GuideRow(channel: ch, shows: guide[ch.id] ?? [], start: viewStart, end: viewEnd, now: now,
                                      focus: $focusedShow) { playing = ch }
@@ -169,9 +209,12 @@ struct LiveView: View {
                         }
                     }
                 }
-                .padding(.vertical, 30)
-                .padding(.trailing, 20)
+                .padding(.leading, Look.gutter - 8)
+                .padding(.top, 10)
+                .padding(.bottom, 60)
+                .padding(.trailing, 40)
             }
+            .scrollClipDisabled()
             .overlay(alignment: .topLeading) { nowLine(height: geo.size.height) }
             .onAppear { spanMinutes = Double(timeline / LiveView.perMinute) }
             .onChange(of: timeline) { _, w in spanMinutes = Double(w / LiveView.perMinute) }
@@ -193,8 +236,8 @@ struct LiveView: View {
                 let t = viewStart.addingTimeInterval(Double(i) * 1800)
                 let onHour = Calendar.current.component(.minute, from: t) == 0
                 Text(Programme.clock.string(from: t))
-                    .font(.caption.weight(onHour ? .bold : .regular))
-                    .foregroundStyle(onHour ? .primary : .secondary)
+                    .font(.system(size: 22, weight: onHour ? .semibold : .regular))
+                    .foregroundStyle(onHour ? Color.white.opacity(0.85) : Look.dim)
                     .frame(width: 30 * LiveView.perMinute, alignment: .leading)
                     .fixedSize()
             }
@@ -205,13 +248,10 @@ struct LiveView: View {
     private func nowLine(height: CGFloat) -> some View {
         let minutes = now.timeIntervalSince(viewStart) / 60
         if minutes >= 0 && minutes <= spanMinutes {
-            let x = LiveView.tileWidth + LiveView.gap + CGFloat(minutes) * LiveView.perMinute
-            VStack(spacing: 0) {
-                Image(systemName: "arrowtriangle.down.fill").font(.caption).foregroundStyle(.red)
-                Rectangle().fill(Color.red).frame(width: 3)
-            }
-            .frame(height: height - 50)
-            .offset(x: x - 8, y: 50)
+            let x = Look.gutter - 8 + LiveView.tileWidth + LiveView.gap + CGFloat(minutes) * LiveView.perMinute
+            Rectangle().fill(Color.white.opacity(0.55)).frame(width: 3)
+                .frame(height: height - 54)
+                .offset(x: x - 1, y: 54)
             .allowsHitTesting(false)
         }
     }
@@ -330,34 +370,66 @@ func channelColor(_ id: String) -> Color {
     return Color(hue: Double(h % 360) / 360, saturation: 0.55, brightness: 0.36)
 }
 
+// A channel down the guide's left: its number, logo and name; white with
+// dark words when highlighted, as Fire TV's are.
 @MainActor
 struct ChannelTile: View {
     let channel: Channel
     var onPlay: () -> Void
     var onFavorite: () -> Void
+    var onFocus: () -> Void = {}
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: onPlay) {
             HStack(spacing: 16) {
-                Logo(channel: channel)
-                    .frame(width: 110, height: 64)
-                VStack(alignment: .leading, spacing: 2) {
-                    if channel.num > 0 {
-                        Text("\(channel.num)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Text(channel.name).font(.callout.weight(.semibold)).lineLimit(2)
+                Text(channel.num > 0 ? "\(channel.num)" : "")
+                    .font(.system(size: 20, weight: .medium)).monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+                    .opacity(0.6)
+                if channel.logo?.isEmpty == false {
+                    Logo(channel: channel).frame(width: 72, height: 44)
                 }
+                Text(channel.name).font(.system(size: 24, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if channel.favorite {
-                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                    Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(.yellow)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.card)
+        .buttonStyle(GuideStyle(live: false))
+        .focused($focused)
+        .onChange(of: focused) { if focused { onFocus() } }
         .contextMenu {
             Button(channel.favorite ? "Remove from Favorites" : "Add to Favorites", action: onFavorite)
+        }
+    }
+}
+
+// A guide cell: faint grey with a thin edge, the show on now a little
+// brighter, and white with dark words when highlighted.
+struct GuideStyle: ButtonStyle {
+    let live: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        GuideBody(configuration: configuration, live: live)
+    }
+
+    private struct GuideBody: View {
+        let configuration: ButtonStyleConfiguration
+        let live: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            configuration.label
+                .foregroundStyle(focused ? Look.ink : .white.opacity(live ? 0.95 : 0.7))
+                .background(shape.fill(focused ? Color.white : Color.white.opacity(live ? 0.09 : 0.05)))
+                .overlay(shape.strokeBorder(Color.white.opacity(focused ? 0 : 0.1), lineWidth: 2))
+                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.03 : 1))
+                .animation(Look.settle, value: focused)
         }
     }
 }
@@ -410,6 +482,8 @@ struct GuideRow: View {
             let from = max(a, start), to = min(b, end)
             let left = CGFloat(from.timeIntervalSince(start) / 60) * LiveView.perMinute
             let w = CGFloat(to.timeIntervalSince(from) / 60) * LiveView.perMinute
+            // The last minutes of a show cut off at the edge: too thin to read or pick.
+            if w < 90 && a < start { continue }
             out.append(Cell(index: i, show: p, gap: max(left - x, 0), width: w))
             x = left + w
         }
@@ -428,28 +502,25 @@ struct ShowCell: View {
 
     var body: some View {
         Button { onPlay?() } label: {
-            ZStack(alignment: .leading) {
-                tint.opacity(live ? 1 : 0.6)
-                if live && progress > 0 {
-                    Color.white.opacity(0.12).scaleEffect(x: progress, y: 1, anchor: .leading)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.callout.weight(.semibold)).lineLimit(2)
-                    HStack(spacing: 8) {
-                        if !times.isEmpty { Text(times).font(.caption2).foregroundStyle(.white.opacity(0.75)) }
-                        if live {
-                            Text("LIVE").font(.system(size: 14, weight: .heavy))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Color.red, in: RoundedRectangle(cornerRadius: 4))
-                        }
+            ZStack(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 24, weight: live ? .semibold : .regular)).lineLimit(1)
+                    if !times.isEmpty {
+                        Text(times).font(.system(size: 18)).lineLimit(1).opacity(0.6)
                     }
                 }
-                .padding(.horizontal, 14)
-                .opacity(live ? 1 : 0.8)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                if live && progress > 0 {
+                    GeometryReader { g in
+                        Capsule().fill(Color.white.opacity(0.35))
+                            .frame(width: max(g.size.width - 40, 0) * progress, height: 4)
+                            .offset(x: 20, y: g.size.height - 12)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.card)
+        .buttonStyle(GuideStyle(live: live))
     }
 }
 
@@ -462,7 +533,7 @@ struct Logo: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10).fill(channelColor(channel.id).opacity(0.9))
+            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().padding(8)
             } else {

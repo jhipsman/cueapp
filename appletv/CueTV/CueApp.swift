@@ -39,7 +39,15 @@ struct Root: View {
             case .profiles:
                 ProfilesView()
             case .ready:
+                #if DEBUG
+                if let shot = Shot.name {
+                    ShotScreen(name: shot)
+                } else {
+                    MainTabs()
+                }
+                #else
                 MainTabs()
+                #endif
             }
         }
     }
