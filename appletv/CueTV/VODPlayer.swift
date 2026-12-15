@@ -105,6 +105,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: opts))
             item.externalMetadata = metadata()
             watch(item, start: start)
+            Task { await chooseSubtitles(item) }
             let p = player ?? AVPlayer()
             p.replaceCurrentItem(with: item)
             if offset == 0 && start > 1 {
@@ -328,6 +329,22 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         return out
     }
 
+    // Settings' Subtitles: English or off as a film or episode starts
+    // (left to Apple TV otherwise). Swiping down still changes them.
+    private func chooseSubtitles(_ item: AVPlayerItem) async {
+        let want = PlaybackPrefs.subtitles
+        guard !want.isEmpty,
+              let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+        if want == "off" {
+            item.select(nil, in: group)
+            return
+        }
+        let options = AVMediaSelectionGroup.mediaSelectionOptions(from: group.options, filteredAndSortedAccordingToPreferredLanguages: [want])
+        if let pick = options.first(where: { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }) ?? options.first {
+            item.select(pick, in: group)
+        }
+    }
+
     // Files Apple's player opens as they are.
     static func applePlays(_ link: String) -> Bool {
         guard let path = URL(string: link)?.path.lowercased() else { return false }
@@ -371,5 +388,6 @@ struct VODPlayerScreen: View {
         }
         .task { await playback.start(cue: cue) }
         .onDisappear { playback.stop() }
+        .cueNotices()
     }
 }

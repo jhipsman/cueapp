@@ -8,8 +8,10 @@ import SwiftUI
 // 1920 points here).
 
 enum Look {
-    static let background = Color(red: 0.043, green: 0.043, blue: 0.047) // #0B0B0C graphite
-    static let panel = Color(red: 0.09, green: 0.09, blue: 0.098)        // #171719
+    // Graphite (#0B0B0C) and its panel (#171719), or the profile's theme
+    // background chosen in Watch's settings (Theme.swift).
+    static var background: Color { CueLook.backgroundColor }
+    static var panel: Color { CueLook.panelColor }
     static let dim = Color(red: 0.65, green: 0.66, blue: 0.68)           // #A6A8AE
     static let ink = Color(red: 0.043, green: 0.047, blue: 0.059)        // text on white
     static let gutter: CGFloat = 96
@@ -18,7 +20,7 @@ enum Look {
 }
 
 extension Color {
-    static let cueBackground = Look.background
+    static var cueBackground: Color { Look.background }
 }
 
 // Whatever a card wants to say when the highlight reaches it (Home's banner
@@ -195,6 +197,7 @@ struct FactsLine: View {
 // fading into the page on the left (where the words are) and below (where
 // the rows are), as on Fire TV.
 struct Backdrop: View {
+    @EnvironmentObject var cue: Cue
     let url: String?
     var width: CGFloat = 0.82
     var height: CGFloat = 0.8
@@ -203,6 +206,12 @@ struct Backdrop: View {
         GeometryReader { g in
             ZStack(alignment: .topTrailing) {
                 Look.background
+                // The theme's glow: the profile's colour from the top left,
+                // softer under a picture (Fire TV's AmbientBackground).
+                if CueLook.glowAmount > 0 {
+                    RadialGradient(colors: [cue.accentColor.opacity(min(0.18 * CueLook.glowAmount * (url == nil ? 1 : 0.75), 1)), .clear],
+                                   center: UnitPoint(x: 0.12, y: 0), startRadius: 0, endRadius: g.size.width * 0.6)
+                }
                 ZStack {
                     if let url {
                         Artwork(url: url, quiet: true)

@@ -27,7 +27,7 @@ struct ProfilesView: View {
                     } label: {
                         VStack(spacing: 16) {
                             Circle()
-                                .fill(Color(hex: p.theme?.accent ?? "") ?? avatarColor(p.avatar))
+                                .fill(Color(hex: p.theme?.accent ?? "") ?? Self.avatarColor(p.avatar))
                                 .frame(width: 180, height: 180)
                                 .overlay(face(p))
                             Text(p.name).font(.title3)
@@ -81,7 +81,7 @@ struct ProfilesView: View {
     }
 
     // A profile's picture (an avatar is "teal" or "teal/fox"), or its initial.
-    private static let pictures: [String: String] = [
+    static let pictures: [String: String] = [
         "fox": "🦊", "cat": "🐱", "dog": "🐶", "panda": "🐼", "koala": "🐨", "lion": "🦁", "frog": "🐸", "monkey": "🐵",
         "unicorn": "🦄", "octopus": "🐙", "penguin": "🐧", "owl": "🦉", "rocket": "🚀", "star": "⭐", "game": "🎮",
         "ball": "⚽", "pizza": "🍕", "alien": "👾",
@@ -97,7 +97,7 @@ struct ProfilesView: View {
         }
     }
 
-    private func avatarColor(_ avatar: String) -> Color {
+    static func avatarColor(_ avatar: String) -> Color {
         switch avatar.split(separator: "/").first.map(String.init) ?? "" {
         case "red": return .red
         case "orange": return .orange
