@@ -1807,11 +1807,16 @@ private fun GameSideView(s: GameSide, modifier: Modifier = Modifier) {
 // provider; with Live TV set up, picking a game plays the channel it's on.
 @Composable
 fun SportsScreen(api: CueApi, playback: Playback) {
-    var board by remember { mutableStateOf<SportsBoard?>(null) }
+    // The last scores at once (then fresh ones), and the channels as kept
+    // last time while the provider's list loads beside the games.
+    var board by remember { mutableStateOf(api.lastBoard) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var note by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        channels = runCatching { api.channels() }.getOrNull()?.takeIf { it.configured }?.channels ?: emptyList()
+        withContext(Dispatchers.IO) { api.savedChannels() }?.takeIf { it.configured }?.let { channels = it.channels }
+        runCatching { api.channels() }.getOrNull()?.takeIf { it.configured }?.let { channels = it.channels }
+    }
+    LaunchedEffect(Unit) {
         while (true) {
             runCatching { api.sportsBoard() }.onSuccess { board = it }.onFailure { if (board == null) note = it.message ?: "Couldn't load the games." }
             delay(60_000)
