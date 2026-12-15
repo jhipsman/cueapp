@@ -234,7 +234,10 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/live/lists/{id}` | signed in | PUT /api/live/lists/{id} {name?, items?}: renames the list and/or sets its channels, in order. |
 | GET | `/api/live/logo/{id}` | signed in | GET /api/live/logo/{id}: the channel's logo, through Cue (the page may only show pictures from a few places) and kept on disk for a week. |
 | GET | `/api/live/picks` | signed in | GET /api/live/picks?tz=<minutes east of UTC>: Tonight, the big shows starting this evening (7 to 11 pm, the viewer's time) on the main channels, one a channe... |
+| GET | `/api/live/planner` | signed in | GET /api/live/planner: the recordings (skipped episodes too), this profile's reminders, the repeats, and how many channels the provider plays at once. |
 | GET | `/api/live/play/{id}` | signed in | GET /api/live/play/{id}: where the channel plays. |
+| PUT | `/api/live/recording-rules` | signed in | PUT /api/live/recording-rules: start (or change) a repeat. |
+| DELETE | `/api/live/recording-rules/{id}` | signed in | DELETE /api/live/recording-rules/{id}: stop a repeat (what it scheduled that hasn't started goes too; what's recorded stays). |
 | GET | `/api/live/recordings` | signed in | GET /api/live/recordings: every recording, newest show first. |
 | PUT | `/api/live/recordings` | signed in | PUT /api/live/recordings {channelId, start, stop, title}: record a show (one on now starts at once). |
 | DELETE | `/api/live/recordings/{id}` | signed in | DELETE /api/live/recordings/{id}: cancel or delete a recording. |
@@ -795,4 +798,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-460 routes.
+463 routes.

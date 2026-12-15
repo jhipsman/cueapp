@@ -201,8 +201,10 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
     var open by remember { mutableStateOf<PlanLine?>(null) } // the line whose actions show
     var note by remember { mutableStateOf("") } // what just happened
     var refresh by remember { mutableStateOf(0) }
-    val listFocus = remember { FocusRequester() }
     val actionFocus = remember { FocusRequester() }
+    val tabFocus = remember { FocusRequester() }
+    val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
+    var back by remember { mutableStateOf<String?>(null) } // the line to highlight again when the actions close
 
     LaunchedEffect(refresh) {
         while (true) {
@@ -224,11 +226,17 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
             } catch (e: Exception) {
                 note = e.message ?: "That didn't work."
             }
+            back = open?.key
             open = null
             refresh++
         }
     }
-    BackHandler { if (open != null) open = null else close() }
+    BackHandler {
+        if (open != null) {
+            back = open?.key
+            open = null
+        } else close()
+    }
 
     val now = System.currentTimeMillis()
     val p = plan
@@ -245,8 +253,19 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
     }
     val clashes = p?.recordings.orEmpty().count { it.clash.isNotEmpty() && it.status != "skipped" && it.stop > now }
 
-    LaunchedEffect(open) {
-        if (open != null) runCatching { actionFocus.requestFocus() } else runCatching { listFocus.requestFocus() }
+    // The highlight: into the actions when they open; back on the line they
+    // were for when they close (or the first line, or the tabs when the
+    // list is empty), once the list is there.
+    val firstKey = lines.firstOrNull()?.key
+    LaunchedEffect(open, firstKey, tab) {
+        if (open != null) {
+            runCatching { actionFocus.requestFocus() }
+            return@LaunchedEffect
+        }
+        delay(50) // the list drawn first
+        val target = back?.takeIf { k -> lines.any { it.key == k } } ?: firstKey
+        val ok = target?.let { k -> rowFocus[k]?.let { f -> runCatching { f.requestFocus() }.isSuccess } } ?: false
+        if (!ok) runCatching { tabFocus.requestFocus() }
     }
 
     Row(Modifier.fillMaxSize()) {
@@ -261,9 +280,11 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
                         PlanTab.Recorded -> p?.recordings?.count { it.status == "done" }
                         PlanTab.Repeats -> p?.repeats?.size
                     }
-                    ChoiceTab(if (count != null && count > 0) "${t.label}  $count" else t.label, tab == t) {
+                    ChoiceTab(if (count != null && count > 0) "${t.label}  $count" else t.label, tab == t,
+                        modifier = if (tab == t) Modifier.focusRequester(tabFocus) else Modifier) {
                         tab = t
                         open = null
+                        back = null
                     }
                 }
             }
@@ -298,12 +319,13 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
                     }, fontSize = 15.sp, color = Dim,
                 )
                 else -> LazyColumn(
-                    Modifier.fillMaxWidth().focusRequester(listFocus),
+                    Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 40.dp, top = 4.dp, end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(lines, key = { it.key }) { line ->
-                        PlanRow(line, selected = open?.key == line.key) { open = line }
+                        val f = rowFocus.getOrPut(line.key) { FocusRequester() }
+                        PlanRow(line, selected = open?.key == line.key, modifier = Modifier.focusRequester(f)) { open = line }
                     }
                 }
             }
@@ -322,11 +344,11 @@ fun PlannerScreen(api: CueApi, play: (String) -> Unit, close: () -> Unit) {
 }
 
 @Composable
-private fun PlanRow(line: PlanLine, selected: Boolean, onClick: () -> Unit) {
+private fun PlanRow(line: PlanLine, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(72.dp),
+        modifier = modifier.fillMaxWidth().height(72.dp),
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = 1.02f),
         border = CardDefaults.border(
