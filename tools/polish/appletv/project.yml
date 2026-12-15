@@ -1,0 +1,53 @@
+# An Xcode project made only for the nightly polish run (XcodeGen builds it
+# in CI: `xcodegen generate` here). It builds the Apple TV app from
+# appletv/CueTV as it is, plus a UI test that walks through it with the
+# remote's buttons. appletv/CueTV.xcodeproj, the one people open, is left
+# alone; any file added to appletv/CueTV is picked up here as well.
+name: CueTVWalk
+options:
+  deploymentTarget:
+    tvOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  CueTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: ../../../appletv/CueTV
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: Cue
+        PRODUCT_BUNDLE_IDENTIFIER: me.cuetv.appletv
+        INFOPLIST_FILE: ../../../appletv/CueTV/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "3"
+  CueTVWalk:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: Walk
+    dependencies:
+      - target: CueTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.cuetv.appletv.walk
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CueTV
+        TARGETED_DEVICE_FAMILY: "3"
+schemes:
+  CueTVWalk:
+    build:
+      targets:
+        CueTV: all
+        CueTVWalk: [test]
+    test:
+      targets:
+        - CueTVWalk
