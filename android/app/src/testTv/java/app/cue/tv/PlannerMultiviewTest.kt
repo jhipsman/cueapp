@@ -50,6 +50,9 @@ class PlannerMultiviewTest {
             .putBoolean("lightMode", false)
             .commit()
         ctx.getSharedPreferences("multiview", Context.MODE_PRIVATE).edit().clear().commit()
+        // Light mode off (it's remembered for the whole run: another test may
+        // have worked it out as on), so Multiview may show more than two.
+        app.cue.tv.home.LightMode.set(ctx, false)
         File("build/screens").mkdirs()
     }
 
