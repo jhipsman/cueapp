@@ -5,6 +5,7 @@ import { api, type FavoriteTeam, type GuideGame, type SportsAnswer, type SportsG
 import Icon from '../components/Icon'
 import ChannelLogo from './ChannelLogo'
 import { liveHref } from './LivePage'
+import { gameKey, setPinnedGame, usePinned } from './PinnedScore'
 
 // Sports on Live TV: the next big game on top (with the teams, the live
 // score, and where it's on), then the games on now and coming up. The
@@ -103,7 +104,10 @@ export default function SportsHub({ page }: { page?: boolean } = {}) {
             <h3>{label}</h3>
             <div className="wx-sports-row">
               {list.slice(0, 30).map((g) => (
-                <GameCard key={`${g.league}-${g.id}`} g={g} onWatch={() => open(g)} />
+                <div key={`${g.league}-${g.id}`} className="wx-sports-game-wrap">
+                  <GameCard g={g} onWatch={() => open(g)} />
+                  <PinButton g={g} />
+                </div>
               ))}
             </div>
           </div>
@@ -171,8 +175,25 @@ function BigGame({ g, onWatch }: { g: SportsGame; onWatch: () => void }) {
             <Icon name="play" size={16} /> {live ? 'Watch' : 'Go to channel'}
           </button>
         )}
+        <PinButton g={g} wide />
       </div>
     </div>
+  )
+}
+
+// Pins a game's score to the corner of every page (or unpins it).
+function PinButton({ g, wide }: { g: SportsGame; wide?: boolean }) {
+  const pinned = usePinned() === gameKey(g)
+  return (
+    <button
+      className={wide ? `wx-btn small${pinned ? ' on' : ''}` : `wx-sports-pin${pinned ? ' on' : ''}`}
+      onClick={() => setPinnedGame(pinned ? '' : gameKey(g))}
+      aria-pressed={pinned}
+      title={pinned ? 'Unpin the score' : 'Pin the score to the corner, even while you watch'}
+      aria-label={pinned ? `Unpin ${g.title}` : `Pin ${g.title}'s score`}
+    >
+      📌{wide ? (pinned ? ' Pinned' : ' Pin score') : ''}
+    </button>
   )
 }
 

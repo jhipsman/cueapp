@@ -135,6 +135,8 @@ export interface LiveChannel {
   category: string
   logo?: string
   favorite: boolean
+  hidden?: boolean // this profile hid it: it waits under Hidden
+  favPos?: number // its place in the profile's Favourites, from 1
   catchupDays?: number // days back the provider keeps it (catch-up)
   now?: LiveProgramme
   next?: LiveProgramme
@@ -2635,6 +2637,13 @@ export const api = {
   saveWatchProgress: (body: { kind: WatchKind; tmdbId: number; season?: number; episode?: number; position: number; duration: number }) =>
     put<null>('/watch/progress', body),
   forgetWatchProgress: (kind: WatchKind, tmdbId: number) => del<null>(`/watch/progress/${kind}/${tmdbId}`),
+  // One episode marked watched (saved as played to its end) or not watched again.
+  setEpisodeWatched: (tmdbId: number, season: number, episode: number, runtimeMin: number | undefined, on: boolean) => {
+    const secs = Math.max((runtimeMin ?? 0) * 60, 60)
+    return on
+      ? put<null>('/watch/progress', { kind: 'tv', tmdbId, season, episode, position: secs, duration: secs })
+      : del<null>(`/watch/progress/tv/${tmdbId}?season=${season}&episode=${episode}`)
+  },
   // Off Continue Watching (where you were is kept; watching again brings it back).
   hideFromContinue: (kind: WatchKind, tmdbId: number) => del<null>(`/watch/continue/${kind}/${tmdbId}`),
   // Phone alerts (web push): Cue's key, turning them on and off for this
@@ -2715,6 +2724,11 @@ export const api = {
   liveChannels: () => get<LiveChannels>('/live/channels'),
   liveGuide: (ids: string[], from: number, hours: number) =>
     get<LiveGuide>(`/live/guide?ids=${encodeURIComponent(ids.join(','))}&from=${Math.floor(from / 1000)}&hours=${hours}`),
+  // Hides a channel from every list (it waits under Hidden), or shows it again.
+  setLiveHidden: (id: string, on: boolean) =>
+    on ? put<null>(`/live/hidden/${encodeURIComponent(id)}`) : del<null>(`/live/hidden/${encodeURIComponent(id)}`),
+  // The profile's Favourites in the order given.
+  setLiveFavoriteOrder: (ids: string[]) => put<null>('/live/favorites-order', { ids }),
   setLiveFavorite: (id: string, on: boolean) =>
     on ? put<{ favorite: boolean }>(`/live/favorites/${encodeURIComponent(id)}`) : del<{ favorite: boolean }>(`/live/favorites/${encodeURIComponent(id)}`),
   // Sports on Live TV: games on now and in the next day, the next big game

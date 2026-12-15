@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import CueWordmark from '../components/CueWordmark'
 import Screensaver from './Screensaver'
+import PinnedScore from './PinnedScore'
 import TVRemote from './TVRemote'
 import ComingSoon from './ComingSoon'
 import Tour from './Tour'
@@ -64,6 +65,7 @@ export default function WatchApp() {
         <ProfileGate />
         <Screensaver />
         <Tour />
+        <PinnedScore />
         <Routes>
         <Route path="who" element={<WhoIsWatching />} />
         <Route path="profiles" element={<ManageProfiles />} />

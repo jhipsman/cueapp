@@ -284,6 +284,18 @@ function Episodes({
   }, [tmdbId, season])
 
   const eps = loaded?.season === season ? loaded.eps : null
+  // Marks episodes watched (or not): here at once, then on the server.
+  function mark(list: WatchEpisode[], on: boolean) {
+    const changing = list.filter((e) => !!e.finished !== on && e.aired)
+    if (!changing.length) return
+    const keys = new Set(changing.map((e) => e.episode))
+    setLoaded((l) => l && { ...l, eps: l.eps.map((e) => (keys.has(e.episode) ? { ...e, finished: on, progress: on ? 1 : 0 } : e)) })
+    void (async () => {
+      for (const e of changing) await api.setEpisodeWatched(tmdbId, e.season, e.episode, e.runtime ?? undefined, on).catch(() => {})
+    })()
+  }
+  const aired = eps?.filter((e) => e.aired) ?? []
+  const allWatched = aired.length > 0 && aired.every((e) => e.finished)
   return (
     <>
       <div className="wx-seasons">
@@ -300,13 +312,18 @@ function Episodes({
         ) : (
           <span className="wx-dim">{seasons[0].name}</span>
         )}
+        {aired.length > 0 && (
+          <button className="wx-btn small" onClick={() => mark(aired, !allWatched)}>
+            <Icon name="check" size={15} /> {allWatched ? 'Mark season unwatched' : 'Mark season watched'}
+          </button>
+        )}
       </div>
       {eps === null && <div className="wx-skeleton" style={{ height: 300 }} />}
       {eps && eps.length === 0 && <p className="wx-dim">TMDB has no episodes for this season yet.</p>}
       <div className="wx-episodes">
         {eps?.map((e) => (
+          <div key={e.episode} className="wx-ep-wrap">
           <button
-            key={e.episode}
             className={`wx-ep${e.aired ? '' : ' unaired'}`}
             disabled={!e.aired}
             onClick={() => navigate(playHref('tv', tmdbId, e.season, e.episode))}
@@ -328,6 +345,18 @@ function Episodes({
               {e.overview && <p>{e.overview}</p>}
             </div>
           </button>
+          {e.aired && (
+            <button
+              className={`wx-ep-mark${e.finished ? ' on' : ''}`}
+              onClick={() => mark([e], !e.finished)}
+              aria-pressed={!!e.finished}
+              title={e.finished ? 'Watched (click to mark not watched)' : 'Mark watched'}
+              aria-label={e.finished ? `Mark episode ${e.episode} not watched` : `Mark episode ${e.episode} watched`}
+            >
+              <Icon name="check" size={16} />
+            </button>
+          )}
+          </div>
         ))}
       </div>
     </>
