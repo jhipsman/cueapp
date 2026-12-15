@@ -130,6 +130,8 @@ private struct GuideGame: Decodable {
 @MainActor
 struct SportsView: View {
     @EnvironmentObject var cue: Cue
+    // The game pinned on this Apple TV ("league-id"): its score stays in the corner.
+    @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var board: SportsBoard?
     @State private var problem = ""
     @State private var playing: Channel?
@@ -143,11 +145,15 @@ struct SportsView: View {
                         Text("Sports").font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4)
                         if let g = b.big {
                             BigGame(game: g) { watch(g) }.padding(.horizontal, Look.gutter)
+                                .contextMenu { pinButton(g) }
                         }
                         Text(said.isEmpty ? " " : said).font(.system(size: 22)).foregroundStyle(Look.dim)
                             .padding(.leading, Look.gutter + 4)
                         row("On Now", b.now.filter { $0.id != b.big?.id })
                         row("Coming Up", b.soon.filter { $0.id != b.big?.id })
+                        Text(pinned.isEmpty ? "Press and hold a game to pin its score to the corner, even while you watch." : "Press and hold the pinned game to unpin it.")
+                            .font(.system(size: 18)).foregroundStyle(Look.dim.opacity(0.7))
+                            .padding(.leading, Look.gutter + 4)
                         Text(b.source == "guide" ? "Games from your TV guide (ESPN couldn't be reached)." : "Schedules and scores from ESPN.")
                             .font(.system(size: 18)).foregroundStyle(Look.dim.opacity(0.7))
                             .padding(.leading, Look.gutter + 4)
@@ -196,6 +202,12 @@ struct SportsView: View {
         }
     }
 
+    private func pinButton(_ g: SportsGame) -> some View {
+        Button(g.id == pinned ? "Unpin Score" : "Pin Score to the Corner") {
+            pinned = g.id == pinned ? "" : g.id
+        }
+    }
+
     private func watch(_ g: SportsGame) {
         if let ch = g.channel { playing = ch; return }
         let name = g.title.isEmpty ? "This game" : g.title
@@ -209,7 +221,10 @@ struct SportsView: View {
                     .padding(.leading, Look.gutter + 4)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 32) {
-                        ForEach(games) { g in GameTile(game: g) { watch(g) } }
+                        ForEach(games) { g in
+                            GameTile(game: g, pinned: g.id == pinned) { watch(g) }
+                                .contextMenu { pinButton(g) }
+                        }
                     }
                     .padding(.horizontal, Look.gutter)
                     .padding(.vertical, 24)
@@ -301,12 +316,14 @@ private struct BigGame: View {
 // A game in a row: the two teams with their scores, and when and where.
 private struct GameTile: View {
     let game: SportsGame
+    var pinned = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 12) {
-                Text((game.favorite ? "★ " : "") + game.leagueName).font(.system(size: 18, weight: .heavy)).opacity(0.6)
+                Text((pinned ? "PINNED · " : "") + (game.favorite ? "★ " : "") + game.leagueName).font(.system(size: 18, weight: .heavy))
+                    .opacity(pinned ? 1 : 0.6)
                 if let away = game.away, let home = game.home {
                     line(away)
                     line(home)
@@ -334,5 +351,59 @@ private struct GameTile: View {
             Spacer(minLength: 8)
             if let s = t.score, !s.isEmpty { Text(s).font(.system(size: 30, weight: .heavy)).monospacedDigit() }
         }
+    }
+}
+
+// The pinned game's score, small, in the top right corner of every screen
+// and the players. Read again every 45 seconds (Cue keeps the answer, so it
+// costs little); once the game is gone from the board twice in a row (it's
+// over), it unpins itself. Never takes the highlight.
+struct PinnedScoreView: View {
+    static let key = "pinnedGame"
+    @EnvironmentObject var cue: Cue
+    @AppStorage(PinnedScoreView.key) private var pinned = ""
+    @State private var game: SportsGame?
+
+    var body: some View {
+        Group {
+            if !pinned.isEmpty, let g = game {
+                HStack(spacing: 12) {
+                    if g.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
+                    Text(line(g)).font(.system(size: 22, weight: .bold)).monospacedDigit()
+                    Text(g.when).font(.system(size: 20, weight: .medium)).opacity(0.7)
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 22).padding(.vertical, 12)
+                .background(Color.black.opacity(0.82), in: Capsule())
+                .padding(.top, 40).padding(.trailing, 60)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .allowsHitTesting(false)
+        .focusable(false)
+        .task(id: pinned) {
+            game = nil
+            guard !pinned.isEmpty else { return }
+            var missing = 0
+            while !Task.isCancelled {
+                if let b: SportsBoard = try? await cue.get("/api/live/sports") {
+                    if let g = ([b.big].compactMap { $0 } + b.now + b.soon).first(where: { $0.id == pinned }) {
+                        withAnimation { game = g }
+                        missing = 0
+                    } else {
+                        missing += 1
+                        if missing >= 2 { pinned = ""; return }
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+            }
+        }
+    }
+
+    private func line(_ g: SportsGame) -> String {
+        guard let a = g.away, let h = g.home else { return g.title }
+        let sa = a.score ?? "", sh = h.score ?? ""
+        return sa.isEmpty && sh.isEmpty ? "\(a.label) at \(h.label)" : "\(a.label) \(sa) – \(sh) \(h.label)"
     }
 }

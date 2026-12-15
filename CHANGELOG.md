@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **Apple TV catches up on Live TV, Sports and shows.** Press and hold a channel for its options: **Add to Favorites** (or remove), **Move Up / Move Down in Favorites** (kept in that order for the profile), and **Hide This Channel** (it waits under a **Hidden** tab, where the same menu shows it again). On Sports, press and hold a game to **pin its score** to the top right corner of every screen and both players; it unpins itself when the game is over. On a show's page, press and hold an episode to **mark it watched** (or not), and **Mark Season Watched** does the whole season.
 - **Pin a game's score (Fire TV / Google TV).** On Sports, hold OK on a game to pin it: its score and clock stay in the top right corner of every screen, the player too, updated every 45 seconds. It unpins itself when the game is over, or hold OK on it again.
 - **Sleep timer on Fire TV / Google TV.** More › **Sleep timer** stops the player after 15 minutes to 2 hours. A minute before, it says so, and any button keeps you watching.
 - **Mark episodes watched on Fire TV / Google TV.** On a show's page, hold OK on an episode to mark it watched, or not watched again; **Mark season watched** beside the seasons does the whole season at once (`DELETE /api/watch/progress/tv/{id}?season=&episode=` forgets one episode).

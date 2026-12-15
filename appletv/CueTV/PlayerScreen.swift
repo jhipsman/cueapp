@@ -35,6 +35,7 @@ struct PlayerScreen: View {
             } else if player == nil {
                 LoadingMark()
             }
+            PinnedScoreView()
         }
         .task { await start() }
         .onAppear { cue.liveOpen += 1 }

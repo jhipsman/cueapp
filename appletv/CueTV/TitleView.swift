@@ -158,6 +158,13 @@ struct TitleView: View {
                     Button(s.name) { season = s.number }
                         .buttonStyle(ChoiceStyle(selected: season == s.number, accent: cue.accentColor))
                 }
+                // The whole season watched (or not) at once.
+                if !episodes.isEmpty {
+                    let all = episodes.allSatisfy { $0.finished == true }
+                    Button(all ? "Mark Season Unwatched" : "Mark Season Watched") { markSeason(!all) }
+                        .buttonStyle(PillStyle(primary: false))
+                        .padding(.leading, 16)
+                }
             }
             .padding(.horizontal, Look.gutter - 8)
             .padding(.vertical, 12)
@@ -173,6 +180,9 @@ struct TitleView: View {
                     EpisodeCard(episode: e) {
                         cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: e.season, episode: e.episode,
                                                   title: t.title, subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: -1)
+                    }
+                    .contextMenu {
+                        Button(e.finished == true ? "Mark as Not Watched" : "Mark as Watched") { mark([e], e.finished != true) }
                     }
                 }
             }
@@ -219,6 +229,24 @@ struct TitleView: View {
             problem = error.localizedDescription
         }
     }
+
+    // Marks episodes watched (or not), here at once and on the server.
+    private func mark(_ list: [WatchEpisode], _ on: Bool) {
+        let changing = list.filter { ($0.finished == true) != on }
+        for e in changing {
+            if let i = episodes.firstIndex(where: { $0.season == e.season && $0.episode == e.episode }) {
+                episodes[i].finished = on
+                episodes[i].progress = on ? 1 : nil
+            }
+        }
+        Task {
+            for e in changing {
+                try? await cue.setEpisodeWatched(tmdbId, season: e.season, episode: e.episode, runtime: e.runtime, on)
+            }
+        }
+    }
+
+    private func markSeason(_ on: Bool) { mark(episodes, on) }
 
     private func loadEpisodes() async {
         guard kind == "tv", season > 0 || title?.seasons?.contains(where: { $0.number == 0 }) == true else { return }

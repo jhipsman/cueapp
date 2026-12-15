@@ -36,6 +36,7 @@ struct LiveView: View {
 
     static let favorites = "★"
     static let all = "*"
+    static let hiddenGroup = "hidden"
     static let perMinute: CGFloat = 10 // points of timeline a minute
     static let rowHeight: CGFloat = 88
     static let tileWidth: CGFloat = 380
@@ -141,16 +142,30 @@ struct LiveView: View {
         let count: Int
     }
 
+    // The channels this profile hasn't hidden.
+    private var visible: [Channel] { channels.filter { $0.hidden != true } }
+
+    // Favorites in the profile's own order (Move up / Move down keeps it).
+    private var favoriteList: [Channel] {
+        func place(_ c: Channel) -> Int { if let p = c.favPos, p > 0 { return p }; return Int.max }
+        // (Swift's sort isn't stable: the list's own order breaks ties.)
+        return visible.filter(\.favorite).enumerated()
+            .sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }
+            .map(\.element)
+    }
+
     private func makeGroups() -> [ChannelGroup] {
         var out: [ChannelGroup] = []
-        let favs = channels.filter(\.favorite).count
+        let favs = favoriteList.count
         if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
-        out.append(ChannelGroup(id: LiveView.all, name: "All", count: channels.count))
+        out.append(ChannelGroup(id: LiveView.all, name: "All", count: visible.count))
         var counts: [String: Int] = [:]
-        for c in channels { counts[c.category, default: 0] += 1 }
+        for c in visible { counts[c.category, default: 0] += 1 }
         for c in categories where counts[c.id, default: 0] > 0 {
             out.append(ChannelGroup(id: c.id, name: c.name, count: counts[c.id, default: 0]))
         }
+        let hidden = channels.filter { $0.hidden == true }.count
+        if hidden > 0 { out.append(ChannelGroup(id: LiveView.hiddenGroup, name: "Hidden", count: hidden)) }
         return out
     }
 
@@ -177,9 +192,10 @@ struct LiveView: View {
     private var shown: [Channel] {
         let list: [Channel]
         switch group {
-        case LiveView.favorites: list = channels.filter(\.favorite)
-        case LiveView.all, "": list = channels
-        default: list = channels.filter { $0.category == group }
+        case LiveView.favorites: list = favoriteList
+        case LiveView.hiddenGroup: list = channels.filter { $0.hidden == true }
+        case LiveView.all, "": list = visible
+        default: list = visible.filter { $0.category == group }
         }
         return Array(list.prefix(LiveView.maxRows))
     }
@@ -200,8 +216,11 @@ struct LiveView: View {
                     .frame(height: 44)
                     ForEach(rows) { ch in
                         HStack(spacing: LiveView.gap) {
-                            ChannelTile(channel: ch) { playing = ch } onFavorite: { Task { await toggleFavorite(ch) } }
+                            ChannelTile(channel: ch, inFavorites: group == LiveView.favorites) { playing = ch }
+                                onFavorite: { Task { await toggleFavorite(ch) } }
                                 onFocus: { spot = (ch, ch.now) }
+                                onHide: { Task { await toggleHidden(ch) } }
+                                onMove: { by in Task { await moveFavorite(ch, by: by) } }
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
                             GuideRow(channel: ch, shows: guide[ch.id] ?? [], start: viewStart, end: viewEnd, now: now,
                                      focus: $focusedShow) { playing = ch }
@@ -340,10 +359,33 @@ struct LiveView: View {
         }
     }
 
+    private func toggleHidden(_ ch: Channel) async {
+        let on = ch.hidden != true
+        if (try? await cue.setHidden(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
+            channels[i].hidden = on
+            groups = makeGroups()
+            if !groups.contains(where: { $0.id == group }) { group = LiveView.all }
+            rows = shown
+        }
+    }
+
+    // Moves a channel up (-1) or down (1) in Favorites, kept for the profile.
+    private func moveFavorite(_ ch: Channel, by: Int) async {
+        var order = favoriteList
+        guard let i = order.firstIndex(where: { $0.id == ch.id }), order.indices.contains(i + by) else { return }
+        order.swapAt(i, i + by)
+        for (n, c) in order.enumerated() {
+            if let j = channels.firstIndex(where: { $0.id == c.id }) { channels[j].favPos = n + 1 }
+        }
+        rows = shown
+        try? await cue.setFavoriteOrder(order.map(\.id))
+    }
+
     private func toggleFavorite(_ ch: Channel) async {
         let on = !ch.favorite
         if (try? await cue.setFavorite(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
             channels[i].favorite = on
+            if on { channels[i].favPos = (channels.compactMap(\.favPos).max() ?? 0) + 1 }
             groups = makeGroups()
             rows = shown
         }
@@ -375,9 +417,12 @@ func channelColor(_ id: String) -> Color {
 @MainActor
 struct ChannelTile: View {
     let channel: Channel
+    var inFavorites = false
     var onPlay: () -> Void
     var onFavorite: () -> Void
     var onFocus: () -> Void = {}
+    var onHide: () -> Void = {}
+    var onMove: (Int) -> Void = { _ in }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -404,6 +449,11 @@ struct ChannelTile: View {
         .onChange(of: focused) { if focused { onFocus() } }
         .contextMenu {
             Button(channel.favorite ? "Remove from Favorites" : "Add to Favorites", action: onFavorite)
+            if inFavorites {
+                Button("Move Up in Favorites") { onMove(-1) }
+                Button("Move Down in Favorites") { onMove(1) }
+            }
+            Button(channel.hidden == true ? "Show This Channel Again" : "Hide This Channel", action: onHide)
         }
     }
 }

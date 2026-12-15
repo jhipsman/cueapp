@@ -274,6 +274,18 @@ final class Cue: ObservableObject {
         let _: Empty? = try? await send("PUT", "/api/watch/progress", body: body)
     }
 
+    // An episode marked watched (saved as played to its end) or not watched again.
+    func setEpisodeWatched(_ id: Int, season: Int, episode: Int, runtime: Int?, _ on: Bool) async throws {
+        if on {
+            let secs = Double(max((runtime ?? 0) * 60, 60))
+            let body: [String: Any] = ["kind": "tv", "tmdbId": id, "season": season, "episode": episode, "position": secs, "duration": secs]
+            let _: Empty? = try await send("PUT", "/api/watch/progress", body: body)
+        } else {
+            let _: Empty? = try await send("DELETE", "/api/watch/progress/tv/\(id)?season=\(season)&episode=\(episode)", body: nil)
+        }
+        homeChanges += 1
+    }
+
     func setInList(_ kind: String, _ id: Int, _ on: Bool) async throws {
         let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/list/\(kind)/\(id)", body: nil)
     }
@@ -336,6 +348,16 @@ final class Cue: ObservableObject {
     }
 
     func play(_ id: String) async throws -> LivePlay { try await get("/api/live/play/\(escape(id))") }
+
+    // Hides a channel from every list (it waits under Hidden), or shows it again.
+    func setHidden(_ id: String, _ on: Bool) async throws {
+        let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/live/hidden/\(escape(id))", body: nil)
+    }
+
+    // This profile's Favorites in the order given.
+    func setFavoriteOrder(_ ids: [String]) async throws {
+        let _: Empty? = try await send("PUT", "/api/live/favorites-order", body: ["ids": ids])
+    }
 
     func setFavorite(_ id: String, _ on: Bool) async throws {
         let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/live/favorites/\(escape(id))", body: nil)
