@@ -334,7 +334,13 @@ class CueApi(ctx: Context, val server: String) {
         get() = prefs.getString("live-country", null)
         set(v) { prefs.edit().putString("live-country", v).apply() }
     /** The Sports tab: ESPN's games (none when Cue reads them from the TV guide instead). */
-    suspend fun sportsBoard(): SportsBoard {
+    /** The games as last read, shown at once the next time Sports or Live TV opens. */
+    @Volatile var lastBoard: SportsBoard? = null
+        private set
+
+    suspend fun sportsBoard(): SportsBoard = readBoard().also { lastBoard = it }
+
+    private suspend fun readBoard(): SportsBoard {
         val o = obj("/api/live/sports")
         if (o.optString("source") != "espn") return SportsBoard(null, emptyList(), emptyList())
         fun side(t: JSONObject?): GameSide {

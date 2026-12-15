@@ -136,6 +136,13 @@ class FocusMemory {
     var key: String? = null
     private val requesters = HashMap<String, FocusRequester>()
     fun requester(k: String): FocusRequester = requesters.getOrPut(k) { FocusRequester() }
+    // Where the page and its rows were scrolled, kept while a title is open
+    // over the page: coming back, the card the highlight was on is already
+    // laid out, so it goes straight back to it (it used to land on the
+    // first row while the page started again from the top).
+    val page = androidx.compose.foundation.lazy.LazyListState()
+    private val rows = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+    fun row(k: String) = rows.getOrPut(k) { androidx.compose.foundation.lazy.LazyListState() }
     fun restore(fallback: String?): Boolean {
         val k = key ?: fallback ?: return false
         return runCatching { requester(k).requestFocus() }.isSuccess
@@ -233,7 +240,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
 
 // A row's name and its cards, sideways.
 @Composable
-fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, onClick: (Tile) -> Unit) {
+fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepPlace: Boolean = false, onClick: (Tile) -> Unit) {
     val wide = row.key == "continue" || row.key == "new-episodes"
     Column(Modifier.padding(bottom = 14.dp)) {
         Text(row.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, bottom = 2.dp))
@@ -242,6 +249,7 @@ fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, onCli
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotSpec) {
         LazyRow(
             modifier = Modifier.keepRowFocus(),
+            state = if (keepPlace) memory.row(row.key) else androidx.compose.foundation.lazy.rememberLazyListState(),
             // Room above and below for a card's lift and shadow.
             contentPadding = PaddingValues(horizontal = Gutter, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),

@@ -12,7 +12,7 @@ func (s *Server) liveRoutes(member, admin, releases, manage, play, subs routeGro
 	play.HandleFunc("GET /api/live/channels", s.handleLiveChannels)
 	play.HandleFunc("GET /api/live/guide", s.handleLiveGuide)
 	play.HandleFunc("GET /api/live/search", s.handleLiveSearch)
-	play.HandleFunc("GET /api/live/sports", s.handleLiveSports)
+	play.HandleFunc("GET /api/live/sports", s.handleLiveSportsKept)
 	play.HandleFunc("GET /api/live/sports/teams", s.handleSportsTeams)
 	play.HandleFunc("PUT /api/live/sports/teams/{league}/{id}", s.handleSportsTeam)
 	play.HandleFunc("DELETE /api/live/sports/teams/{league}/{id}", s.handleSportsTeam)

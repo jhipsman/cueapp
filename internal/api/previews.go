@@ -474,9 +474,9 @@ func (s *Server) makePreview(ctx context.Context, header http.Header, want previ
 	}
 	// A video whose length is far from the title's is a different video with
 	// the same name: no clip from it (it plays by itself).
-	if want := s.expectedLength(ctx, want); want > 0 {
-		if info, err := probeFile(ctx, link); err == nil && !lengthMatches(info.Duration, want) {
-			return fmt.Errorf("the version is %.0f minutes long, the title %.0f: not cutting a clip from what's likely another video", info.Duration/60, want/60)
+	if length := s.expectedLength(ctx, want); length > 0 {
+		if info, err := probeFile(ctx, link); err == nil && !episodeLengthMatches(want.kind, info.Duration, length) {
+			return fmt.Errorf("the version is %.0f minutes long, the title %.0f: not cutting a clip from what's likely another video", info.Duration/60, length/60)
 		}
 	}
 	return cutPreview(ctx, link, want, s.previewDir())
@@ -514,6 +514,17 @@ func lengthMatches(got, want float64) bool {
 		return true
 	}
 	return math.Abs(got-want) <= max(600, want/4)
+}
+
+// episodeLengthMatches is lengthMatches, but an episode may also run up to
+// two and a half times TMDB's length: a pilot or a finale is often a double
+// episode (JAG's and Crime Story's first are 90-odd minutes), and TMDB often
+// gives every episode the series' usual length.
+func episodeLengthMatches(kind string, got, want float64) bool {
+	if lengthMatches(got, want) {
+		return true
+	}
+	return kind == "tv" && got > want && got <= want*2.5+600
 }
 
 // cutPreview cuts the clip for want from link into dir.

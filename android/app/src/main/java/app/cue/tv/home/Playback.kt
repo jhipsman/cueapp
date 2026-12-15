@@ -187,7 +187,8 @@ class Playback(
         scope.launch {
             note = "Tuning in…"
             try {
-                val p = api.livePlay(ch.id)
+                // The preview already asked for this channel: no second wait.
+                val p = LiveResolved.fresh(ch.id) ?: api.livePlay(ch.id)
                 val direct = p.optString("direct")
                 val url = direct.ifEmpty { api.server + p.optString("url") }
                 val channels = JSONArray()

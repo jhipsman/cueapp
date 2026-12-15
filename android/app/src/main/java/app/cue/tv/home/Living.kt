@@ -234,35 +234,46 @@ fun Screensaver(api: CueApi, slides: List<SaverSlide>) {
 // rested on it a moment, fading in at its first picture (the logo shows
 // until then). It stops whenever this screen isn't in front, so the full
 // player never shares the TV's video decoder with it.
+//
+// One player for the whole preview: moving to another channel changes what
+// it plays instead of making a new one, so the TV never runs two decoders
+// at once (a Fire TV Stick struggles with that) and the next channel comes
+// up sooner. Place it outside any per-channel animation.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     if (!trailersFit(ctx)) return
-    var url by remember(ch.id) { mutableStateOf<String?>(null) }
-    var shown by remember(ch.id) { mutableStateOf(false) }
-    LaunchedEffect(ch.id) {
-        delay(1100)
-        url = runCatching { api.livePlay(ch.id).optString("direct").ifEmpty { null } }.getOrNull()
+    var shown by remember { mutableStateOf(false) }
+    val player = remember {
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
+            // Starts with a second of picture, as the full player does for live.
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 20_000, 1_000, 2_500).build())
+            .build().apply {
+                volume = 0f
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onRenderedFirstFrame() { shown = true }
+                })
+            }
     }
-    val u = url ?: return
-    val player = remember(u) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
-            volume = 0f
-            setMediaItem(androidx.media3.common.MediaItem.fromUri(u))
-            addListener(object : androidx.media3.common.Player.Listener {
-                override fun onRenderedFirstFrame() { shown = true }
-            })
-            prepare()
-            playWhenReady = true
-        }
+    LaunchedEffect(ch.id) {
+        shown = false
+        player.stop()
+        player.clearMediaItems()
+        delay(700)
+        val answer = runCatching { api.livePlay(ch.id) }.getOrNull() ?: return@LaunchedEffect
+        LiveResolved.keep(ch.id, answer)
+        val u = answer.optString("direct").ifEmpty { null } ?: return@LaunchedEffect
+        player.setMediaItem(androidx.media3.common.MediaItem.fromUri(u))
+        player.prepare()
+        player.playWhenReady = true
     }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(player, owner) {
         val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> { player.stop(); shown = false }
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> { player.prepare(); player.playWhenReady = true }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (player.mediaItemCount > 0) { player.prepare(); player.playWhenReady = true }
                 else -> {}
             }
         }
@@ -272,7 +283,7 @@ fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
             player.release()
         }
     }
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "live-preview")
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 400 else 120), label = "live-preview")
     AndroidView(
         factory = { c ->
             androidx.media3.ui.PlayerView(c).apply {
@@ -285,6 +296,22 @@ fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
         },
         modifier = modifier.graphicsLayer { this.alpha = alpha },
     )
+}
+
+// The last channel the preview looked up (its stream addresses), so OK on
+// it opens the full player without asking Cue again.
+object LiveResolved {
+    private var id = ""
+    private var answer: org.json.JSONObject? = null
+    private var at = 0L
+
+    fun keep(channel: String, a: org.json.JSONObject) {
+        id = channel; answer = a; at = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /** The answer for this channel when it's under half a minute old. */
+    fun fresh(channel: String): org.json.JSONObject? =
+        answer?.takeIf { id == channel && android.os.SystemClock.elapsedRealtime() - at < 30_000 }
 }
 
 // ---- Up next ----

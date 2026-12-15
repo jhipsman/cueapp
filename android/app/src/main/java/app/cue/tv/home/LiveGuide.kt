@@ -77,6 +77,12 @@ private val CellGap = 4.dp
 private val RowHeight = 44.dp
 private val LiveRed = Color(0xFFE5484D)
 
+// The guide as read so far, for as long as the app runs.
+private object GuideKept {
+    var shows: Map<String, List<GuideShow>> = emptyMap()
+    val asked = HashSet<String>()
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
@@ -89,7 +95,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     var country by remember { mutableStateOf<String?>(null) } // "" is every country
     var picking by remember { mutableStateOf(false) } // the tabs list the countries
     var find by remember { mutableStateOf("") } // a game no channel was matched to: channels showing it
-    var board by remember { mutableStateOf(SportsBoard(null, emptyList(), emptyList())) }
+    var board by remember { mutableStateOf(api.lastBoard ?: SportsBoard(null, emptyList(), emptyList())) }
     // The time now, a minute at a time: the guide's line and the shows' progress follow it.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -163,9 +169,23 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // Tonight: the guide opens at the evening's first show.
     val evening = picks.tonight.minOfOrNull { it.second }?.takeIf { group == "tonight" && it > now }
     val start = (evening ?: now) - (evening ?: now) % HALF_HOUR
-    var guide by remember { mutableStateOf<Map<String, List<GuideShow>>>(emptyMap()) }
-    LaunchedEffect(shown, start) {
-        runCatching { api.guide(shown.map { it.id }, start, 3) }.getOrNull()?.let { guide = guide + it }
+    // What the guide has read, kept while the app runs: coming back to Live
+    // TV shows it at once. Only channels and hours not asked for yet are
+    // fetched (Live TV opening used to read every channel two or three
+    // times as the list settled, redrawing every row each time).
+    var guide by remember { mutableStateOf(GuideKept.shows) }
+    val ids = remember(shown) { shown.map { it.id } }
+    LaunchedEffect(ids, start) {
+        delay(120) // the list often changes twice as Live TV opens: ask once
+        val need = ids.filter { GuideKept.asked.add("$it@$start") }
+        if (need.isEmpty()) return@LaunchedEffect
+        val fetched = runCatching { api.guide(need, start, 3) }.getOrNull()
+        if (fetched == null) {
+            need.forEach { GuideKept.asked.remove("$it@$start") } // ask again next time
+            return@LaunchedEffect
+        }
+        guide = guide + fetched
+        GuideKept.shows = guide
     }
 
     // The channel the highlight is on, for the top.
@@ -264,9 +284,10 @@ private fun GuideHero(api: CueApi, ch: Channel, shows: List<GuideShow>?, now: Lo
             AnimatedContent(targetState = ch, contentKey = { it.id }, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }, label = "live-picture") { c ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ChannelLogo(api, c, Modifier.size(180.dp, 100.dp))
-                    LivePreview(api, c, Modifier.fillMaxSize())
                 }
             }
+            // One preview for every channel, over the logo (it fades in at its picture).
+            LivePreview(api, ch, Modifier.fillMaxSize())
             // Fading into the page, to the left and at the bottom.
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.35f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
