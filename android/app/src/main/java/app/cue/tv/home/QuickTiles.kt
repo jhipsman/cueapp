@@ -55,8 +55,9 @@ val LocalOpenPage = compositionLocalOf<(Int) -> Unit> { {} }
 
 // Home's quick tiles, one press from anywhere on the page: the channel last
 // watched ("Jump back in", playing at once), then big tiles for Live TV,
-// Movies, Shows and My List. Plain glass cards with a white edge when
-// highlighted, so they sit quietly under the banner.
+// Movies, Shows, My List and the Planner (recordings and reminders). Plain
+// glass cards with a white edge when highlighted, so they sit quietly under
+// the banner.
 @Composable
 fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: () -> Unit) {
     val ctx = LocalContext.current
@@ -97,6 +98,12 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
             item(key = "movies") { PageTile(memory, "tiles/movies", app.cue.tv.R.drawable.ic_nav_movies, "Movies", "Browse movies") { open(2) } }
             item(key = "shows") { PageTile(memory, "tiles/shows", app.cue.tv.R.drawable.ic_nav_shows, "Shows", "Browse shows") { open(1) } }
             item(key = "list") { PageTile(memory, "tiles/list", app.cue.tv.R.drawable.ic_nav_mylist, "My List", "Saved for later") { open(5) } }
+            // Recordings and reminders (the Planner), when there's Live TV.
+            if (live != null) item(key = "planner") {
+                PageTile(memory, "tiles/planner", app.cue.tv.R.drawable.ic_cue_calendar, "Planner", "Recordings and reminders") {
+                    ctx.startActivity(android.content.Intent(ctx, PlannerActivity::class.java))
+                }
+            }
         }
     }
 }
