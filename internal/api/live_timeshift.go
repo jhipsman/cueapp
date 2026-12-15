@@ -24,7 +24,7 @@ import (
 
 // Pausing and going back in live TV. While a channel plays, Cue's server
 // keeps its last half hour (up to two hours; Settings > Live TV): ffmpeg
-// copies the provider's stream, unchanged, into four-second pieces and a
+// copies the provider's stream, unchanged, into two-second pieces and a
 // playlist that keeps the newest of them, which players take as a live
 // stream they can pause and move back in. The player plays that, not the
 // provider's stream, so it's still one connection to the provider.
@@ -36,10 +36,14 @@ import (
 // pieces are deleted when it stops.
 
 const (
-	timeshiftDefault  = 30  // minutes, when the owner hasn't said
-	timeshiftMaxMins  = 120 // the most the owner can choose
-	timeshiftMax      = 2   // copies running at once
-	timeshiftPiece    = 4   // seconds a piece
+	timeshiftDefault = 30  // minutes, when the owner hasn't said
+	timeshiftMaxMins = 120 // the most the owner can choose
+	timeshiftMax     = 2   // copies running at once
+	// Two-second pieces: a channel starts sooner (the player waits for the
+	// first piece) and "live" is closer to live (players sit three pieces
+	// behind). A channel whose keyframes are further apart still gets
+	// longer pieces, since copied video can only be cut at a keyframe.
+	timeshiftPiece    = 2 // seconds a piece
 	timeshiftIdle     = 2 * time.Minute
 	timeshiftFirst    = 20 * time.Second // how long the first piece may take
 	timeshiftQuickRun = 20 * time.Second // a copy that stops sooner than this failed
@@ -164,7 +168,7 @@ func (s *Server) handleLiveTimeshift(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			giveUp()
 			return
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(100 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
 			giveUp()
@@ -280,7 +284,11 @@ func (s *Server) timeshiftRun(ctx context.Context, ss *timeshiftSession, link st
 		}
 		cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
 			"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10",
-			"-user_agent", "Cue", "-i", link,
+			"-user_agent", "Cue",
+			// Two seconds to work out what's in the stream, not ffmpeg's five:
+			// that wait is part of every channel start.
+			"-analyzeduration", "2000000",
+			"-i", link,
 			"-map", "0:v:0?", "-map", "0:a?", "-c", "copy", "-dn", "-sn",
 			"-f", "hls", "-hls_time", strconv.Itoa(timeshiftPiece), "-hls_list_size", strconv.Itoa(pieces),
 			"-hls_delete_threshold", "2", "-hls_flags", flags,

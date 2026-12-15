@@ -100,7 +100,7 @@ class TimeShift(private val server: () -> String, private val token: () -> Strin
     companion object {
         private const val KEEP_MS = 30_000L
         // ExoPlayer sits this far behind the newest piece when "at live"
-        // (three four-second pieces).
-        const val LIVE_OFFSET_SLACK = 12_000L
+        // (three two-second pieces).
+        const val LIVE_OFFSET_SLACK = 6_000L
     }
 }
