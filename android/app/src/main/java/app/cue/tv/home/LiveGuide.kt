@@ -61,6 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.focus.focusRequester
 
@@ -153,7 +154,14 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // The channel last watched on this TV leads the list (when it's in it),
     // so Live TV opens on it, playing at the top.
     val lastId = remember { LastChannel.get(ctx) }
-    val shown = remember(l, here, group, find, picks) {
+    // Filters (above the guide): "4K" or "HD" pictures, one language, only
+    // channels with a guide, A to Z.
+    var picture by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("") }
+    var withGuide by remember { mutableStateOf(false) }
+    var az by remember { mutableStateOf(false) }
+    val languages = remember(here) { here.mapNotNull { it.language.ifEmpty { null } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8) }
+    val shown = remember(l, here, group, find, picks, picture, language, withGuide, az) {
         val list = when {
             find.isNotEmpty() -> real.filter { it.name.contains(find, true) || it.now?.title?.contains(find, true) == true }
             group == "★" -> favorites
@@ -164,9 +172,15 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
             group == "*" || group.isEmpty() -> here
             else -> here.filter { it.topic == group }
         }.distinctBy { it.id }
-        val last = list.firstOrNull { it.id == lastId }
+        // The filters: the picture, the language, only channels with a guide, A to Z.
+        val list2 = list.filter { c ->
+            (picture.isEmpty() || c.quality == picture || (picture == "HD" && c.quality == "4K")) &&
+                (language.isEmpty() || c.language == language) &&
+                (!withGuide || c.now != null)
+        }.let { l2 -> if (az) l2.sortedBy { it.name.lowercase() } else l2 }
+        val last = list2.firstOrNull { it.id == lastId }
         val ownOrder = group.startsWith("list:") || group == "you" || group == "tonight" || group == "★" || group == "hidden"
-        (if (last != null && find.isEmpty() && !ownOrder) listOf(last) + (list - last) else list).take(300)
+        (if (last != null && find.isEmpty() && !ownOrder && !az) listOf(last) + (list2 - last) else list2).take(300)
     }
     val countryName = l.countries.firstOrNull { it.first == place }?.second ?: "Every country"
     // Back closes the country tabs, or the search for a game, first.
@@ -299,7 +313,15 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
                     onEarlier = { if (shift > -24 * 2 * HALF_HOUR) shift -= 2 * HALF_HOUR },
                     onLater = { if (shift < 48 * 2 * HALF_HOUR) shift += 2 * HALF_HOUR },
                     onNow = { shift = 0L },
-                    onZoom = { hours = when (hours) { 2 -> 4; 4 -> 6; else -> 2 } })
+                    onZoom = { hours = when (hours) { 2 -> 4; 4 -> 6; else -> 2 } },
+                    filters = {
+                        GuideButton(if (picture.isEmpty()) "Any picture" else "$picture only", { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } }, bright = picture.isNotEmpty())
+                        if (languages.size > 1) GuideButton(language.ifEmpty { "Any language" }, {
+                            language = (listOf("") + languages).let { all -> all[(all.indexOf(language) + 1) % all.size] }
+                        }, bright = language.isNotEmpty())
+                        GuideButton(if (withGuide) "With a guide" else "All channels", { withGuide = !withGuide }, bright = withGuide)
+                        GuideButton(if (az) "A–Z" else "Usual order", { az = !az }, bright = az)
+                    })
                 Gap(6.dp)
                 CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -471,14 +493,18 @@ private fun showTimes(s: GuideShow, now: Long): String {
 // zoomed out).
 @Composable
 private fun GuideRuler(start: Long, window: Long, area: Dp, now: Long, shifted: Boolean, hours: Int,
-                       onEarlier: () -> Unit, onLater: () -> Unit, onNow: () -> Unit, onZoom: () -> Unit) {
+                       onEarlier: () -> Unit, onLater: () -> Unit, onNow: () -> Unit, onZoom: () -> Unit,
+                       filters: @Composable () -> Unit = {}) {
     Column {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(dayName(start, now), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.width(NameWidth - 6.dp))
             GuideButton("‹  Earlier", onEarlier)
             GuideButton("Later  ›", onLater)
             if (shifted) GuideButton("Back to now", onNow, bright = true)
             GuideButton("$hours hours", onZoom)
+            Spacer(Modifier.width(10.dp))
+            filters()
         }
         Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(NameWidth + CellGap))

@@ -619,15 +619,31 @@ data class Channel(
     val rank: Int = 1, // 0 the big networks … 4 adult: the order lists start in
     // This profile hid it (it shows only under Hidden); its place in Favorites, from 1.
     val hidden: Boolean = false, val favPos: Int = 0,
+    // The channel's language ("English") and the provider's own name (where
+    // the picture's quality shows: "UK: BBC One FHD").
+    val language: String = "", val raw: String = "",
 ) {
+    // The picture, from the provider's name: "4K", "HD" (FHD and HD) or "".
+    val quality: String get() {
+        val n = (raw.ifEmpty { name }).uppercase()
+        return when {
+            UHD_NAME.containsMatchIn(n) -> "4K"
+            HD_NAME.containsMatchIn(n) -> "HD"
+            else -> ""
+        }
+    }
+
     companion object {
         // Shown by its plain name ("ESPN" for "US ★ ESPN FHD").
         fun from(o: JSONObject) = Channel(o.optString("id"), o.optInt("num"), o.str("clean") ?: o.optString("name"), o.optString("category"),
             o.str("logo"), o.optBoolean("favorite"), Show.from(o.optJSONObject("now")), Show.from(o.optJSONObject("next")),
             o.optString("country"), o.optString("topic"), o.optString("copyOf").isNotEmpty(), o.optBoolean("divider"), o.optInt("rank", 1),
-            o.optBoolean("hidden"), o.optInt("favPos"))
+            o.optBoolean("hidden"), o.optInt("favPos"), o.optString("language"), o.optString("raw"))
     }
 }
+
+private val UHD_NAME = Regex("""\b(4K|UHD|2160P?)\b""")
+private val HD_NAME = Regex("""\b(FHD|HD|1080P?|720P?|HEVC)\b""")
 
 data class LiveList(val id: Long, val name: String, val items: List<String>)
 
