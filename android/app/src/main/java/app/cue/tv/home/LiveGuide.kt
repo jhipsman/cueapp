@@ -264,9 +264,10 @@ private fun GuideHero(api: CueApi, ch: Channel, shows: List<GuideShow>?, now: Lo
             AnimatedContent(targetState = ch, contentKey = { it.id }, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }, label = "live-picture") { c ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ChannelLogo(api, c, Modifier.size(180.dp, 100.dp))
-                    LivePreview(api, c, Modifier.fillMaxSize())
                 }
             }
+            // One preview for every channel, over the logo (it fades in at its picture).
+            LivePreview(api, ch, Modifier.fillMaxSize())
             // Fading into the page, to the left and at the bottom.
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.35f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
