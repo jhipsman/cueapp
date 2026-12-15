@@ -45,7 +45,7 @@ const (
 type recorderState struct {
 	mu      sync.Mutex
 	running map[int64]context.CancelFunc
-	started bool // interrupted recordings were looked at
+	started bool      // interrupted recordings were looked at
 	rulesAt time.Time // when the repeats were last applied
 }
 
