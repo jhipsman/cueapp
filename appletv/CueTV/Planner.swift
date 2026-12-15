@@ -465,9 +465,9 @@ struct PlannerView: View {
 }
 
 struct PlanRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
+    func makeBody(configuration: Configuration) -> some View { PlanRowBody(configuration: configuration) }
 
-    private struct Body: View {
+    private struct PlanRowBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isFocused) private var focused
 

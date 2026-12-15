@@ -459,9 +459,9 @@ struct MultiviewView: View {
 struct TileStyle: ButtonStyle {
     let accent: Color
 
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, accent: accent) }
+    func makeBody(configuration: Configuration) -> some View { TileBody(configuration: configuration, accent: accent) }
 
-    private struct Body: View {
+    private struct TileBody: View {
         let configuration: ButtonStyleConfiguration
         let accent: Color
         @Environment(\.isFocused) private var focused
