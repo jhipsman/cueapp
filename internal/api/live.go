@@ -1253,23 +1253,35 @@ func (s *Server) handleLiveReminders(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.applyFollows(pid)
-	list, err := s.WatchRepo.LiveReminders(pid, time.Now())
+	out, err := s.reminderViews(pid)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load your reminders.")
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// reminderView is a reminder with its channel's name and logo.
+type reminderView struct {
+	watch.LiveReminder
+	Channel string `json:"channel"`
+	Logo    string `json:"logo,omitempty"`
+}
+
+// reminderViews is the profile's reminders (follows applied first), soonest
+// first.
+func (s *Server) reminderViews(pid int64) ([]reminderView, error) {
+	s.applyFollows(pid)
+	list, err := s.WatchRepo.LiveReminders(pid, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	s.live.mu.Lock()
 	byID := s.live.byID
 	s.live.mu.Unlock()
-	type item struct {
-		watch.LiveReminder
-		Channel string `json:"channel"`
-		Logo    string `json:"logo,omitempty"`
-	}
-	out := make([]item, 0, len(list))
+	out := make([]reminderView, 0, len(list))
 	for _, rem := range list {
-		it := item{LiveReminder: rem}
+		it := reminderView{LiveReminder: rem}
 		if ch, ok := byID[rem.StreamID]; ok {
 			it.Channel = ch.Name
 			if ch.Logo != "" {
@@ -1278,7 +1290,7 @@ func (s *Server) handleLiveReminders(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, it)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // PUT /api/live/reminders {channelId, start, stop, title}: remind this

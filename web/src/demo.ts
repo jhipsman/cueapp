@@ -610,6 +610,30 @@ const liveChannel = (i: number) => {
     next: { title: next, desc: OV, start: isoIn(i % 2 ? 1 : 0.5), stop: isoIn(2) },
   }
 }
+// The recordings Planner: a match that clashes with a repeat's film, a
+// reminder, a skipped episode, a repeat of each kind and one recorded.
+const plannerDemo = () => {
+  const ch = (i: number) => liveChannel(i)
+  const rec = (id: number, i: number, title: string, from: number, to: number, status: string, extra: Record<string, unknown> = {}) => ({
+    id, channelId: ch(i).id, channel: ch(i).name, title, start: isoIn(from), stop: isoIn(to), status, size: status === 'done' ? 1_900_000_000 : 0,
+    padBefore: 60, padAfter: 120, ...extra,
+  })
+  return {
+    recordings: [
+      rec(1, 2, 'Football: Harbor City at Northfield', 1, 4, 'scheduled', { padAfter: 1800, clash: 'Overlaps Night Harbor, and your provider plays 1 channel at a time, so not all of them will record.' }),
+      rec(2, 4, 'Night Harbor', 2, 4, 'scheduled', { ruleId: 1, clash: 'Overlaps Football: Harbor City at Northfield, and your provider plays 1 channel at a time, so not all of them will record.' }),
+      rec(3, 0, 'Evening Report', 24, 25, 'skipped', { ruleId: 2 }),
+      rec(4, 0, 'Evening Report', -24, -23, 'done', { ruleId: 2 }),
+    ],
+    reminders: [{ channelId: ch(5).id, channel: ch(5).name, title: 'Saturday Toons', start: isoIn(0.5), stop: isoIn(1.5), switch: true }],
+    repeats: [
+      { id: 1, kind: 'show', title: 'Night Harbor', channelId: ch(4).id, channel: ch(4).name, anyChannel: true, days: 127, padBefore: 60, padAfter: 120, next: isoIn(2), coming: 1 },
+      { id: 2, kind: 'slot', title: '', channelId: ch(0).id, channel: ch(0).name, anyChannel: false, days: 62, time: '18:00', minutes: 60, padBefore: 60, padAfter: 300, next: isoIn(48), coming: 1 },
+    ],
+    connections: 1,
+    canRecord: true,
+  }
+}
 const liveGuideDemo = (ids: string[]) => {
   const programmes: Record<string, { title: string; desc: string; start: string; stop: string }[]> = {}
   for (const id of ids) {
@@ -696,6 +720,8 @@ function watchDemo(p: string, u: URL): unknown {
       }
     case p === '/api/live/guide':
       return liveGuideDemo((u.searchParams.get('ids') ?? '').split(','))
+    case p === '/api/live/planner':
+      return plannerDemo()
     case p === '/api/live/sports':
       return sportsDemo()
     case p === '/api/live/search': {

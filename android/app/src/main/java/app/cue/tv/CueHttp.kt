@@ -21,6 +21,22 @@ object CueHttp {
         null
     }
 
+    /** Sends body to server + path with method; the JSON answer (an error's
+     *  too: {"error": …}), or null when the server can't be reached. */
+    fun send(server: String, method: String, path: String, profileToken: String, body: JSONObject): JSONObject? = try {
+        val h = open(server, path, profileToken)
+        h.requestMethod = method
+        h.doOutput = true
+        h.setRequestProperty("Content-Type", "application/json")
+        h.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = h.responseCode
+        val text = (if (code in 200..299) h.inputStream else h.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        h.disconnect()
+        runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+    } catch (_: Exception) {
+        null
+    }
+
     /** A connection to server + path, signed in as this TV and profile. */
     fun open(server: String, path: String, profileToken: String): HttpURLConnection {
         val h = URL(server + path).openConnection() as HttpURLConnection

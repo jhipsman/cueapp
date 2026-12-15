@@ -9,7 +9,7 @@ import ChannelLogo from './ChannelLogo'
 import { PeekInfo, peekStore } from './GuidePeek'
 import { recentChannels, rememberChannel, useLiveStream } from './liveStream'
 import { useReminders } from './reminders'
-import RecordingsList from './RecordingsList'
+import Planner from './Planner'
 import { useRecordings } from './recordings'
 import { Spinner } from './parts'
 import { useProfiles } from './profiles'
@@ -872,6 +872,18 @@ export default function LivePage() {
                   </button>
                 )}
                 {recordButton(picked.channel.id, picked.show)}
+                <button
+                  className="wx-btn small"
+                  title="Record it every time it airs, even if it moves channel (see Recordings)"
+                  onClick={() =>
+                    void api
+                      .addRecordingRule({ kind: 'show', title: picked.show.title, channelId: picked.channel.id })
+                      .then(() => recs.reload())
+                      .catch((e) => window.alert(e instanceof Error ? e.message : String(e)))
+                  }
+                >
+                  <Icon name="refresh" size={16} /> Every episode
+                </button>
                 <button className="wx-btn small" onClick={() => setPlaying(picked.channel.id)}>
                   <Icon name="play" size={16} /> Watch {picked.channel.name} now
                 </button>
@@ -935,7 +947,7 @@ export default function LivePage() {
         </label>
 
         <div className="wx-live-main">
-          {cat === 'recordings' && <RecordingsList list={recs.list} onRemove={(id) => void recs.remove(id)} />}
+          {cat === 'recordings' && <Planner channels={data.channels ?? []} onChange={recs.reload} />}
           {guideFirst && cat !== 'all' && (
             <div className="wx-live-catalog" role="group" aria-label="Channel group">
               {guideFirst && (

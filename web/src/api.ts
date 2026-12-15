@@ -585,10 +585,41 @@ export interface LiveRecording {
   title: string
   start: string
   stop: string
-  status: 'scheduled' | 'recording' | 'done' | 'failed'
+  status: 'scheduled' | 'recording' | 'done' | 'failed' | 'skipped'
   size: number
   problem?: string
   logo?: string
+  padBefore?: number // seconds it starts early
+  padAfter?: number // seconds it runs on late
+  ruleId?: number // the repeat it came from
+  clash?: string // why it may not record (overlaps too many others)
+}
+
+// A repeat: a show every time it airs, or a channel's time slot on the days
+// picked (days: bit 0 Sunday ... bit 6 Saturday).
+export interface RecordingRule {
+  id: number
+  kind: 'show' | 'slot'
+  title: string
+  channelId: string
+  channel: string
+  anyChannel: boolean
+  days: number
+  time?: string // slot: HH:MM
+  minutes?: number
+  tz?: string
+  padBefore: number
+  padAfter: number
+  next?: string
+  coming: number
+}
+
+export interface LivePlanner {
+  recordings: LiveRecording[]
+  reminders: LiveReminder[]
+  repeats: RecordingRule[]
+  connections: number // channels the provider plays at once
+  canRecord: boolean
 }
 
 // safari says the browser is Safari (or any iPhone or iPad browser, all
@@ -2706,7 +2737,15 @@ export const api = {
     get<LivePlay>(`/live/catchup/${encodeURIComponent(id)}?start=${Math.floor(start / 1000)}&stop=${Math.floor(stop / 1000)}`),
   liveReminders: () => get<LiveReminder[]>('/live/reminders'),
   liveRecordings: () => get<LiveRecording[]>('/live/recordings'),
-  addLiveRecording: (r: { channelId: string; start: string; stop: string; title: string }) => put<LiveRecording>('/live/recordings', r),
+  addLiveRecording: (r: { channelId: string; start: string; stop: string; title: string; earlyMin?: number; lateMin?: number }) =>
+    put<LiveRecording>('/live/recordings', r),
+  livePlanner: () => get<LivePlanner>('/live/planner'),
+  addRecordingRule: (
+    r:
+      | { kind: 'show'; title: string; channelId?: string; anyChannel?: boolean; earlyMin?: number; lateMin?: number }
+      | { kind: 'slot'; channelId: string; days: number; time: string; minutes: number; tz?: string; title?: string; earlyMin?: number; lateMin?: number },
+  ) => put<RecordingRule>('/live/recording-rules', r),
+  removeRecordingRule: (id: number) => del<null>(`/live/recording-rules/${id}`),
   removeLiveRecording: (id: number) => del<null>(`/live/recordings/${id}`),
   playLiveRecording: (id: number) =>
     get<{ url: string; title: string; channel: string; start: string; convert?: string }>(`/live/recordings/${id}/play`),

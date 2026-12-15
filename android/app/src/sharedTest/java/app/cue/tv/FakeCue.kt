@@ -152,6 +152,30 @@ class FakeCue : Dispatcher() {
             .put(JSONObject().put("key", "family").put("title", "Family movie night").put("blurb", "Rated G or PG, and well liked.")))
         .put("franchises", JSONArray().put(JSONObject().put("id", 10).put("name", "Star Wars")))
 
+    // The recordings Planner: one recording that clashes, one recorded, a
+    // skipped episode of a repeat, a reminder and two repeats.
+    private fun planner(): JSONObject {
+        fun rec(id: Int, ch: String, name: String, title: String, from: Double, to: Double, status: String, rule: Int = 0, clash: String = "") =
+            JSONObject().put("id", id).put("channelId", ch).put("channel", name).put("title", title).put("start", iso(from)).put("stop", iso(to))
+                .put("status", status).put("size", if (status == "done") 1_800_000_000L else 0).put("padBefore", 60).put("padAfter", 120)
+                .put("ruleId", rule).put("clash", clash)
+        return JSONObject()
+            .put("recordings", JSONArray()
+                .put(rec(1, "c2", "Sports One", "NFL Football: Bills at Chiefs", 1.0, 4.0, "scheduled", clash = "Overlaps Night Harbor, and your provider plays 1 channel at a time, so not all of them will record."))
+                .put(rec(2, "c5", "Cinema One", "Night Harbor", 2.0, 4.0, "scheduled", rule = 1, clash = "Overlaps NFL Football: Bills at Chiefs, and your provider plays 1 channel at a time, so not all of them will record."))
+                .put(rec(3, "c0", "News 24", "Evening Report", 26.0, 27.0, "skipped", rule = 2))
+                .put(rec(4, "c0", "News 24", "Evening Report", -22.0, -21.0, "done", rule = 2)))
+            .put("reminders", JSONArray().put(JSONObject().put("channelId", "c4").put("channel", "Cartoon Club").put("title", "Saturday Toons")
+                .put("start", iso(0.75)).put("stop", iso(1.5))))
+            .put("repeats", JSONArray()
+                .put(JSONObject().put("id", 1).put("kind", "show").put("title", "Night Harbor").put("channelId", "c5").put("channel", "Cinema One")
+                    .put("anyChannel", true).put("days", 127).put("padBefore", 60).put("padAfter", 120).put("next", iso(2.0)).put("coming", 1))
+                .put(JSONObject().put("id", 2).put("kind", "slot").put("title", "").put("channelId", "c0").put("channel", "News 24")
+                    .put("anyChannel", false).put("days", 62).put("time", "18:00").put("minutes", 60).put("padBefore", 60).put("padAfter", 300)
+                    .put("next", iso(26.0)).put("coming", 1)))
+            .put("connections", 1).put("canRecord", true)
+    }
+
     private fun ok(body: Any) = MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body.toString())
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -197,6 +221,7 @@ class FakeCue : Dispatcher() {
                 .put("forYou", JSONArray().put(JSONObject().put("channel", JSONObject().put("id", "c2")).put("onNow", true)))
                 .put("tonight", JSONArray().put(JSONObject().put("channel", JSONObject().put("id", "c5"))
                     .put("show", JSONObject().put("title", "Night Harbor").put("start", iso(2.0)).put("stop", iso(4.0))))))
+            path == "/api/live/planner" -> ok(planner())
             path == "/api/live/guide" -> ok(guide(request.requestUrl?.queryParameter("ids").orEmpty().split(",")))
             path == "/api/parties" -> ok(JSONArray())
             path.startsWith("/api/live/") -> ok(JSONArray())

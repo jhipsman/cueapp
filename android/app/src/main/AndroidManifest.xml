@@ -76,6 +76,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The Planner: recordings, reminders and repeats. -->
+        <activity
+            android:name=".home.PlannerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:exported="false" />
+
         <activity
             android:name=".MultiviewActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
