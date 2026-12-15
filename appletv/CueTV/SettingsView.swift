@@ -21,7 +21,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .account: return "Profile, server, sign-in"
-        case .playback: return Infuse.installed ? "Subtitles, Infuse" : "Subtitles"
+        case .playback: return "Subtitles, MKV files"
         case .about: return "Version, how Cue works"
         }
     }
