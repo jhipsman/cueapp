@@ -1283,6 +1283,16 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         items(t.seasons.distinctBy { it.number }, key = { it.number }) { s ->
                             ChoiceTab(s.name, selected = s.number == season) { season = s.number }
                         }
+                        // The whole season watched (or not) at once.
+                        if (episodes.isNotEmpty()) item(key = "season-watched") {
+                            val all = episodes.all { it.finished }
+                            Pill(if (all) "Mark season unwatched" else "Mark season watched", modifier = Modifier.padding(start = 10.dp)) {
+                                val on = !all
+                                val list = episodes
+                                episodes = list.map { it.copy(finished = on, progress = if (on) 1.0 else null) }
+                                scope.launch { for (e in list) if (e.finished != on) runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
+                            }
+                        }
                     }
                 }
                 item { Text("Hold OK on an episode to mark it watched", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp)) }
