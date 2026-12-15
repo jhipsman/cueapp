@@ -6,7 +6,7 @@ import { recordingSize } from './recordings'
 import { savedTheme } from './theme'
 import { onTV, tvRemote } from './tv'
 
-function when(iso: string): string {
+export function when(iso: string): string {
   const d = new Date(iso)
   const today = new Date()
   const day =
@@ -23,6 +23,7 @@ const STATUS: Record<LiveRecording['status'], string> = {
   recording: 'Recording now',
   done: 'Recorded',
   failed: "Didn't record",
+  skipped: 'Skipped',
 }
 
 // playRecording opens a finished recording: the TV app's own player on a

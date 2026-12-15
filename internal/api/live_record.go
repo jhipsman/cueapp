@@ -23,19 +23,20 @@ import (
 )
 
 // Live TV recording: Cue records a show on the server, from just before it
-// starts to a couple of minutes after it ends, and keeps it to watch later.
+// starts to a couple of minutes after it ends (each recording's padding;
+// the Planner, live_planner.go, sets more), and keeps it to watch later.
 // ffmpeg copies the provider's stream as it comes (a dropped stream is
 // picked up again in a new piece); at the end the pieces are joined into an
 // MP4 with AAC sound, which browsers and the TV app play and seek.
 // Recording uses one of the provider's connections while it runs.
 
 var (
-	recordLate  = 2 * time.Minute  // kept this long after the show (tests shorten it)
+	recordLate  = 2 * time.Minute  // kept this long after the show by default (tests shorten it)
 	recordRetry = 10 * time.Second // before asking for a dropped stream again
 )
 
 const (
-	recordEarly      = 60 * time.Second // started this long before the show
+	recordEarly      = 60 * time.Second // started this long before the show by default
 	recordKeep       = 30 * 24 * time.Hour
 	recordMinFree    = 3 << 30 // no recording starts with less free space than this
 	recordSealPrefix = "cue-rec:"
@@ -45,6 +46,7 @@ type recorderState struct {
 	mu      sync.Mutex
 	running map[int64]context.CancelFunc
 	started bool // interrupted recordings were looked at
+	rulesAt time.Time // when the repeats were last applied
 }
 
 func (s *Server) recordingsDir() string { return filepath.Join(s.cfg.ConfigDir, "recordings") }
@@ -66,7 +68,7 @@ func (s *Server) recordingsJob(ctx context.Context) {
 		// piece), else finish with what was recorded.
 		if list, err := s.WatchRepo.InterruptedRecordings(); err == nil {
 			for _, rec := range list {
-				if rec.Stop.Add(recordLate).After(now) {
+				if rec.Until().After(now) {
 					_ = s.WatchRepo.SetRecordingState(rec.ID, watch.RecScheduled, "", 0, "")
 				} else {
 					s.finishRecording(context.WithoutCancel(ctx), rec)
@@ -79,7 +81,18 @@ func (s *Server) recordingsJob(ctx context.Context) {
 			_ = s.WatchRepo.SetRecordingState(rec.ID, watch.RecFailed, "", 0, "Cue wasn't running while it was on.")
 		}
 	}
-	due, err := s.WatchRepo.RecordingsDue(now.Add(recordEarly), now)
+	_ = s.WatchRepo.ClearSkipped(now)
+	// The repeats, every few minutes (and as soon as one is set).
+	s.recorder.mu.Lock()
+	rulesDue := now.Sub(s.recorder.rulesAt) > rulesEvery
+	if rulesDue {
+		s.recorder.rulesAt = now
+	}
+	s.recorder.mu.Unlock()
+	if rulesDue {
+		s.applyRecordingRules(now)
+	}
+	due, err := s.WatchRepo.RecordingsDue(now)
 	if err != nil {
 		slog.Warn("live tv: recordings due", "err", err)
 		return
@@ -130,7 +143,7 @@ func (s *Server) record(ctx context.Context, rec watch.Recording) {
 	_ = s.WatchRepo.SetRecordingState(rec.ID, watch.RecRecording, "", 0, "")
 	slog.Info("live tv: recording", "title", rec.Title, "channel", rec.Channel)
 
-	end := rec.Stop.Add(recordLate)
+	end := rec.Until()
 	quickFails := 0
 	for ctx.Err() == nil && time.Until(end) > 5*time.Second {
 		ch, c, err := s.liveChannelByID(ctx, rec.StreamID)
@@ -264,6 +277,9 @@ func (s *Server) removeRecording(rec watch.Recording) {
 type recordingView struct {
 	watch.Recording
 	Logo string `json:"logo,omitempty"`
+	// Clash: why it may not record (it overlaps more recordings than the
+	// provider plays at once).
+	Clash string `json:"clash,omitempty"`
 }
 
 // GET /api/live/recordings: every recording, newest show first.
@@ -276,18 +292,7 @@ func (s *Server) handleLiveRecordings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the recordings.")
 		return
 	}
-	s.live.mu.Lock()
-	byID := s.live.byID
-	s.live.mu.Unlock()
-	out := make([]recordingView, 0, len(list))
-	for _, rec := range list {
-		v := recordingView{Recording: rec}
-		if ch, ok := byID[rec.StreamID]; ok && ch.Logo != "" {
-			v.Logo = "/api/live/logo/" + url.PathEscape(ch.ID)
-		}
-		out = append(out, v)
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, s.recordingViews(list))
 }
 
 // PUT /api/live/recordings {channelId, start, stop, title}: record a show
@@ -297,7 +302,12 @@ func (s *Server) handleAddLiveRecording(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var req watch.LiveReminder
+	var req struct {
+		watch.LiveReminder
+		// Minutes to start early and run on late (left out: 1 and 2).
+		EarlyMin *int `json:"earlyMin"`
+		LateMin  *int `json:"lateMin"`
+	}
 	if err := decodeJSON(r, &req); err != nil || req.StreamID == "" || len(req.StreamID) > 64 || req.Start.IsZero() || !req.Stop.After(req.Start) {
 		writeError(w, http.StatusBadRequest, "Which show? (channelId, start, stop and title)")
 		return
@@ -321,13 +331,19 @@ func (s *Server) handleAddLiveRecording(w http.ResponseWriter, r *http.Request) 
 	if len(title) > 300 {
 		title = title[:300]
 	}
-	rec, err := s.WatchRepo.AddRecording(watch.Recording{ProfileID: pid, StreamID: req.StreamID, Channel: name, Title: title, Start: req.Start, Stop: req.Stop})
+	before, after, ok := recordingPadding(req.EarlyMin, req.LateMin)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Start up to 30 minutes early and run on up to 2 hours late.")
+		return
+	}
+	rec, err := s.WatchRepo.AddRecording(watch.Recording{ProfileID: pid, StreamID: req.StreamID, Channel: name, Title: title, Start: req.Start, Stop: req.Stop,
+		PadBefore: before, PadAfter: after})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't schedule the recording.")
 		return
 	}
 	go s.recordingsJob(context.Background()) // one on now starts straight away
-	writeJSON(w, http.StatusOK, rec)
+	writeJSON(w, http.StatusOK, s.withClash(rec))
 }
 
 // DELETE /api/live/recordings/{id}: cancel or delete a recording.
@@ -347,6 +363,12 @@ func (s *Server) handleDeleteLiveRecording(w http.ResponseWriter, r *http.Reques
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the recording.")
+		return
+	}
+	if rec.RuleID != 0 && rec.Status == watch.RecScheduled {
+		// One episode of a repeat: skipped, so the repeat doesn't add it back.
+		_ = s.WatchRepo.SkipRecording(rec.ID)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.removeRecording(rec)
