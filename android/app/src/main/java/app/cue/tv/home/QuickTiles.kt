@@ -48,6 +48,8 @@ import androidx.tv.material3.Text
 import app.cue.tv.LastChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 // Opens one of the side menu's pages (Live TV, Movies, Shows, My List) from
 // inside a page, as if it had been picked in the menu.
@@ -55,9 +57,9 @@ val LocalOpenPage = compositionLocalOf<(Int) -> Unit> { {} }
 
 // Home's quick tiles, one press from anywhere on the page: the channel last
 // watched ("Jump back in", playing at once), then big tiles for Live TV,
-// Movies, Shows, My List and the Planner (recordings and reminders). Plain
-// glass cards with a white edge when highlighted, so they sit quietly under
-// the banner.
+// Movies, Shows, My List, the last Multiview and the Planner (recordings and
+// reminders). Plain glass cards with a white edge when highlighted, so they
+// sit quietly under the banner.
 @Composable
 fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: () -> Unit) {
     val ctx = LocalContext.current
@@ -71,6 +73,13 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
     val lastId = remember(live) { LastChannel.get(ctx) }
     val last = remember(channels, lastId) { channels.firstOrNull { it.id == lastId } }
     val note = Modifier.onFocusChanged { if (it.hasFocus) onFocus() }
+    // Multiview from Home: the last one kept on this TV; a channel picked
+    // there to watch full screen plays as Live TV does.
+    val lastMulti = remember(live) { app.cue.tv.Scenes.last(ctx) }
+    val multiview = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        val id = res.data?.getStringExtra(app.cue.tv.MultiviewActivity.RESULT_CHANNEL) ?: return@rememberLauncherForActivityResult
+        channels.firstOrNull { it.id == id }?.let { playback.playLive(it, channels) }
+    }
 
     Column(Modifier.padding(bottom = 16.dp).then(note)) {
         LazyRow(contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -98,6 +107,20 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
             item(key = "movies") { PageTile(memory, "tiles/movies", app.cue.tv.R.drawable.ic_nav_movies, "Movies", "Browse movies") { open(2) } }
             item(key = "shows") { PageTile(memory, "tiles/shows", app.cue.tv.R.drawable.ic_nav_shows, "Shows", "Browse shows") { open(1) } }
             item(key = "list") { PageTile(memory, "tiles/list", app.cue.tv.R.drawable.ic_nav_mylist, "My List", "Saved for later") { open(5) } }
+            // The last Multiview, as it was.
+            if (live != null && lastMulti != null) item(key = "multiview") {
+                val n = lastMulti.optJSONArray("slots")?.let { a -> (0 until a.length()).count { a.optString(it).isNotEmpty() } } ?: 0
+                PageTile(memory, "tiles/multiview", app.cue.tv.R.drawable.ic_nav_browse, "Multiview", if (n == 1) "Pick up where you were" else "Pick up your $n channels") {
+                    val list = JSONArray()
+                    channels.take(400).forEach { c ->
+                        list.put(JSONObject().put("id", c.id).put("num", if (c.num > 0) "${c.num}" else "").put("name", c.name).put("now", c.now?.title ?: ""))
+                    }
+                    multiview.launch(android.content.Intent(ctx, app.cue.tv.MultiviewActivity::class.java)
+                        .putExtra(app.cue.tv.MultiviewActivity.EXTRA_SERVER, api.server)
+                        .putExtra(app.cue.tv.MultiviewActivity.EXTRA_JSON, JSONObject().put("token", api.profileToken).put("accent", api.accent)
+                            .put("channels", list).put("scene", lastMulti).toString()))
+                }
+            }
             // Recordings and reminders (the Planner), when there's Live TV.
             if (live != null) item(key = "planner") {
                 PageTile(memory, "tiles/planner", app.cue.tv.R.drawable.ic_cue_calendar, "Planner", "Recordings and reminders") {
