@@ -27,10 +27,15 @@ struct CueApp: App {
 @MainActor
 struct Root: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.scenePhase) private var phase
+    // The screensaver's slides while it shows (Screensaver.swift).
+    @State private var saver: [SaverSlide]?
+    @State private var saverSpent = false // ran its hour: not again until a button
+    @State private var reminders = LiveReminders()
 
     var body: some View {
         ZStack {
-            Color.cueBackground.ignoresSafeArea()
+            CueBackdrop()
             // Each stage fades into the next (the logo into sign-in or Home),
             // as on Fire TV.
             Group {
@@ -42,12 +47,87 @@ struct Root: View {
                 case .profiles:
                     ProfilesView()
                 case .ready:
-                    MainTabs()
+                    // The tour and the screensaver keep the remote to themselves.
+                    MainTabs().disabled(cue.touring || saver != nil)
                 }
             }
             .transition(.opacity)
+            if cue.stage == .ready && cue.touring {
+                TourView { cue.touring = false }
+                    .transition(.opacity)
+            }
+            if let slides = saver {
+                Screensaver(slides: slides) { closeSaver() }
+                    .transition(.opacity.animation(.easeInOut(duration: 0.8)))
+            }
         }
+        .cueNotices()
         .animation(.cueSettle(0.5), value: cue.stage)
+        .animation(.cueSettle(0.5), value: cue.touring)
+        .onAppear {
+            Activity.shared.install()
+            Activity.shared.onActivity = { saverSpent = false }
+        }
+        // The tour, once on a new Apple TV.
+        .onChange(of: cue.stage) { _, stage in
+            if stage == .ready && Tour.needed { cue.touring = true }
+            if stage != .ready { closeSaver() }
+        }
+        // Back to the front: the profile's colours may have changed meanwhile.
+        .onChange(of: phase) { _, p in
+            if p == .active {
+                Activity.shared.touched()
+                Task { await cue.refreshTheme() }
+            } else {
+                closeSaver()
+            }
+        }
+        .task { await watchForIdle() }
+        .task { await watchReminders() }
+    }
+
+    private func watchForIdle() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(10))
+            guard saver == nil, quiet else { continue }
+            guard let home = try? await cue.home() else { continue }
+            let slides = saverSlides(home)
+            guard slides.count >= 2, saver == nil, quiet else { continue }
+            saver = slides
+            UIApplication.shared.isIdleTimerDisabled = true
+            // After an hour Cue lets go, so the Apple TV can still sleep.
+            Task {
+                try? await Task.sleep(for: .seconds(60 * 60))
+                if saver == slides {
+                    saverSpent = true
+                    closeSaver()
+                }
+            }
+        }
+    }
+
+    // Nothing has happened for a while, and nothing is playing.
+    private var quiet: Bool {
+        cue.stage == .ready && phase == .active && !saverSpent && !cue.touring && cue.playing == nil
+            && cue.livePlaying == nil && cue.liveOpen == 0
+            && Date().timeIntervalSince(Activity.shared.last) > saverIdle
+    }
+
+    private func closeSaver() {
+        guard saver != nil else { return }
+        saver = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private func watchReminders() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(30))
+            guard cue.stage == .ready, phase == .active else { continue }
+            if let due = await reminders.check(cue) {
+                closeSaver()
+                await reminders.act(due, cue: cue)
+            }
+        }
     }
 }
 

@@ -10,11 +10,22 @@ struct SignInView: View {
     @State private var changingServer = false
 
     var body: some View {
-        if changingServer {
-            ServerView { changingServer = false }
-        } else {
-            SignInScreen { changingServer = true }
+        Group {
+            if changingServer {
+                ServerView { changingServer = false }
+            } else {
+                SignInScreen { changingServer = true }
+            }
         }
+        // Settings' Change server: straight to the server's address.
+        .onAppear { takeServerAsk() }
+        .onChange(of: cue.askServer) { _, _ in takeServerAsk() }
+    }
+
+    private func takeServerAsk() {
+        guard cue.askServer else { return }
+        cue.askServer = false
+        changingServer = true
     }
 }
 

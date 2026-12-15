@@ -83,7 +83,7 @@ struct SportsView: View {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(CueBackdrop())
         .task {
             // Scores change: read again every minute while the tab is open.
             while !Task.isCancelled {

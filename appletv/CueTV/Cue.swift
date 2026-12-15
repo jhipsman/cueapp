@@ -19,6 +19,32 @@ final class Cue: ObservableObject {
     @Published var server: String
     @Published var profileName: String
     @Published var accent: String
+    // The profile's theme (Theme.swift draws with it).
+    @Published var themeBackground: String
+    @Published var themeGlow: String
+    private(set) var profileId: Int
+    private(set) var profileAvatar: String
+    // Settings' Change server: sign-in opens on the server's address.
+    @Published var askServer = false
+    // The tour (Tour.swift): once on a new Apple TV, and from Settings.
+    @Published var touring = false
+    // A note across the bottom for a few seconds (LiveReminders.swift).
+    @Published var notice: String?
+    // Live TV reminders that switch channel: the channel for the open live
+    // player to change to, or to open one with; and how many are open.
+    @Published var liveSwitch: Channel?
+    @Published var livePlaying: Channel?
+    var liveOpen = 0
+    private var noticeClear: Task<Void, Never>?
+
+    func say(_ s: String) {
+        notice = s
+        noticeClear?.cancel()
+        noticeClear = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { self?.notice = nil }
+        }
+    }
     // What's playing full screen (a film or an episode); Root shows it.
     @Published var playing: PlayRequest?
     private(set) var profileToken: String
@@ -34,6 +60,30 @@ final class Cue: ObservableObject {
         profileToken = saved.string(forKey: "profileToken") ?? ""
         profileName = saved.string(forKey: "profileName") ?? ""
         accent = saved.string(forKey: "accent") ?? ""
+        themeBackground = saved.string(forKey: "themeBackground") ?? ""
+        themeGlow = saved.string(forKey: "themeGlow") ?? ""
+        profileId = saved.integer(forKey: "profileId")
+        profileAvatar = saved.string(forKey: "profileAvatar") ?? ""
+        CueLook.use(self)
+    }
+
+    // Keeps a profile's theme, so the whole app takes its colours.
+    func keepTheme(_ t: Theme?) {
+        accent = t?.accent ?? ""
+        themeBackground = t?.background ?? ""
+        themeGlow = t?.glow ?? ""
+        defaults.set(accent, forKey: "accent")
+        defaults.set(themeBackground, forKey: "themeBackground")
+        defaults.set(themeGlow, forKey: "themeGlow")
+        CueLook.use(self)
+    }
+
+    // The theme as it is now: it may have been changed on the web or a
+    // phone since. Asked whenever Cue comes back to the front.
+    func refreshTheme() async {
+        guard stage == .ready, let all = try? await profiles() else { return }
+        let mine = all.profiles.first { profileId != 0 ? $0.id == profileId : $0.name == profileName }
+        if let mine { keepTheme(mine.theme) }
     }
 
     // On opening: signed in already, and on a profile?
@@ -127,10 +177,13 @@ final class Cue: ObservableObject {
         let picked: Picked = try await send("POST", "/api/profiles/\(p.id)/select", body: ["pin": pin])
         profileToken = picked.token
         profileName = picked.profile.name
-        accent = picked.profile.theme?.accent ?? ""
+        profileId = picked.profile.id
+        profileAvatar = picked.profile.avatar
         defaults.set(profileToken, forKey: "profileToken")
         defaults.set(profileName, forKey: "profileName")
-        defaults.set(accent, forKey: "accent")
+        defaults.set(profileId, forKey: "profileId")
+        defaults.set(profileAvatar, forKey: "profileAvatar")
+        keepTheme(picked.profile.theme)
         stage = .ready
     }
 
@@ -144,9 +197,8 @@ final class Cue: ObservableObject {
         let _: Empty? = try? await send("POST", "/api/auth/logout", body: [:])
         HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         switchProfile()
-        // Signing in again is in Cue's own colour, not the last profile's.
-        accent = ""
-        defaults.removeObject(forKey: "accent")
+        // Signing in again is in Cue's own colours, not the last profile's.
+        keepTheme(nil)
         stage = .signIn
     }
 

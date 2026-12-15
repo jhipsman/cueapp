@@ -37,7 +37,7 @@ struct TitleView: View {
                 LoadingMark()
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(CueBackdrop())
         .task { await load() }
         .task(id: season) { await loadEpisodes() }
     }

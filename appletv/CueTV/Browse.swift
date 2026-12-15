@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension Color {
-    static let cueBackground = Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0C / 255) // Fire TV's graphite
-}
-
 // Where a tab has got to: the titles opened, one over another, so Back
 // returns through them.
 @MainActor
@@ -80,7 +76,7 @@ struct HomeView: View {
                 LoadingMark()
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(CueBackdrop())
         .task { if home == nil { await load() } }
     }
 

@@ -2,8 +2,13 @@ import Foundation
 
 // What Cue sends, as in Watch's own pages (web/src/api.ts).
 
+// A profile's colours, chosen in Watch's Settings (Colors): its accent,
+// how much it glows (off, soft or strong) and the background behind every
+// page (graphite, midnight, black, slate or tinted).
 struct Theme: Decodable {
     let accent: String?
+    let background: String?
+    let glow: String?
 }
 
 struct Profile: Decodable, Identifiable {

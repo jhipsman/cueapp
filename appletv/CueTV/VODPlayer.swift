@@ -5,14 +5,23 @@ import SwiftUI
 // plays as it is when Apple's player can open it (MP4, or Premiumize's MP4
 // copy); otherwise Cue converts it as it plays, keeping the picture and the
 // surround (the server's Apple TV mode). It carries on where it was left,
-// saves where you are every 15 seconds, and at the end of an episode the
-// next one starts.
+// saves where you are every 15 seconds, and as the credits start the
+// picture steps aside for Up next (UpNext.swift), which plays the next
+// episode on.
 
 @MainActor
 final class Playback: ObservableObject {
     @Published var player: AVPlayer?
     @Published var problem = ""
     @Published var status = "Finding a version…"
+    // Up next, at the credits: the next episode, and how long until it
+    // plays (seconds left of `upNextSeconds`).
+    @Published var upNext: WatchEpisode?
+    @Published var upNextLeft: Double = 0
+    @Published private(set) var upNextSeconds: Double = 20
+    // Three episodes in a row with nobody touching the remote: Up next
+    // waits to be asked (Fire TV asks "still watching?").
+    @Published private(set) var stillWatching = false
 
     private weak var cue: Cue?
     private(set) var request: PlayRequest
@@ -26,6 +35,12 @@ final class Playback: ObservableObject {
     private var skips: Skips?
     private weak var controller: AVPlayerViewController?
     private var shownAction = ""
+    private var nextEpisode: WatchEpisode? // looked up near the end
+    private var askedNext = false
+    private var creditsWatched = false // Watch credits, for this episode
+    private var upNextRun: Task<Void, Never>?
+    private var autoInARow = 0
+    static let upNextLength: Double = 20 // seconds to choose Watch credits
 
     init(request: PlayRequest) {
         self.request = request
@@ -86,6 +101,7 @@ final class Playback: ObservableObject {
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: opts))
             item.externalMetadata = metadata()
             watch(item, start: start)
+            Task { await chooseSubtitles(item) }
             let p = player ?? AVPlayer()
             p.replaceCurrentItem(with: item)
             if offset == 0 && start > 1 {
@@ -181,8 +197,19 @@ final class Playback: ObservableObject {
         if let i = skips?.intro, pos >= i.start, pos < i.end - 1 { want = "intro" }
         if let r = skips?.recap, pos >= r.start, pos < r.end - 1 { want = "recap" }
         if request.kind == "tv", duration > 0 {
-            let credits = skips?.creditsStart ?? skips?.creditsFromEnd.map { duration - $0 } ?? (duration - 40)
-            if pos >= credits { want = "next" }
+            let credits = skips?.creditsStart ?? skips?.creditsFromEnd.map { duration - $0 } ?? (duration - Playback.upNextLength)
+            // The next episode, looked up a little before it's needed.
+            if pos >= credits - 30, !askedNext {
+                askedNext = true
+                Task { nextEpisode = try? await cue?.next(request.tmdbId, season: request.season, episode: request.episode) }
+            }
+            if pos >= credits {
+                if !creditsWatched, upNext == nil, let n = nextEpisode, duration - pos > 2, player?.rate ?? 0 > 0 {
+                    showUpNext(n, seconds: min(Playback.upNextLength, duration - pos))
+                }
+                // Watch credits chosen: Next Episode stays on the player.
+                if creditsWatched { want = "next" }
+            }
         }
         guard want != shownAction else { return }
         shownAction = want
@@ -197,7 +224,7 @@ final class Playback: ObservableObject {
             }]
         case "next":
             vc.contextualActions = [UIAction(title: "Next Episode", image: UIImage(systemName: "forward.end.fill")) { [weak self] _ in
-                Task { @MainActor in await self?.ended() }
+                Task { @MainActor in self?.autoInARow = 0; await self?.ended() }
             }]
         default:
             vc.contextualActions = []
@@ -216,14 +243,71 @@ final class Playback: ObservableObject {
         }
     }
 
+    // ---- Up next ----
+
+    private func showUpNext(_ n: WatchEpisode, seconds: Double) {
+        controller?.contextualActions = []
+        shownAction = ""
+        stillWatching = autoInARow >= 3
+        upNextSeconds = max(seconds, 1)
+        upNextLeft = upNextSeconds
+        upNext = n
+        upNextRun?.cancel()
+        guard PlaybackPrefs.autoplay, !stillWatching else { return }
+        // The count waits while the credits are paused.
+        upNextRun = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled else { return }
+                if (self.player?.rate ?? 0) > 0 { self.upNextLeft = max(self.upNextLeft - 0.1, 0) }
+                if self.upNextLeft <= 0 {
+                    // Not cancelled by ended(): this task carries it out.
+                    self.upNextRun = nil
+                    self.autoInARow += 1
+                    await self.ended()
+                    return
+                }
+            }
+        }
+    }
+
+    // Next episode, chosen.
+    func playUpNext() {
+        upNextRun?.cancel()
+        autoInARow = 0
+        Task { await ended() }
+    }
+
+    // Watch credits (or Back): the picture fills the screen again, and the
+    // episode plays to its end; Next Episode stays on the player.
+    func watchCredits() {
+        upNextRun?.cancel()
+        upNextRun = nil
+        autoInARow = 0
+        creditsWatched = true
+        upNext = nil
+        updateActions()
+    }
+
     private func ended() async {
         guard let cue else { return }
+        upNextRun?.cancel()
+        upNextRun = nil
         let total = duration > 0 ? duration : position
         await cue.saveProgress(request, position: total, duration: total)
-        guard request.kind == "tv", let n = try? await cue.next(request.tmdbId, season: request.season, episode: request.episode) else {
+        var known = nextEpisode
+        if known == nil, request.kind == "tv" {
+            known = try? await cue.next(request.tmdbId, season: request.season, episode: request.episode)
+        }
+        guard request.kind == "tv", let n = known else {
+            upNext = nil
             cue.playing = nil
             return
         }
+        upNext = nil
+        nextEpisode = nil
+        askedNext = false
+        creditsWatched = false
         request = PlayRequest(kind: "tv", tmdbId: request.tmdbId, season: n.season, episode: n.episode,
                               title: request.title, subtitle: "S\(n.season):E\(n.episode) · \(n.title)", start: 0)
         skips = await cue.skips(request)
@@ -235,6 +319,7 @@ final class Playback: ObservableObject {
     }
 
     func stop() {
+        upNextRun?.cancel()
         Task { await save() }
         watcher?.invalidate()
         if let t = ticker { player?.removeTimeObserver(t) }
@@ -253,6 +338,22 @@ final class Playback: ObservableObject {
         var out = [item(.commonIdentifierTitle, request.title)]
         if !request.subtitle.isEmpty { out.append(item(.iTunesMetadataTrackSubTitle, request.subtitle)) }
         return out
+    }
+
+    // Settings' Subtitles: English or off as a film or episode starts
+    // (left to Apple TV otherwise). Swiping down still changes them.
+    private func chooseSubtitles(_ item: AVPlayerItem) async {
+        let want = PlaybackPrefs.subtitles
+        guard !want.isEmpty,
+              let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+        if want == "off" {
+            item.select(nil, in: group)
+            return
+        }
+        let options = AVMediaSelectionGroup.mediaSelectionOptions(from: group.options, filteredAndSortedAccordingToPreferredLanguages: [want])
+        if let pick = options.first(where: { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }) ?? options.first {
+            item.select(pick, in: group)
+        }
     }
 
     // Files Apple's player opens as they are.
@@ -278,7 +379,9 @@ struct VODPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let p = playback.player {
-                SystemPlayer(player: p) { vc in playback.configure(vc) }.ignoresSafeArea()
+                UpNextLayout(playback: playback) {
+                    SystemPlayer(player: p, controls: playback.upNext == nil) { vc in playback.configure(vc) }
+                }
             }
             if !playback.problem.isEmpty {
                 VStack(spacing: 24) {
@@ -298,5 +401,6 @@ struct VODPlayerScreen: View {
         }
         .task { await playback.start(cue: cue) }
         .onDisappear { playback.stop() }
+        .cueNotices()
     }
 }

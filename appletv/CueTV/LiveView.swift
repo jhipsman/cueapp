@@ -57,7 +57,7 @@ struct LiveView: View {
                 grid
             }
         }
-        .background(Color.cueBackground.ignoresSafeArea())
+        .background(CueBackdrop())
         .task { await load() }
         .task(id: group) { await loadGuide() }
         .task { await keepCurrent() }
