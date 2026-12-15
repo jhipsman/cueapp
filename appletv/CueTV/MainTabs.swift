@@ -24,12 +24,16 @@ struct MainTabs: View {
                 current
                     .id(page)
                     .transition(.opacity)
-                    // The page sits right of the closed menu, and the menu
-                    // opens over it (as on Fire TV): the page doesn't move.
-                    .padding(.leading, Rail.closed)
                     .prefersDefaultFocus(true, in: scope)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // The page's focus section is only the page itself, right
+                    // of the menu. (It used to take the whole screen, menu
+                    // included, so Right from the menu found nothing to its
+                    // right and the highlight stayed in the menu.)
                     .focusSection()
+                    // Open, the menu pushes the page over, so Right always
+                    // has the page to go to.
+                    .padding(.leading, menu != nil ? Rail.open : Rail.closed)
                     // Back from a page goes to the menu (and Back there leaves Cue).
                     .onExitCommand { menu = page }
                     .environment(\.setBackdrop, { backdrop = $0 })
