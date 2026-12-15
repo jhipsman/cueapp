@@ -190,7 +190,7 @@ private struct TourArt: View {
                     .frame(width: 400, height: 400)
                     .scaleEffect(0.85 + 0.3 * k)
             }
-            CueMark().fill(cue.accentColor).frame(width: 220, height: 220)
+            CueMarkShape().fill(cue.accentColor).frame(width: 220, height: 220)
         }
     }
 
