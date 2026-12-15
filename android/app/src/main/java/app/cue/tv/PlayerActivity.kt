@@ -1128,12 +1128,50 @@ class PlayerActivity : Activity() {
             add("Back to ${c.optString("name")}" to { zapBack() })
         }
         if (live && channelList().size > 1) add("Multiview: 2 or 4 channels at once" to { openMultiview() })
+        add("Sleep timer: ${sleepText()}" to { sleepMenu() })
         add("Picture: ${pictureModes.firstOrNull { it.second == video.resizeMode }?.first ?: "Fit"}" to { pictureMenu() })
         if (!live) add("Speed: ${speedText(speed)}" to { speedMenu() })
         if (hasOther && !live && !catchup) add("Other version" to { end("other") })
         if (!live && !catchup && info.optString("release").isNotEmpty()) add("Wrong video (never use this one again)" to { end("wrong", info.optString("release")) })
         partyButton?.let { b -> add((if (b.text.isNullOrEmpty() || b.text == "Watch party") "Watch party" else "Party") to { partyPressed() }) }
         if (!live && !catchup) add("Report a problem" to { reportProblem() })
+    })
+
+    // ---- Sleep timer ----
+    // The player stops by itself after a while (15 minutes to 2 hours); a
+    // minute before, it says so, and any key in that minute keeps watching.
+    private var sleepAt = 0L
+    private val sleepWarn = Runnable {
+        Toast.makeText(this, "Sleep timer: Cue stops in 1 minute. Press any button to keep watching.", Toast.LENGTH_LONG).show()
+    }
+    private val sleepNow = Runnable {
+        sleepAt = 0L
+        runCatching { player.pause() }
+        end("sleep")
+    }
+
+    private fun sleepText(): String {
+        if (sleepAt == 0L) return "Off"
+        val left = ((sleepAt - android.os.SystemClock.uptimeMillis()) / 60_000L).coerceAtLeast(1)
+        return "$left min left"
+    }
+
+    private fun setSleep(minutes: Int) {
+        main.removeCallbacks(sleepWarn)
+        main.removeCallbacks(sleepNow)
+        sleepAt = 0L
+        if (minutes <= 0) return
+        val ms = minutes * 60_000L
+        sleepAt = android.os.SystemClock.uptimeMillis() + ms
+        main.postAtTime(sleepWarn, sleepAt - 60_000L)
+        main.postAtTime(sleepNow, sleepAt)
+    }
+
+    private fun sleepMenu() = menu("Sleep timer", buildList {
+        add((if (sleepAt == 0L) "Off  ✓" else "Off") to { setSleep(0) })
+        for (m in listOf(15, 30, 45, 60, 90, 120)) {
+            add((if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "${m / 60.0} hours".replace(".0", "")) to { setSleep(m) })
+        }
     })
 
     // The picture's fit: whole (black bars where the shape differs), zoomed
@@ -1716,6 +1754,11 @@ class PlayerActivity : Activity() {
         val code = event.keyCode
         // Someone's there: the "Still watching?" count starts again.
         if (event.action == KeyEvent.ACTION_DOWN) autoInARow = 0
+        // The sleep timer's last minute: a key keeps watching (the timer is off).
+        if (event.action == KeyEvent.ACTION_DOWN && sleepAt != 0L && android.os.SystemClock.uptimeMillis() > sleepAt - 60_000L) {
+            setSleep(0)
+            Toast.makeText(this, "Sleep timer off. Keep watching.", Toast.LENGTH_SHORT).show()
+        }
         // Any key but OK stops the next episode's countdown.
         if (event.action == KeyEvent.ACTION_DOWN && countdownLeft >= 0 &&
             code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) {
