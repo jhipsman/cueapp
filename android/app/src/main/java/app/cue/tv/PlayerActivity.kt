@@ -327,7 +327,8 @@ class PlayerActivity : Activity() {
         video = PlayerView(this).apply {
             player = this@PlayerActivity.player
             useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            resizeMode = pictureModes.getOrNull(getSharedPreferences("player", MODE_PRIVATE).getInt("picture", 0))?.second
+                ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.BLACK)
             setKeepContentOnPlayerReset(true)
             styleSubtitles(subtitleView)
@@ -556,6 +557,12 @@ class PlayerActivity : Activity() {
                         }, 700L * liveDrops)
                         return
                     }
+                }
+                if (live && channelList().size > 1) {
+                    // A channel that won't play: say why in plain words, and
+                    // offer what to do, instead of leaving Live TV.
+                    liveTrouble(error)
+                    return
                 }
                 end("error", error.errorCodeName)
             }
@@ -1121,12 +1128,60 @@ class PlayerActivity : Activity() {
             add("Back to ${c.optString("name")}" to { zapBack() })
         }
         if (live && channelList().size > 1) add("Multiview: 2 or 4 channels at once" to { openMultiview() })
+        add("Picture: ${pictureModes.firstOrNull { it.second == video.resizeMode }?.first ?: "Fit"}" to { pictureMenu() })
         if (!live) add("Speed: ${speedText(speed)}" to { speedMenu() })
         if (hasOther && !live && !catchup) add("Other version" to { end("other") })
         if (!live && !catchup && info.optString("release").isNotEmpty()) add("Wrong video (never use this one again)" to { end("wrong", info.optString("release")) })
         partyButton?.let { b -> add((if (b.text.isNullOrEmpty() || b.text == "Watch party") "Watch party" else "Party") to { partyPressed() }) }
         if (!live && !catchup) add("Report a problem" to { reportProblem() })
     })
+
+    // The picture's fit: whole (black bars where the shape differs), zoomed
+    // to fill the screen (the edges cut), or stretched to fill it. Kept for
+    // the next video.
+    private val pictureModes = listOf(
+        "Fit" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        "Zoom" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+        "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+    )
+
+    private fun pictureMenu() = menu("Picture", pictureModes.mapIndexed { i, (name, mode) ->
+        (name + if (video.resizeMode == mode) "  ✓" else "") to {
+            video.resizeMode = mode
+            getSharedPreferences("player", MODE_PRIVATE).edit().putInt("picture", i).apply()
+        }
+    })
+
+    // A live channel that stopped or never started: why, in plain words,
+    // and what to do (try again, the channel before, the channel list, leave).
+    private fun liveTrouble(error: PlaybackException) {
+        val code = ((error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode)
+        val why = when {
+            code == 401 || code == 403 -> "Your provider refused this channel (the login, or too many screens watching at once)."
+            code == 404 || code == 410 -> "This channel is off the air right now."
+            code != null -> "Your provider answered with an error ($code)."
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Couldn't reach your provider. Check the internet connection."
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This TV can't play this channel's picture."
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> "The channel is sending a broken stream."
+            else -> "The channel stopped playing."
+        }
+        menu(why, buildList {
+            add("Try again" to {
+                player.prepare()
+                player.playWhenReady = true
+            })
+            channelList().firstOrNull { it.optString("id") == lastChannelId && lastChannelId != info.optString("id") }?.let { c ->
+                add("Back to ${c.optString("name")}" to { zapBack() })
+            }
+            if (guide != null) add("Pick another channel" to { showGuide() })
+            add("Leave Live TV" to { end("error", error.errorCodeName) })
+        })
+    }
 
     private fun speedText(sp: Float) = (if (sp % 1f == 0f) "${sp.toInt()}" else "$sp") + "×"
 
