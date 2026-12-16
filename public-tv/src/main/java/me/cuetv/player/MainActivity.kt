@@ -1,0 +1,303 @@
+package me.cuetv.player
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.*
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.*
+
+private val mint = Color(0xff84f5d4)
+private val ink = Color(0xff091824)
+private val muted = Color(0xffbbcbd6)
+private enum class Page { Start, Welcome, Sources, M3U, Xtream, Loading, Ready, Browse, Forget, Retry }
+
+class MainActivity : ComponentActivity() {
+    private var player by mutableStateOf<ExoPlayer?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink)) {
+                Cue(remember { Vault(applicationContext) }) { player = it }
+            }
+        }
+    }
+
+    override fun onStop() {
+        player?.pause()
+        super.onStop()
+    }
+}
+
+@Composable
+private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
+    var page by remember { mutableStateOf(Page.Start) }
+    var library by remember { mutableStateOf(Library(emptyList())) }
+    var playing by remember { mutableStateOf<Channel?>(null) }
+    var demo by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var previous by remember { mutableStateOf(Page.Welcome) }
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    var selected by remember { mutableIntStateOf(0) }
+    fun clearForm() { address = ""; user = ""; password = "" }
+    fun go(next: Page) { error = ""; page = next }
+    fun connect(saved: Boolean) {
+        previous = if (saved) Page.Retry else page
+        go(Page.Loading)
+        job = scope.launch {
+            try {
+                val source = if (saved) withContext(Dispatchers.IO) { vault.read() }
+                    else sourceUrl(address, if (previous == Page.Xtream) user else null, password)
+                if (source == null) { go(Page.Welcome); return@launch }
+                val data = withContext(Dispatchers.IO) { download(source) }
+                if (!saved) vault.write(source)
+                clearForm()
+                library = data
+                demo = false
+                selected = 0
+                list.scrollToItem(0)
+                go(if (saved) Page.Browse else Page.Ready)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) {
+                go(previous)
+                error = (e as? ImportError)?.message ?: "Couldn’t open this source. Check your connection and try again."
+            }
+        }
+    }
+    LaunchedEffect(Unit) { connect(true) }
+    BackHandler(playing != null || page !in listOf(Page.Welcome, Page.Retry, Page.Start) &&
+        (page != Page.Browse || demo)) {
+        when {
+            playing != null -> playing = null
+            page == Page.Loading -> { job?.cancel(); go(previous) }
+            page == Page.Ready -> go(Page.Browse)
+            page == Page.Forget -> go(if (library.channels.isEmpty()) Page.Retry else Page.Browse)
+            page == Page.Sources -> go(Page.Welcome)
+            else -> { clearForm(); go(Page.Sources) }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ink, Color(0xff10172a))))) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width * .82f, size.height * .46f)
+            val radius = size.height * .84f
+            drawCircle(Brush.radialGradient(listOf(Color(0x6035cba4), Color.Transparent), center, radius),
+                radius, center)
+            if (page == Page.Welcome || page == Page.Sources) {
+                for (i in 1..9) drawCircle(mint.copy(alpha = .15f), size.height * (.21f + i * .046f),
+                    center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+                val d = size.height * .095f
+                drawPath(Path().apply {
+                    moveTo(center.x-d*.6f, center.y-d)
+                    lineTo(center.x+d, center.y)
+                    lineTo(center.x-d*.6f, center.y+d)
+                    close()
+                }, mint)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 54.dp, vertical = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.mark), null, Modifier.size(30.dp))
+                Text(" Cue", fontSize = 23.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text(when (page) {
+                    Page.Sources -> "1  /  3"
+                    Page.M3U, Page.Xtream -> "2  /  3"
+                    Page.Ready -> "3  /  3"
+                    Page.Browse -> if (demo) "OFFLINE DEMO" else "MY PLAYLIST"
+                    else -> ""
+                }, color = muted, fontSize = 13.sp, letterSpacing = 2.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            key(page) {
+                if (playing != null) return@key
+                if (page == Page.Browse) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Heading(if (demo) "Playback test" else "Channels")
+                        Spacer(Modifier.weight(1f))
+                        Action(if (demo) "Exit demo" else "Remove source") {
+                            if (demo) { library = Library(emptyList()); go(Page.Sources) } else go(Page.Forget)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val focus = remember { FocusRequester() }
+                    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(library.channels) { i, channel ->
+                            Action(channel.name, if (selected == i) Modifier.focusRequester(focus) else Modifier,
+                                detail = channel.group, wide = true) {
+                                selected = i
+                                playing = channel
+                            }
+                        }
+                    }
+                    LaunchedEffect(playing) {
+                        if (playing == null) {
+                            list.scrollToItem(selected)
+                            withFrameNanos { }
+                            runCatching { focus.requestFocus() }
+                        }
+                    }
+                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                    when (page) {
+                        Page.Welcome -> {
+                            Heading("Welcome to Cue")
+                            Copy("Bring your own playlist. Watch on this TV.\nNo channels or subscriptions are included.")
+                            Spacer(Modifier.height(10.dp))
+                            Action("Get started", first = true) { go(Page.Sources) }
+                            Action("Try the offline demo") {
+                                demo = true
+                                selected = 0
+                                library = Library(listOf(Channel("Color and motion", "Local test clip", "asset:///test.mp4")))
+                                go(Page.Browse)
+                            }
+                        }
+                        Page.Sources -> {
+                            Heading("Add your playlist")
+                            Copy("Choose the details your provider gave you.")
+                            Action("Playlist URL", first = true) { go(Page.M3U) }
+                            Action("Xtream login") { go(Page.Xtream) }
+                        }
+                        Page.M3U, Page.Xtream -> {
+                            val xtream = page == Page.Xtream
+                            Heading(if (xtream) "Xtream login" else "Playlist URL")
+                            Copy("Use HTTPS. Your login stays on this TV.")
+                            Field(if (xtream) "Server address" else "Playlist link", address, true, !xtream) { address = it }
+                            if (xtream) {
+                                Field("Username", user) { user = it }
+                                Field("Password", password, secret = true) { password = it }
+                            }
+                            if (error.isNotEmpty()) Copy(error)
+                            Action("Import playlist") { connect(false) }
+                        }
+                        Page.Loading, Page.Start -> {
+                            CircularProgressIndicator()
+                            Heading("Opening your playlist…")
+                            Copy("Press Back to cancel.")
+                        }
+                        Page.Ready -> {
+                            Heading("Ready to watch")
+                            Copy(library.channels.size.toString() + " channels imported." +
+                                if (library.skipped > 0) " Skipped " + library.skipped + " unsupported entries." else "")
+                            Action("View channels", first = true) { go(Page.Browse) }
+                        }
+                        Page.Retry -> {
+                            Heading("Playlist unavailable")
+                            Copy(error.ifEmpty { "Reconnect or remove the saved playlist." })
+                            Action("Try again", first = true) { connect(true) }
+                            Action("Remove source") { go(Page.Forget) }
+                        }
+                        Page.Forget -> {
+                            Heading("Remove this playlist?")
+                            Copy("The saved login will be erased from this TV.")
+                            Action("Cancel", first = true) {
+                                go(if (library.channels.isEmpty()) Page.Retry else Page.Browse)
+                            }
+                            Action("Remove playlist") {
+                                try {
+                                    vault.clear()
+                                    library = Library(emptyList())
+                                    clearForm()
+                                    go(Page.Welcome)
+                                } catch (_: Exception) { error = "Couldn’t remove the source. Try again." }
+                            }
+                            if (error.isNotEmpty()) Copy(error)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        playing?.let { channel -> Playback(channel, active) { playing = null } }
+    }
+}
+
+@Composable private fun Heading(label: String) = Text(label, color = Color.White,
+    fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
+
+@Composable private fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp)
+
+@Composable
+private fun Action(label: String, modifier: Modifier = Modifier, first: Boolean = false,
+                   detail: String = "", wide: Boolean = false, click: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val color by animateColorAsState(if (focused) mint else Color(0xff253447), label = "Focus")
+    Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(248.dp))
+        .focusRequester(focus).onFocusChanged { focused = it.isFocused }
+        .clip(RoundedCornerShape(12.dp)).background(color).clickable(onClick = click)
+        .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = if (focused) ink else Color.White,
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 210.dp),
+            color = if (focused) ink else muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (first) LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+private fun Field(label: String, value: String, first: Boolean = false,
+                  secret: Boolean = false, change: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    OutlinedTextField(value, change, Modifier.width(500.dp).focusRequester(focus),
+        label = { Text(label) }, singleLine = true,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri))
+    if (first) LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+private fun Playback(channel: Channel, active: (ExoPlayer?) -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) {
+        active(player)
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { failed = true }
+        })
+        player.setMediaItem(MediaItem.fromUri(channel.url))
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.prepare()
+        player.playWhenReady = true
+        onDispose { active(null); player.release() }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        if (failed) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Heading("Unable to play this channel")
+            Action("Back to channels", first = true) { close() }
+        } else AndroidView(factory = { ctx ->
+            PlayerView(ctx).apply { this.player = player; requestFocus() }
+        }, modifier = Modifier.fillMaxSize())
+    }
+}
