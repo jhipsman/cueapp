@@ -354,6 +354,6 @@ private fun Playback(channel: Channel, active: (ExoPlayer?) -> Unit, close: () -
             Action("Back to channels") { close() }
         } else AndroidView(factory = { ctx ->
             PlayerView(ctx).apply { this.player = player; requestFocus() }
-        }, modifier = Modifier.fillMaxSize(), onRelease = { it.player = null })
+        }, modifier = Modifier.fillMaxSize(), onReset = null, onRelease = { it.player = null })
     }
 }
