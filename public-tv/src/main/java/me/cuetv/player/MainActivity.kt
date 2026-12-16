@@ -1,8 +1,9 @@
 package me.cuetv.player
 
 import android.os.Bundle
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,6 +37,26 @@ private val ink = Color(0xff091824)
 private val muted = Color(0xffd4dae7)
 private enum class Page { Start, Search, Results, Favorites, Options, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Groups, Browse, Forget, Retry }
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+@Composable
+private fun cueTypography(): Typography {
+    val assets = LocalContext.current.assets
+    return remember(assets) {
+        val family = FontFamily(listOf(400, 500, 600, 700).map { weight ->
+            Font("fonts/InterVariable.ttf", assets, FontWeight(weight),
+                variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+        })
+        val base = Typography()
+        Typography(
+            bodyLarge = base.bodyLarge.copy(fontFamily = family, letterSpacing = 0.sp),
+            bodyMedium = base.bodyMedium.copy(fontFamily = family, letterSpacing = 0.sp),
+            bodySmall = base.bodySmall.copy(fontFamily = family, letterSpacing = 0.sp),
+            labelLarge = base.labelLarge.copy(fontFamily = family, letterSpacing = 0.sp),
+            labelSmall = base.labelSmall.copy(fontFamily = family, letterSpacing = 0.sp)
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var player by mutableStateOf<ExoPlayer?>(null)
 
@@ -43,7 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = ink)) {
+            MaterialTheme(typography = cueTypography(), colorScheme = darkColorScheme(primary = Color.White, onPrimary = ink)) {
                 Cue(remember { Vault(applicationContext) }) { player = it }
             }
         }
@@ -176,7 +197,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
         Column(Modifier.fillMaxSize().padding(horizontal = 54.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(30.dp))
-                Text(" Cue", fontSize = 23.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(" Cue", fontSize = 23.sp, letterSpacing = (-0.5).sp, color = Color.White, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Text(when (page) {
                     Page.Sources -> "1  /  3"
@@ -185,7 +206,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     Page.Groups -> "CHANNEL GROUPS"
                     Page.Browse -> if (demo) "OFFLINE DEMO" else profile.take(18) + "  •  MY PLAYLIST"
                     else -> ""
-                }, color = muted, fontSize = 13.sp, letterSpacing = 2.sp)
+                }, color = muted, fontSize = 13.sp, letterSpacing = 0.8.sp)
             }
             Spacer(Modifier.height(14.dp))
             if (playing == null) key(page) {
@@ -196,7 +217,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 if (page == Page.Results || page == Page.Favorites) {
                     val favorites = page == Page.Favorites
                     Text(if (favorites) "Favorites" else "Search results", color = Color.White,
-                        fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     val matches = subset
                     when {
@@ -225,7 +246,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (demo) "Playback test" else group ?: "Channels",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                            color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, fontWeight = FontWeight.SemiBold)
                         Action("Search", Modifier.width(106.dp)) { go(Page.Search) }
                         Spacer(Modifier.width(10.dp))
                         Action("Favorites", Modifier.width(122.dp)) { subset = null; subsetIndex = 0; go(Page.Favorites) }
@@ -260,7 +281,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Options -> option?.let { channel ->
                             val id = remember(channel) { channel.favoriteKey() }
                             val saved = id in savedKeys
-                            Text(channel.name, color = Color.White, fontSize = 30.sp, maxLines = 2,
+                            Text(channel.name, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                             Copy(channel.group)
                             Action(if (saved) "Remove from favorites" else "Add to favorites", first = true) {
@@ -272,7 +293,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Action("Cancel") { go(optionsFrom) }
                         }
                         Page.Welcome -> {
-                            Text("Welcome to Cue", color = Color.White, fontSize = 44.sp, letterSpacing = (-1.6).sp, fontWeight = FontWeight.Bold)
+                            Text("Welcome to Cue", color = Color.White, fontSize = 40.sp, lineHeight = 48.sp, letterSpacing = (-0.95).sp, fontWeight = FontWeight.Bold)
                             Copy("Connect your playlist to start watching.\nCue doesn’t include channels or subscriptions.")
                             Spacer(Modifier.height(10.dp))
                             Action("Set up with phone", icon = R.drawable.setup_phone, first = welcomeChoice.intValue == 0) { welcomeChoice.intValue = 0; go(Page.Phone) }
@@ -366,22 +387,20 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
 }
 
 @Composable internal fun Heading(label: String) = Text(label, color = Color.White,
-    fontSize = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+    fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.85).sp)
 
-@Composable internal fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp)
+@Composable internal fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp, letterSpacing = (-0.1).sp)
 
 @Composable
 internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean = false,
                    detail: String = "", wide: Boolean = false, icon: Int? = null, click: () -> Unit) {
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (wide) 11.dp else 14.dp)
+    val shape = RoundedCornerShape(if (wide) 12.dp else 15.dp)
     val inkColor = if (focused) ink else Color.White
-    val zoom = animateFloatAsState(if (focused && !wide) 1.035f else 1f, tween(125), label = "button")
-    Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(288.dp))
+    Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(296.dp))
         .focusRequester(focus).onFocusChanged { focused = it.isFocused }
-        .graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
-        .clip(shape).background(if (focused) Color.White else Color(0xc32c3245))
+        .clip(shape).background(if (focused) Color.White else Color(0xad333849))
         .border(1.dp, if (focused) Color.White else Color(0x2effffff), shape)
         .clickable(onClick = click)
         .heightIn(min = if (wide) 48.dp else 50.dp)
@@ -391,7 +410,7 @@ internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean
             Spacer(Modifier.width(14.dp))
         }
         Text(label, Modifier.weight(1f), color = inkColor,
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = (-0.2).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 210.dp).padding(start = 14.dp),
             color = if (focused) ink else muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (icon != null || wide) {
