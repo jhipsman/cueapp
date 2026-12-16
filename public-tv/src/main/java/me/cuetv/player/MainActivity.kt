@@ -139,8 +139,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 }, color = muted, fontSize = 13.sp, letterSpacing = 2.sp)
             }
             Spacer(Modifier.height(14.dp))
-            key(page) {
-                if (playing != null) return@key
+            if (playing == null) key(page) {
                 if (page == Page.Browse) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Heading(if (demo) "Playback test" else "Channels")
