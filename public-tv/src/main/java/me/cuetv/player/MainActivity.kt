@@ -111,7 +111,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             page == Page.Loading -> { job?.cancel(); go(previous) }
             page == Page.Ready -> go(Page.Browse)
             page == Page.Forget -> go(if (library.channels.isEmpty()) Page.Retry else Page.Browse)
-            page == Page.Sources, Page.Phone -> { clearForm(); go(Page.Welcome) }
+            page == Page.Sources || page == Page.Phone -> { clearForm(); go(Page.Welcome) }
             else -> { clearForm(); go(Page.Sources) }
         }
     }
