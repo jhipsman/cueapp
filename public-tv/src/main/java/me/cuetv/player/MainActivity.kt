@@ -71,6 +71,9 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     var group by remember { mutableStateOf<String?>(null) }
     val position = remember(library) { MenuPosition() }
     var beforeForget by remember { mutableStateOf(Page.Browse) }
+    // Record where an action came from without recomposing the old menu.
+    val welcomeChoice = remember { mutableIntStateOf(0) }
+    val sourceChoice = remember { mutableIntStateOf(0) }
     var demoOrigin by remember { mutableStateOf(Page.Welcome) }
     var committing by remember { mutableStateOf(false) }
     val prefs = LocalContext.current.getSharedPreferences("display", 0)
@@ -199,9 +202,9 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Heading("Welcome to Cue")
                             Copy("Bring your own playlist. Watch on this TV.\nNo channels or subscriptions are included.")
                             Spacer(Modifier.height(10.dp))
-                            Action("Set up with phone", first = true) { go(Page.Phone) }
-                            Action("Set up on TV") { go(Page.Sources) }
-                            Action("Try the offline demo") { showDemo() }
+                            Action("Set up with phone", first = welcomeChoice.intValue == 0) { welcomeChoice.intValue = 0; go(Page.Phone) }
+                            Action("Set up on TV", first = welcomeChoice.intValue == 1) { welcomeChoice.intValue = 1; go(Page.Sources) }
+                            Action("Try the offline demo", first = welcomeChoice.intValue == 2) { welcomeChoice.intValue = 2; showDemo() }
                         }
                         Page.Phone -> {
                             if (error.isNotEmpty()) Copy(error)
@@ -216,8 +219,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Sources -> {
                             Heading("Add your playlist")
                             Copy("Choose the details your provider gave you.")
-                            Action("Playlist URL", first = true) { go(Page.M3U) }
-                            Action("Xtream login") { go(Page.Xtream) }
+                            Action("Playlist URL", first = sourceChoice.intValue == 0) { sourceChoice.intValue = 0; go(Page.M3U) }
+                            Action("Xtream login", first = sourceChoice.intValue == 1) { sourceChoice.intValue = 1; go(Page.Xtream) }
                         }
                         Page.M3U, Page.Xtream -> {
                             val xtream = page == Page.Xtream
@@ -262,6 +265,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                                                     vault.clear()
                                                     prefs.edit().clear().apply()
                                                 }
+                                                welcomeChoice.intValue = 0
+                                                sourceChoice.intValue = 0
                                                 profile = "Home"
                                                 library = Library(emptyList())
                                                 group = null

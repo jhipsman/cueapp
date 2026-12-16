@@ -27,7 +27,7 @@ internal class Pairing(private val html: ByteArray, private val js: ByteArray) {
         require(address.isSiteLocalAddress)
         ServerSocket(0, 4, address).use { server ->
             server.soTimeout = 400
-            val host = address.hostAddress + ":" + server.localPort
+            val host = requireNotNull(address.hostAddress) + ":" + server.localPort
             display("http://" + host + path + "#" + key.hex())
             val limit = System.nanoTime() + 300_000_000_000L
             fun valid() = alive() && System.nanoTime() < limit
