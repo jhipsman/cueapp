@@ -31,6 +31,7 @@ func fakeTMDBForSearch(t *testing.T) (*httptest.Server, *[]string) {
 					{"media_type": "movie", "id": 71, "title": "Love Is Strange", "poster_path": "/s.jpg", "popularity": 9, "vote_count": 400, "release_date": "2014-08-22"},
 					{"media_type": "tv", "id": 72, "name": "Love Is Blind", "poster_path": "/b.jpg", "popularity": 160, "vote_count": 300, "first_air_date": "2020-02-13"},
 					{"media_type": "tv", "id": 73, "name": "Lovesick", "poster_path": "/l.jpg", "popularity": 30, "vote_count": 200, "first_air_date": "2014-10-02"},
+					{"media_type": "tv", "id": 74, "name": "Love Is Hot", "poster_path": "/k.jpg", "popularity": 120, "vote_count": 20, "first_air_date": "2025-01-10", "original_language": "ko"},
 				}})
 			case "breaking bad":
 				reply(map[string]any{"results": []map[string]any{{"media_type": "tv", "id": 1396, "name": "Breaking Bad", "poster_path": "/b.jpg"}}})
@@ -169,7 +170,8 @@ func TestSearchReality(t *testing.T) {
 	if len(ans.Sections) == 0 || ans.Sections[0].Key != "titles" {
 		t.Fatalf("love is: %+v", ans.Sections)
 	}
-	if got := names(ans.Sections[0]); !strings.HasPrefix(got, "Love Is Blind,Love Is Strange,Love Is a Many Splendored Thing") {
+	// (A popular Korean show named like it comes after the English ones.)
+	if got := names(ans.Sections[0]); !strings.HasPrefix(got, "Love Is Blind,Love Is Strange,Love Is a Many Splendored Thing,Love Is Hot") {
 		t.Errorf("love is: %s", got)
 	}
 
@@ -189,7 +191,7 @@ func TestSearchReality(t *testing.T) {
 	for _, a := range *asked {
 		if strings.HasPrefix(a, "/discover/tv") && strings.Contains(a, "with_genres=10764") {
 			saw = true
-			if !strings.Contains(a, "vote_count.gte=20") || !strings.Contains(a, "sort_by=popularity.desc") {
+			if !strings.Contains(a, "vote_count.gte=20") || !strings.Contains(a, "sort_by=popularity.desc") || !strings.Contains(a, "with_original_language=en") {
 				t.Errorf("reality: %s", a)
 			}
 		}

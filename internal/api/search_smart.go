@@ -155,9 +155,10 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 		return nil, false
 	}
 	type ranked struct {
-		card watchCard
-		tier int
-		buzz float64
+		card  watchCard
+		tier  int
+		local bool // made in English
+		buzz  float64
 	}
 	now := time.Now()
 	var list []ranked
@@ -172,16 +173,23 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 		if t == 3 {
 			exact = true
 		}
-		list = append(list, ranked{c, t, titleBuzz(m, now)})
+		local := m.OriginalLanguage == "" || m.OriginalLanguage == searchLanguage
+		list = append(list, ranked{c, t, local, titleBuzz(m, now)})
 	}
 	// As the streaming apps rank it: how well the name matches first (named
 	// exactly so, then starting so, then with every word in it), and among
-	// those, what people are watching now, new things ahead of old. TMDB's
-	// own order leans on the words alone, so a hit show of this year could
-	// sit under an old one with a closer name.
+	// those, titles made in English before others (Cue's households are in
+	// the United States: a search for "love" shouldn't lead with a Korean
+	// dating show, though one named exactly so still comes first), then
+	// what people are watching now, new things ahead of old. TMDB's own
+	// order leans on the words alone, so a hit show of this year could sit
+	// under an old one with a closer name.
 	sort.SliceStable(list, func(i, j int) bool {
 		if list[i].tier != list[j].tier {
 			return list[i].tier > list[j].tier
+		}
+		if list[i].local != list[j].local {
+			return list[i].local
 		}
 		return list[i].buzz > list[j].buzz
 	})
@@ -220,6 +228,10 @@ func titleTier(title, norm string) int {
 	}
 	return 1
 }
+
+// searchLanguage is what search finds by default: titles made in English
+// (Cue's households are in the United States).
+const searchLanguage = "en"
 
 // titleBuzz is how much a title is being watched now: TMDB's popularity,
 // lifted for one out (or with a first season) in the last two years, and
@@ -271,7 +283,14 @@ func (s *Server) searchIntentCards(ctx context.Context, in searchIntent) []watch
 	if in.Short {
 		base.MaxRuntime = 100
 	}
+	// Made in English unless the search asks for something else (anime):
+	// Cue's households are in the United States, and TMDB's most popular
+	// reality and variety shows are often Korean or Chinese ones nobody
+	// here was looking for.
 	base.Language = in.Language
+	if base.Language == "" {
+		base.Language = searchLanguage
+	}
 	// Plain "comedy": the well known, not this week's unknowns.
 	if !in.New && !in.Best && in.Year == 0 && in.Decade == 0 {
 		base.MinVotes = 500
@@ -361,7 +380,7 @@ func (s *Server) searchTopic(ctx context.Context, q string) (string, []watchCard
 	if !sameTopic(k.Name, q) {
 		return "", nil
 	}
-	tq := metadata.TopQuery{Keywords: strconv.Itoa(k.ID), Sort: "votes"}
+	tq := metadata.TopQuery{Keywords: strconv.Itoa(k.ID), Sort: "votes", Language: searchLanguage}
 	var movies, shows []watchCard
 	var wg sync.WaitGroup
 	wg.Add(2)
