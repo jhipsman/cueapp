@@ -205,7 +205,7 @@ fun TitleMark(title: String, logo: String?, maxWidth: Dp, maxHeight: Dp, fontSiz
             alignment = Alignment.BottomStart,
             modifier = Modifier.widthIn(max = maxWidth).heightIn(max = maxHeight),
         )
-        else -> Text(title, fontFamily = Type.display(), fontSize = fontSize, fontWeight = FontWeight.Bold, color = Color.White,
+        else -> Text(title, fontFamily = Type.display(), fontSize = fontSize, letterSpacing = (-0.85).sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fontSize * 1.08f, modifier = Modifier.widthIn(max = maxWidth))
     }
 }
@@ -228,15 +228,15 @@ fun IconAction(label: String, glyph: String? = null, icon: Int? = null, on: Bool
         modifier = modifier.size(44.dp).onFocusChanged { onFocus(if (it.isFocused) label else null) }
             .semantics { contentDescription = label },
         shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 0.95f),
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ButtonDefaults.colors(
-            containerColor = if (on) Color(0x59FFFFFF) else Color(0x32FFFFFF),
+            containerColor = if (on) Color(0x59FFFFFF) else Color(0xB336363C),
             contentColor = Color.White,
             focusedContainerColor = Color.White,
             focusedContentColor = Color(0xFF0B0C0F),
         ),
         border = ButtonDefaults.border(
-            border = Border(BorderStroke(1.dp, if (on) Color(0x80FFFFFF) else Color(0x1FFFFFFF)), shape = shape),
+            border = Border(BorderStroke(1.dp, if (on) Color(0x80FFFFFF) else Color(0x30FFFFFF)), shape = shape),
             focusedBorder = Border(BorderStroke(0.dp, Color.Transparent), shape = shape),
         ),
         contentPadding = PaddingValues(0.dp),
@@ -252,14 +252,14 @@ fun IconAction(label: String, glyph: String? = null, icon: Int? = null, on: Bool
 
 @Composable
 fun Pill(text: String, primary: Boolean = false, modifier: Modifier = Modifier, small: String? = null, icon: Int? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(15.dp)
     Button(
         onClick = onClick,
         modifier = modifier.height(44.dp),
         shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.98f),
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) Color(0x50FFFFFF) else Color(0x32FFFFFF),
+            containerColor = if (primary) Color(0xCC505058) else Color(0xB336363C),
             contentColor = Color.White,
             focusedContainerColor = Color.White,
             focusedContentColor = Color(0xFF0B0C0F),
@@ -267,10 +267,10 @@ fun Pill(text: String, primary: Boolean = false, modifier: Modifier = Modifier, 
             pressedContentColor = Color(0xFF0B0C0F),
         ),
         border = ButtonDefaults.border(
-            border = Border(BorderStroke(1.dp, Color(0x1FFFFFFF)), shape = shape),
+            border = Border(BorderStroke(1.dp, Color(0x30FFFFFF)), shape = shape),
             focusedBorder = Border(BorderStroke(0.dp, Color.Transparent), shape = shape),
         ),
-        contentPadding = PaddingValues(start = if (icon != null) 19.dp else 22.dp, end = 22.dp, top = 0.dp, bottom = 0.dp),
+        contentPadding = PaddingValues(start = if (icon != null) 18.dp else 22.dp, end = 22.dp, top = 0.dp, bottom = 0.dp),
     ) {
         if (icon != null) {
             androidx.tv.material3.Icon(
@@ -279,7 +279,7 @@ fun Pill(text: String, primary: Boolean = false, modifier: Modifier = Modifier, 
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontFamily = Type.text(), fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = (-0.2).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         small?.let {
             Spacer(Modifier.width(8.dp))
             Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
@@ -298,7 +298,7 @@ fun ChoiceTab(text: String, selected: Boolean, modifier: Modifier = Modifier, on
         onClick = onClick,
         modifier = modifier.height(37.dp),
         shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.98f),
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ButtonDefaults.colors(
             containerColor = Color.Transparent,
             contentColor = if (selected) Color.White else Color(0xC2FFFFFF),
@@ -310,7 +310,7 @@ fun ChoiceTab(text: String, selected: Boolean, modifier: Modifier = Modifier, on
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
-            Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+            Text(text, fontFamily = Type.text(), fontSize = 14.sp, letterSpacing = (-0.15).sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
                 modifier = Modifier.padding(bottom = 3.dp))
             if (selected) {
                 Box(Modifier.offset(y = 4.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(line))
@@ -334,7 +334,7 @@ fun FactsRow(card: Tile, ratings: Ratings? = null, extra: List<String> = emptyLi
 }
 
 @Composable
-private fun Fact(s: String) = Text(s, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xD9FFFFFF), maxLines = 1)
+private fun Fact(s: String) = Text(s, fontSize = 13.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, color = Color(0xD9FFFFFF), maxLines = 1)
 
 @Composable
 fun Badge(s: String, bg: Color, fg: Color) = Text(s, fontSize = 8.sp, fontWeight = FontWeight.Black, color = fg,

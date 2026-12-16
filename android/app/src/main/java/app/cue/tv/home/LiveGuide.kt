@@ -401,7 +401,7 @@ private fun OptionButton(text: String, modifier: Modifier = Modifier, onClick: (
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(44.dp),
         shape = androidx.tv.material3.ButtonDefaults.shape(RoundedCornerShape(10.dp)),
-        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1.02f),
+        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = androidx.tv.material3.ButtonDefaults.colors(
             containerColor = Color(0x26FFFFFF), contentColor = Color.White,
             focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0B0C0F),
@@ -525,13 +525,13 @@ private fun GuideButton(text: String, onClick: () -> Unit, bright: Boolean = fal
         onClick = onClick,
         modifier = Modifier.height(33.dp),
         shape = androidx.tv.material3.ButtonDefaults.shape(RoundedCornerShape(50)),
-        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1.04f),
+        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = androidx.tv.material3.ButtonDefaults.colors(
             containerColor = if (bright) Color(0x40FFFFFF) else Color(0x14FFFFFF), contentColor = Color.White,
             focusedContainerColor = Color.White, focusedContentColor = Color(0xFF0B0C0F),
         ),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-    ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(text, fontFamily = Type.text(), fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }
 
 // "Today", "Tomorrow", "Yesterday", or the weekday, for the guide's start.

@@ -230,7 +230,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         // again, each frame.
         val on by animateFloatAsState(if (focused) 1f else 0f, tween(190, easing = Settle), label = "name")
         val under = Modifier.graphicsLayer { alpha = 0.7f + 0.3f * on; translationY = 8.dp.toPx() * on }
-        Text(card.title, fontSize = if (wide) 12.sp else 11.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
+        Text(card.title, fontSize = if (wide) 13.sp else 12.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp, start = 2.dp).then(under))
         if (wide) card.episodeTitle?.let {
             Text(it, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 1.dp).then(under))
@@ -243,7 +243,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
 fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepPlace: Boolean = false, onClick: (Tile) -> Unit) {
     val wide = row.key == "continue" || row.key == "new-episodes"
     Column(Modifier.padding(bottom = 14.dp)) {
-        Text(row.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, bottom = 2.dp))
+        Text(row.title, fontSize = 17.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter, bottom = 3.dp))
         // Coming back to a row puts the highlight on the poster it was on.
         // Left and right, the highlight settles near the start of the row.
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotSpec) {

@@ -188,7 +188,7 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
     }
     androidx.tv.material3.MaterialTheme(
         colorScheme = androidx.tv.material3.darkColorScheme(primary = accent, onPrimary = Color.Black, surface = Panel, background = Background),
-    ) { CompositionLocalProvider(LocalAccent provides accent, LocalTint provides tintState, LocalApi provides api) { androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = Type.text(), fontFeatureSettings = "tnum")) {
+    ) { CompositionLocalProvider(LocalAccent provides accent, LocalTint provides tintState, LocalApi provides api) { androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = Type.text(), letterSpacing = 0.sp)) {
         Box(Modifier.fillMaxSize().background(Background).onPreviewKeyEvent {
             // Any button wakes the screen; the first one only ends the screensaver.
             lastInput = System.currentTimeMillis()
@@ -864,7 +864,7 @@ private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal
             modifier = modifier.then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(RailWidth - 20.dp))
                 .height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
             shape = ButtonDefaults.shape(RoundedCornerShape(13.dp)),
-            scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
+            scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
             colors = ButtonDefaults.colors(
                 containerColor = if (selected) Color(0x29FFFFFF) else Color.Transparent,
                 contentColor = if (selected) Color.White else Color(0xC2FFFFFF),
@@ -879,7 +879,7 @@ private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal
                 icon()
                 HGap(16.dp)
                 // Read in the drawing step only: the fade redraws, nothing recomposes.
-                Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                Text(label, fontFamily = Type.text(), fontSize = 15.sp, letterSpacing = (-0.2).sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
                     modifier = Modifier.graphicsLayer { alpha = reveal() })
             }
         }
@@ -1071,14 +1071,14 @@ fun Banner(api: CueApi, c: Tile) {
             modifier = Modifier.align(Alignment.BottomStart),
         ) { cc ->
             val logo = rememberLogo(api, cc.kind, cc.tmdbId, cc.logo?.takeIf { it.isNotEmpty() })
-            Column(Modifier.padding(start = 2.dp, bottom = 13.dp).width(470.dp)) {
-                TitleMark(cc.title, logo, maxWidth = 360.dp, maxHeight = 80.dp, fontSize = 37.sp)
+            Column(Modifier.padding(start = 0.dp, bottom = 14.dp).width(460.dp)) {
+                TitleMark(cc.title, logo, maxWidth = 360.dp, maxHeight = 80.dp, fontSize = 36.sp)
                 Gap(10.dp)
                 FactsRow(cc, extra = listOfNotNull(if (cc.kind == "tv") "Series" else "Movie", epCode(cc.season, cc.episode)))
                 // Away from a show a while: what happened last time instead.
                 (cc.recap?.let { "Previously: $it" } ?: cc.overview)?.let {
                     Gap(6.dp)
-                    Text(it, fontSize = 14.sp, color = Color(0xE6FFFFFF), maxLines = if (cc.recap != null) 3 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+                    Text(it, fontSize = 14.sp, letterSpacing = (-0.1).sp, color = Color(0xE6FFFFFF), maxLines = if (cc.recap != null) 3 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
                 }
             }
         }
@@ -1204,7 +1204,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                     }
                     c.overview?.let {
                         Gap(10.dp)
-                        Text(it, fontSize = 12.sp, color = Color(0xD9FFFFFF), maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp,
+                        Text(it, fontSize = 14.sp, letterSpacing = (-0.1).sp, color = Color(0xE6FFFFFF), maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp,
                             modifier = Modifier.rise(170))
                     }
                     t.theaterNote?.let { note ->
