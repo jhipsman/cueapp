@@ -642,6 +642,30 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     }
 
     var page by remember { mutableIntStateOf(0) }
+    // Hover previews are debounced. An explicit OK or Right commits immediately.
+    val contentFocus = remember { List(PageCount) { FocusRequester() } }
+    var entering by remember { mutableIntStateOf(-1) }
+    val enterPage: (Int) -> Unit = { destination ->
+        tab = destination
+        page = destination
+        entering = destination
+    }
+    LaunchedEffect(entering, tab, tabsFocused, open.size) {
+        val target = entering
+        if (target < 0) return@LaunchedEffect
+        if (!tabsFocused || tab != target || open.isNotEmpty()) {
+            entering = -1
+            return@LaunchedEffect
+        }
+        // The outgoing screen may still be visible. Target only the new group.
+        repeat(14) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (!tabsFocused || tab != target || entering != target) return@LaunchedEffect
+            runCatching { contentFocus[target].requestFocus() }
+            delay(90)
+        }
+        entering = -1
+    }
     LaunchedEffect(tab) {
         if (page == tab) return@LaunchedEffect
         if (tabsFocused) delay(240)
@@ -721,6 +745,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 label = "tab",
                 modifier = Modifier.fillMaxSize(),
             ) { showing ->
+                Box(Modifier.fillMaxSize().focusRequester(contentFocus[showing]).focusGroup()) {
                 // Shown from the side menu: no rising into place (see rise).
                 CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)], LocalOpenPage provides { p -> pageTakesFocus = true; tab = p }) {
                 when (showing) {
@@ -756,6 +781,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 }
             }
         }
+        }
         // The menu open: the page dims behind it, darkest at the menu, so
         // nothing on the page shows through or beside the names.
         val dim by animateFloatAsState(if (tabsFocused) 1f else 0f, tween(220), label = "rail-dim")
@@ -775,15 +801,22 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 // the page can put it where it belongs. The menu turns it away
                 // until it's there; moving onto the menu works again just after.
                 .focusProperties { enter = { if (askedBack || browseState.handing) FocusRequester.Cancel else tabFocus[railSlot(tab)] } }
-                .focusGroup()
+                .onPreviewKeyEvent { event ->
+                    if (event.key != androidx.compose.ui.input.key.Key.DirectionRight) false
+                    else {
+                        if (event.type == KeyEventType.KeyDown) enterPage(tab)
+                        true
+                    }
+                }
                 .onFocusChanged {
                     tabsFocused = it.hasFocus
                     if (it.hasFocus) {
                         pageTakesFocus = false
                         askedBack = false // gone to the menu: Search mustn't pull the highlight back to Ask Cue
                     }
-                },
+                }.focusGroup(),
             onFocusPage = { tab = it },
+            enterPage = enterPage,
         )
     }
     }
@@ -793,7 +826,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
 // screen dimming behind) when the remote comes onto it. The page showing is
 // marked with a short bar in the profile's colour.
 @Composable
-private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, expanded: Boolean, modifier: Modifier, onFocusPage: (Int) -> Unit) {
+private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, expanded: Boolean, modifier: Modifier, onFocusPage: (Int) -> Unit, enterPage: (Int) -> Unit) {
     // One width throughout: opening only fades the names in (changing the
     // width laid every item out again on every frame, which a slow TV
     // can't keep up with). Opens over 260 ms; closes in about two-thirds
@@ -813,19 +846,19 @@ private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, 
             Gap(28.dp)
             navItems.forEachIndexed { i, n ->
                 RailItem(n.name, selected = n.page == current, expanded = expanded, reveal = { shade }, modifier = Modifier.focusRequester(focusers[i]),
-                    onFocus = { onFocusPage(n.page) }) {
+                    onFocus = { onFocusPage(n.page) }, onEnter = { enterPage(n.page) }) {
                     androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(n.icon), contentDescription = null, modifier = Modifier.size(20.dp))
                 }
                 Gap(4.dp)
             }
             Spacer(Modifier.weight(1f))
             RailItem("Settings", selected = current == SettingsPage, expanded = expanded, reveal = { shade },
-                modifier = Modifier.focusRequester(focusers[navItems.size]), onFocus = { onFocusPage(SettingsPage) }) {
+                modifier = Modifier.focusRequester(focusers[navItems.size]), onFocus = { onFocusPage(SettingsPage) }, onEnter = { enterPage(SettingsPage) }) {
                 androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(app.cue.tv.R.drawable.ic_nav_settings), contentDescription = null, modifier = Modifier.size(20.dp))
             }
             Gap(4.dp)
             RailItem(api.profileName.ifEmpty { "Profile" }, selected = current == ProfilePage, expanded = expanded, reveal = { shade },
-                modifier = Modifier.focusRequester(focusers[navItems.size + 1]), onFocus = { onFocusPage(ProfilePage) }) {
+                modifier = Modifier.focusRequester(focusers[navItems.size + 1]), onFocus = { onFocusPage(ProfilePage) }, onEnter = { enterPage(ProfilePage) }) {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
                     AvatarFace(api.profileAvatar, api.profileName, 11.sp,
                         letterColor = if (LocalAccent.current.luminance() > 0.45f) Color.Black else Color.White)
@@ -836,11 +869,11 @@ private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, 
 }
 
 @Composable
-private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal: () -> Float, modifier: Modifier, onFocus: () -> Unit, icon: @Composable () -> Unit) {
+private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal: () -> Float, modifier: Modifier, onFocus: () -> Unit, onEnter: () -> Unit, icon: @Composable () -> Unit) {
     val accent = LocalAccent.current
     Box(contentAlignment = Alignment.CenterStart) {
         Button(
-            onClick = onFocus,
+            onClick = onEnter,
             // Closed, just the icon's width (moving left from a page finds
             // it); open, the full width, once, while the names fade in.
             modifier = modifier.then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(RailWidth - 20.dp))

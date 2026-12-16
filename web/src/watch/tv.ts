@@ -48,7 +48,15 @@ export function tvRemote(): boolean {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])'
 
+// Keep D-pad movement inside the front dialog, including when a portal
+// mounts over a page that still has its own focusable cards.
+function scope(): ParentNode {
+  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [aria-modal="true"]'))
+  return dialogs.reverse().find(visible) ?? document
+}
+
 function visible(el: HTMLElement): boolean {
+  if (el.matches(':disabled') || el.closest('[hidden], [inert], [aria-disabled="true"]')) return false
   const r = el.getBoundingClientRect()
   if (r.width === 0 || r.height === 0) return false
   const st = getComputedStyle(el)
@@ -65,7 +73,7 @@ function best(from: HTMLElement, dir: Dir): HTMLElement | null {
   const ay = a.top + a.height / 2
   let pick: HTMLElement | null = null
   let pickScore = Infinity
-  for (const el of Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE))) {
+  for (const el of Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el === from || !visible(el)) continue
     const b = el.getBoundingClientRect()
     const bx = b.left + b.width / 2
@@ -109,11 +117,11 @@ function firstFocusable(): HTMLElement | null {
   const order = ['.wx-hero .wx-btn.play', '.wx-who-tile', '.wx-guide-row.playing .wx-guide-chan-play', '.wx-guide-chan-play', '.wx-card', '.wx-ep', '.wx-btn']
   let main: HTMLElement | null = null
   for (const sel of order) {
-    main = Array.from(document.querySelectorAll<HTMLElement>(sel)).find(visible) ?? null
+    main = Array.from(scope().querySelectorAll<HTMLElement>(sel)).find(visible) ?? null
     if (main) break
   }
   if (main && visible(main)) return main
-  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible) ?? null
+  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible) ?? null
 }
 
 // scrollBoxes brings el into view inside the boxes around it that scroll
@@ -145,7 +153,7 @@ function describe(el: Element): string {
 function remembered(): HTMLElement | null {
   const want = lastFocus.get(here())
   if (!want) return null
-  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => visible(el) && describe(el) === want) ?? null
+  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => visible(el) && describe(el) === want) ?? null
 }
 
 function focus(el: HTMLElement) {
@@ -203,6 +211,7 @@ export function installTVNavigation(): () => void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
   if (meta) meta.content = 'width=1280, user-scalable=no'
   const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.isComposing) return
     // The LG remote's play, pause and stop buttons work the video on the page.
     if (e.keyCode === 415 || e.keyCode === 19 || e.keyCode === 413) {
       const v = document.querySelector('video')
@@ -220,7 +229,7 @@ export function installTVNavigation(): () => void {
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) return
     if (active && active.tagName === 'SELECT') return
     e.preventDefault()
-    if (!active || active === document.body || !visible(active)) {
+    if (!active || active === document.body || !scope().contains(active) || !visible(active)) {
       const first = firstFocusable()
       if (first) focus(first)
       return
@@ -260,10 +269,11 @@ export function refocusSoon() {
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !document.body.contains(a) || !visible(a)
     const back = remembered()
-    if (back && (lost || tries === 1)) {
+    if (back && lost) {
       focus(back)
       return
     }
+    if (!lost) return
     if (tries < 4 && lastFocus.has(page)) {
       window.setTimeout(attempt, 500)
       return
