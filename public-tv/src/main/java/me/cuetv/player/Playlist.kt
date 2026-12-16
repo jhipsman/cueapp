@@ -1,18 +1,19 @@
 package me.cuetv.player
 
+import java.io.InputStream
 import java.net.URI
 import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 
 class Channel(val name: String, val group: String, val url: String)
-class Library(val channels: List<Channel>, val skipped: Int = 0)
+class Library(val channels: List<Channel>, val skipped: Int = 0) {
+    // Built exactly once with the library on the import worker.
+    internal val menu = ChannelMenu(this)
+}
 class ImportError(message: String) : Exception(message)
 
-private fun https(raw: String): URI? = runCatching {
-    URI(raw).takeIf {
-        it.scheme.equals("https", true) && it.host != null && it.userInfo == null
-    }
-}.getOrNull()
+private fun URI.allowed() = scheme.equals("https", true) && host != null && userInfo == null
+private fun https(raw: String): URI? = runCatching { URI(raw).takeIf { it.allowed() } }.getOrNull()
 
 fun sourceUrl(server: String, user: String? = null, password: String = ""): String {
     val url = https(server.trim()) ?: throw ImportError("Enter a full HTTPS address.")
@@ -25,22 +26,51 @@ fun sourceUrl(server: String, user: String? = null, password: String = ""): Stri
 }
 
 private val groupTag = Regex("""(?i)\bgroup-title="([^"]*)"""")
-private val quoted = Regex(""""[^"]*"""")
 private const val LIMIT = 8 * 1024 * 1024
 
-fun parsePlaylist(base: URI, body: String): Library {
+// Avoid materializing the whole download as both an 8 MB byte array and a String.
+internal fun parseStream(base: URI, stream: InputStream, checkActive: () -> Unit = {}): Library {
+    val capped = object : InputStream() {
+        private var remaining = LIMIT
+        override fun read(): Int {
+            checkActive()
+            val value = stream.read()
+            if (value >= 0 && --remaining < 0) throw ImportError("Playlist exceeds 8 MB.")
+            return value
+        }
+        override fun read(buffer: ByteArray, off: Int, len: Int): Int {
+            checkActive()
+            val count = stream.read(buffer, off, minOf(len, remaining + 1))
+            if (count > 0) {
+                remaining -= count
+                if (remaining < 0) throw ImportError("Playlist exceeds 8 MB.")
+            }
+            return count
+        }
+    }
+    return capped.bufferedReader().useLines { parseLines(base, it, checkActive) }
+}
+
+fun parsePlaylist(base: URI, body: String) = parseLines(base, body.lineSequence()) {}
+
+private fun parseLines(base: URI, lines: Sequence<String>, checkActive: () -> Unit): Library {
     val result = mutableListOf<Channel>()
     var title = ""
     var category = ""
     var skipped = 0
-    for (raw in body.lineSequence()) {
+    for (raw in lines) {
+        checkActive()
         val line = raw.trim().removePrefix("\uFEFF")
         when {
             line.startsWith("#EXT-X-", true) ->
                 throw ImportError("This is a single HLS stream. Enter a channel playlist instead.")
             line.startsWith("#EXTINF:", true) -> {
                 category = groupTag.find(line)?.groupValues?.get(1)?.trim().orEmpty()
-                val offset = quoted.replace(line) { " ".repeat(it.value.length) }.indexOf(',')
+                var inQuotes = false
+                val offset = line.indexOfFirst {
+                    if (it == '"') inQuotes = !inQuotes
+                    it == ',' && !inQuotes
+                }
                 title = if (offset < 0) "" else line.substring(offset + 1).trim()
             }
             line.startsWith("#EXTGRP:", true) -> category = line.substringAfter(':').trim()
@@ -52,7 +82,7 @@ fun parsePlaylist(base: URI, body: String): Library {
                     continue
                 }
                 val uri = runCatching { base.resolve(line) }.getOrNull()
-                if (uri == null || https(uri.toString()) == null) skipped++
+                if (uri == null || !uri.allowed()) skipped++
                 else result.add(Channel(title.take(160).ifEmpty { "Channel " + (result.size + 1) },
                     category.take(80).ifEmpty { "Other" }, uri.toASCIIString()))
                 title = ""
@@ -64,9 +94,10 @@ fun parsePlaylist(base: URI, body: String): Library {
     return Library(result, skipped)
 }
 
-fun download(source: String): Library {
+fun download(source: String, checkActive: () -> Unit = {}): Library {
     var uri = https(source) ?: throw ImportError("Enter a full HTTPS address.")
     repeat(5) {
+        checkActive()
         val request = uri.toURL().openConnection() as HttpsURLConnection
         try {
             request.connectTimeout = 10000
@@ -74,20 +105,7 @@ fun download(source: String): Library {
             request.instanceFollowRedirects = false
             request.useCaches = false
             when (request.responseCode) {
-                200 -> {
-                    val data = request.inputStream.use { stream ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val chunk = ByteArray(8192)
-                        while (true) {
-                            val n = stream.read(chunk)
-                            if (n < 0) break
-                            if (out.size() + n > LIMIT) throw ImportError("Playlist exceeds 8 MB.")
-                            out.write(chunk, 0, n)
-                        }
-                        out.toString("UTF-8")
-                    }
-                    return parsePlaylist(uri, data)
-                }
+                200 -> return request.inputStream.use { parseStream(uri, it, checkActive) }
                 301, 302, 303, 307, 308 -> {
                     val next = request.getHeaderField("Location")?.let { uri.resolve(it) }
                     uri = next?.let { https(it.toString()) } ?: throw ImportError("Invalid HTTPS redirect.")

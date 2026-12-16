@@ -4,18 +4,24 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 
 /** Attach the request to the actual composed row, even on a long playlist. */
 @Composable
 internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: (Int) -> String,
-                      rememberIndex: (Int) -> Unit, choose: (Int) -> Unit) {
+                      rememberIndex: (Int) -> Unit, onLeft: (() -> Unit)? = null, choose: (Int) -> Unit) {
     if (count == 0) return
     val start = remember { initial.coerceIn(0, count - 1) }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
     var restored by remember { mutableStateOf(false) }
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier = Modifier.onPreviewKeyEvent { event ->
+        if (onLeft != null && event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
+            onLeft()
+            true
+        } else false
+    }, state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(count) { i ->
             val requester = remember { FocusRequester() }
             Action(label(i), Modifier.focusRequester(requester).onFocusChanged {

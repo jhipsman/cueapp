@@ -5,7 +5,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -68,27 +67,29 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     var job by remember { mutableStateOf<Job?>(null) }
     var previous by remember { mutableStateOf(Page.Welcome) }
     val scope = rememberCoroutineScope()
-    val menu = remember(library) { ChannelMenu(library) }
+    val menu = library.menu
     var group by remember { mutableStateOf<String?>(null) }
-    var groupCursor by remember { mutableIntStateOf(0) }
-    val positions = remember(library) { mutableMapOf<String?, Int>() }
+    val position = remember(library) { MenuPosition() }
     var beforeForget by remember { mutableStateOf(Page.Browse) }
     var demoOrigin by remember { mutableStateOf(Page.Welcome) }
-    var selected by remember { mutableIntStateOf(0) }
+    var committing by remember { mutableStateOf(false) }
     val prefs = LocalContext.current.getSharedPreferences("display", 0)
     var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
     fun showDemo() {
         demoOrigin = page
         group = null
-        groupCursor = 0
         demo = true
-        selected = 0
         library = Library(listOf(Channel("Color and motion", "Local test clip", "asset:///test.mp4")))
         page = Page.Browse
     }
     fun clearForm() { address = ""; user = ""; password = "" }
     fun go(next: Page) { error = ""; page = next }
+    fun openGroups() {
+        position.cursor = menu.groups.indexOf(group).coerceAtLeast(0)
+        go(Page.Groups)
+    }
     fun connect(saved: Boolean) {
+        if (job?.isActive == true || committing) return
         previous = if (saved) Page.Retry else page
         go(Page.Loading)
         job = scope.launch {
@@ -96,19 +97,29 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 val source = if (saved) withContext(Dispatchers.IO) { vault.read() }
                     else sourceUrl(address, if (previous == Page.Xtream) user else null, password)
                 if (source == null) { go(Page.Welcome); return@launch }
-                val data = withContext(Dispatchers.IO) { download(source) }
-                if (!saved) { vault.write(source); prefs.edit().putString("profile", profile).apply() }
+                val data = withContext(Dispatchers.IO) {
+                    download(source) { ensureActive() }
+                }
+                if (!saved) {
+                    committing = true
+                    val name = profile
+                    withContext(Dispatchers.IO) {
+                        vault.write(source)
+                        prefs.edit().putString("profile", name).apply()
+                    }
+                }
                 clearForm()
                 library = data
                 demo = false
-                selected = 0
                 group = null
-                groupCursor = 0
                 go(if (saved) Page.Browse else Page.Ready)
             } catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) {
+                ensureActive()
                 go(previous)
                 error = (e as? ImportError)?.message ?: "Couldn’t open this source. Check your connection and try again."
+            } finally {
+                if (isActive) committing = false
             }
         }
     }
@@ -116,13 +127,12 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     BackHandler(playing != null || page !in listOf(Page.Welcome, Page.Retry, Page.Start) &&
         (page != Page.Browse || demo || group != null)) {
         when {
+            committing -> Unit
             playing != null -> playing = null
             page == Page.Loading -> { job?.cancel(); go(previous) }
-            page == Page.Groups -> { group = null; selected = positions[null] ?: 0; go(Page.Browse) }
+            page == Page.Groups -> go(Page.Browse)
             page == Page.Browse && demo -> { library = Library(emptyList()); go(demoOrigin) }
-            page == Page.Browse -> {
-                go(Page.Groups)
-            }
+            page == Page.Browse -> group = null
             page == Page.Ready -> go(Page.Browse)
             page == Page.Forget -> go(beforeForget)
             page == Page.Sources || page == Page.Phone -> { clearForm(); go(Page.Welcome) }
@@ -148,16 +158,17 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             Spacer(Modifier.height(14.dp))
             if (playing == null) key(page) {
                 val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(380)) }
+                if (page != Page.Groups && page != Page.Browse) {
+                    LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(180)) }
+                }
                 if (page == Page.Groups) {
                     Heading("Choose a group")
                     Spacer(Modifier.height(12.dp))
-                    MenuRows(menu.groups.size, groupCursor,
+                    MenuRows(menu.groups.size, position.cursor,
                         { menu.groups[it] ?: "All channels" },
                         { menu.rows(menu.groups[it]).size.toString() },
-                        { groupCursor = it }) { i ->
+                        { position.cursor = it }) { i ->
                         group = menu.groups[i]
-                        selected = positions[group] ?: 0
                         go(Page.Browse)
                     }
                 } else if (page == Page.Browse) {
@@ -166,7 +177,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                         if (!demo && menu.groups.size > 2) {
-                            Action("Groups", Modifier.width(136.dp)) { go(Page.Groups) }
+                            Action("Groups", Modifier.width(136.dp)) { openGroups() }
                             Spacer(Modifier.width(10.dp))
                         }
                         Action(if (demo) "Exit demo" else "Remove source", Modifier.width(180.dp)) {
@@ -177,8 +188,9 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     val rows = menu.rows(group)
                     key(group) {
-                        MenuRows(rows.size, selected, { rows[it].name }, { rows[it].group },
-                            { selected = it; positions[group] = it }) { playing = rows[it] }
+                        MenuRows(rows.size, position.selected(group), { rows[it].name }, { rows[it].group },
+                            { position.moved(group, it) },
+                            onLeft = if (menu.groups.size > 2) ({ openGroups() }) else null) { playing = rows[it] }
                     }
                 } else Column(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -222,7 +234,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Loading, Page.Start -> {
                             CircularProgressIndicator()
                             Heading("Opening your playlist…")
-                            Copy("Press Back to cancel.")
+                            Copy(if (committing) "Saving this playlist…" else "Press Back to cancel.")
                         }
                         Page.Ready -> {
                             Heading("Welcome, " + profile)
@@ -239,18 +251,30 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Forget -> {
                             Heading("Remove this playlist?")
                             Copy("The saved login will be erased from this TV.")
-                            Action("Cancel", first = true) {
-                                go(beforeForget)
-                            }
-                            Action("Remove playlist") {
-                                try {
-                                    vault.clear()
-                                    prefs.edit().clear().apply()
-                                    profile = "Home"
-                                    library = Library(emptyList())
-                                    clearForm()
-                                    go(Page.Welcome)
-                                } catch (_: Exception) { error = "Couldn’t remove the source. Try again." }
+                            if (committing) CircularProgressIndicator() else {
+                                Action("Cancel", first = true) { go(beforeForget) }
+                                Action("Remove playlist") {
+                                    if (!committing) {
+                                        committing = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    vault.clear()
+                                                    prefs.edit().clear().apply()
+                                                }
+                                                profile = "Home"
+                                                library = Library(emptyList())
+                                                group = null
+                                                clearForm()
+                                                go(Page.Welcome)
+                                            } catch (cancel: CancellationException) {
+                                                throw cancel
+                                            } catch (_: Exception) {
+                                                error = "Couldn’t remove the source. Try again."
+                                            } finally { committing = false }
+                                        }
+                                    }
+                                }
                             }
                             if (error.isNotEmpty()) Copy(error)
                         }
@@ -273,7 +297,7 @@ internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean
                    detail: String = "", wide: Boolean = false, click: () -> Unit) {
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    val color by animateColorAsState(if (focused) mint else Color(0xff253447), label = "Focus")
+    val color = if (focused) mint else Color(0xff253447)
     Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(248.dp))
         .focusRequester(focus).onFocusChanged { focused = it.isFocused }
         .clip(RoundedCornerShape(12.dp)).background(color).clickable(onClick = click)

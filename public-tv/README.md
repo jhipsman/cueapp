@@ -61,3 +61,15 @@ temporary relay, and never needs access to the household deployment.
 Run the JVM tests and checks/phone.cjs after building. The fixed AES-GCM
 test vector must pass in both runtimes. Also test on a physical TV before
 release, including leaving setup, rescanning and rejecting old codes.
+
+### Navigation and performance checks (0.3.1)
+
+With multiple groups, Left on a channel opens Groups. Back cancels the
+picker and returns to the same list. Back from a filtered channel list
+returns to All channels. Playback and group changes remember row positions
+until the source changes. Verify pressing Back while importing, quickly
+retrying, and cancelling Remove source on the target TV.
+
+The import regression fixture streams 20,000 rows, verifies group order
+and checks cancellation and the byte limit. JVM timings are diagnostic,
+not a physical TV benchmark.
