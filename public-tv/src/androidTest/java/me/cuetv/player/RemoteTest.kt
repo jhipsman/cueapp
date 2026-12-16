@@ -23,13 +23,22 @@ class RemoteTest {
         throw AssertionError("Expected focus on " + label + ", got " + device.findObject(By.focused(true))?.text)
     }
 
+    private fun preview(name: String) {
+        device.waitForIdle()
+        SystemClock.sleep(400)
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        check(device.takeScreenshot(java.io.File(app.filesDir, "$name.png")))
+    }
+
     @Test fun setupAndDemoRestoreTheirLaunchButtons() {
         ActivityScenario.launch(MainActivity::class.java).use {
             expectFocus("Set up with phone")
+            preview("welcome")
             device.pressDPadDown()
             expectFocus("Set up on TV")
             device.pressDPadCenter()
             expectFocus("Playlist URL")
+            preview("source")
             device.pressDPadDown()
             expectFocus("Xtream login")
             device.pressBack()
@@ -38,6 +47,7 @@ class RemoteTest {
             expectFocus("Try the offline demo")
             device.pressDPadCenter()
             expectFocus("Color and motion")
+            preview("channels")
             device.pressDPadCenter()
             check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Color and motion")), 6000))
             device.pressBack()

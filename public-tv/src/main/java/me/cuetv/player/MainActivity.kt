@@ -1,6 +1,8 @@
 package me.cuetv.player
 
 import android.os.Bundle
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -30,9 +32,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 
-private val mint = Color.White
 private val ink = Color(0xff091824)
-private val muted = Color(0xffbbcbd6)
+private val muted = Color(0xffd4dae7)
 private enum class Page { Start, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Groups, Browse, Forget, Retry }
 
 class MainActivity : ComponentActivity() {
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = ink)) {
                 Cue(remember { Vault(applicationContext) }) { player = it }
             }
         }
@@ -178,7 +179,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (demo) "Playback test" else group ?: "Channels",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                            color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                         if (!demo && menu.groups.size > 2) {
                             Action("Groups", Modifier.width(136.dp)) { openGroups() }
                             Spacer(Modifier.width(10.dp))
@@ -199,12 +200,12 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                     when (page) {
                         Page.Welcome -> {
-                            Heading("Welcome to Cue")
-                            Copy("Bring your own playlist. Watch on this TV.\nNo channels or subscriptions are included.")
+                            Text("Welcome to Cue", color = Color.White, fontSize = 44.sp, letterSpacing = (-1.6).sp, fontWeight = FontWeight.Bold)
+                            Copy("Connect your playlist to start watching.\nCue doesn’t include channels or subscriptions.")
                             Spacer(Modifier.height(10.dp))
-                            Action("Set up with phone", first = welcomeChoice.intValue == 0) { welcomeChoice.intValue = 0; go(Page.Phone) }
-                            Action("Set up on TV", first = welcomeChoice.intValue == 1) { welcomeChoice.intValue = 1; go(Page.Sources) }
-                            Action("Try the offline demo", first = welcomeChoice.intValue == 2) { welcomeChoice.intValue = 2; showDemo() }
+                            Action("Set up with phone", icon = R.drawable.setup_phone, first = welcomeChoice.intValue == 0) { welcomeChoice.intValue = 0; go(Page.Phone) }
+                            Action("Set up on TV", icon = R.drawable.setup_tv, first = welcomeChoice.intValue == 1) { welcomeChoice.intValue = 1; go(Page.Sources) }
+                            Action("Try the offline demo", icon = R.drawable.setup_demo, first = welcomeChoice.intValue == 2) { welcomeChoice.intValue = 2; showDemo() }
                         }
                         Page.Phone -> {
                             if (error.isNotEmpty()) Copy(error)
@@ -219,8 +220,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Sources -> {
                             Heading("Add your playlist")
                             Copy("Choose the details your provider gave you.")
-                            Action("Playlist URL", first = sourceChoice.intValue == 0) { sourceChoice.intValue = 0; go(Page.M3U) }
-                            Action("Xtream login", first = sourceChoice.intValue == 1) { sourceChoice.intValue = 1; go(Page.Xtream) }
+                            Action("Playlist URL", icon = R.drawable.setup_list, first = sourceChoice.intValue == 0) { sourceChoice.intValue = 0; go(Page.M3U) }
+                            Action("Xtream login", icon = R.drawable.setup_lock, first = sourceChoice.intValue == 1) { sourceChoice.intValue = 1; go(Page.Xtream) }
                         }
                         Page.M3U, Page.Xtream -> {
                             val xtream = page == Page.Xtream
@@ -293,24 +294,38 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
 }
 
 @Composable internal fun Heading(label: String) = Text(label, color = Color.White,
-    fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
+    fontSize = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
 
 @Composable internal fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp)
 
 @Composable
 internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean = false,
-                   detail: String = "", wide: Boolean = false, click: () -> Unit) {
+                   detail: String = "", wide: Boolean = false, icon: Int? = null, click: () -> Unit) {
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    val color = if (focused) mint else Color(0xff253447)
-    Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(248.dp))
+    val shape = RoundedCornerShape(if (wide) 11.dp else 14.dp)
+    val inkColor = if (focused) ink else Color.White
+    val zoom = animateFloatAsState(if (focused && !wide) 1.035f else 1f, tween(125), label = "button")
+    Row(modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(288.dp))
         .focusRequester(focus).onFocusChanged { focused = it.isFocused }
-        .clip(RoundedCornerShape(12.dp)).background(color).clickable(onClick = click)
-        .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = if (focused) ink else Color.White,
+        .graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
+        .clip(shape).background(if (focused) Color.White else Color(0xc32c3245))
+        .border(1.dp, if (focused) Color.White else Color(0x2effffff), shape)
+        .clickable(onClick = click)
+        .heightIn(min = if (wide) 48.dp else 50.dp)
+        .padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, Modifier.size(21.dp), tint = inkColor)
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(label, Modifier.weight(1f), color = inkColor,
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 210.dp),
-            color = if (focused) ink else muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail.isNotEmpty()) Text(detail, Modifier.widthIn(max = 210.dp).padding(start = 14.dp),
+            color = if (focused) ink else muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null || wide) {
+            Spacer(Modifier.width(12.dp))
+            Icon(painterResource(R.drawable.setup_next), null, Modifier.size(15.dp), tint = inkColor.copy(alpha = .78f))
+        }
     }
     if (first) LaunchedEffect(Unit) { focus.requestFocus() }
 }

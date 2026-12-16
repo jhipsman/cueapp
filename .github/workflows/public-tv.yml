@@ -51,7 +51,16 @@ jobs:
           arch: x86
           profile: tv_1080p
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash android/gradlew -p public-tv --no-daemon connectedDebugAndroidTest
+          script: |
+            bash android/gradlew -p public-tv --no-daemon connectedDebugAndroidTest
+            mkdir -p public-tv/build/previews
+            adb exec-out run-as me.cuetv.player cat files/welcome.png > public-tv/build/previews/welcome.png
+            adb exec-out run-as me.cuetv.player cat files/source.png > public-tv/build/previews/source.png
+            adb exec-out run-as me.cuetv.player cat files/channels.png > public-tv/build/previews/channels.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-previews
+          path: public-tv/build/previews/
       - uses: actions/upload-artifact@v4
         if: always()
         with:

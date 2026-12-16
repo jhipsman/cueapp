@@ -13,12 +13,12 @@ internal fun Sunset() {
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val center = Offset(w*.75f, h*.46f)
+        val center = Offset(w*.75f, h*.41f)
         drawRect(Brush.verticalGradient(listOf(Color(0xff102352),Color(0xff746fae),
             Color(0xffffada0),Color(0xff55497a),Color(0xff0c142b))))
         drawCircle(Brush.radialGradient(listOf(Color(0xffffdea2), Color.Transparent), center, h*.38f),
             h*.38f, center)
-        drawCircle(Color(0xfffff6d8), h*.053f, center)
+        drawCircle(Color(0xfffff6d8), h*.063f, center)
         val colors = listOf(0xffa7738d,0xff765680,0xff493c6c,0xff2f2d55,0xff161e3b)
         colors.forEachIndexed { j, color ->
             val ridge = Path()
@@ -32,6 +32,7 @@ internal fun Sunset() {
             ridge.close()
             drawPath(ridge,Color(color))
         }
-        drawRect(Brush.horizontalGradient(listOf(Color(0xee070b19),Color(0x99070b19),Color(0x11070b19))))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xa0080e22)), startY = h*.66f))
+        drawRect(Brush.horizontalGradient(listOf(Color(0xf4070b19),Color(0x99070b19),Color(0x00070b19))))
     }
 }
