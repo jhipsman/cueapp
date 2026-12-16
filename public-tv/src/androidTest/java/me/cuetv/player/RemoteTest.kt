@@ -38,6 +38,10 @@ class RemoteTest {
             expectFocus("Try the offline demo")
             device.pressDPadCenter()
             expectFocus("Color and motion")
+            device.pressDPadCenter()
+            check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Color and motion")), 6000))
+            device.pressBack()
+            expectFocus("Color and motion")
             device.pressBack()
             expectFocus("Try the offline demo")
         }

@@ -7,7 +7,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
@@ -62,12 +64,22 @@ internal fun PhoneSetup(onReady: (String, String?) -> Unit, manual: () -> Unit) 
             Action("Set up on TV", first = error.isEmpty(), click = manual)
         }
         if (url.isNotEmpty() && error.isEmpty()) {
-            val bits = remember(url) { QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 1, 1) }
-            Canvas(Modifier.size(244.dp).background(Color.White, RoundedCornerShape(16.dp))) {
-                val scale = kotlin.math.floor(size.width / bits.width)
-                val origin = kotlin.math.floor((size.width - scale * bits.width) / 2)
-                for (y in 0 until bits.height) for (x in 0 until bits.width)
-                    if (bits[x,y]) drawRect(Color.Black, Offset(origin + x*scale, origin + y*scale), Size(scale,scale))
+            val side = with(LocalDensity.current) { 244.dp.roundToPx() }
+            key(url, side) {
+                val qr by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+                    value = withContext(Dispatchers.Default) {
+                        val bits = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, side, side)
+                        val pixels = IntArray(bits.width * bits.height) { i ->
+                            if (bits[i % bits.width, i / bits.width]) android.graphics.Color.BLACK
+                            else android.graphics.Color.WHITE
+                        }
+                        android.graphics.Bitmap.createBitmap(pixels, bits.width, bits.height,
+                            android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+                    }
+                }
+                Box(Modifier.size(244.dp).background(Color.White, RoundedCornerShape(16.dp))) {
+                    qr?.let { Image(it, "Phone setup code", Modifier.fillMaxSize(), filterQuality = FilterQuality.None) }
+                }
             }
         }
     }

@@ -345,9 +345,15 @@ private fun Playback(channel: Channel, active: (ExoPlayer?) -> Unit, close: () -
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         if (failed) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Heading("Unable to play this channel")
-            Action("Back to channels", first = true) { close() }
+            Action("Try again", first = true) {
+                failed = false
+                if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+                player.prepare()
+                player.play()
+            }
+            Action("Back to channels") { close() }
         } else AndroidView(factory = { ctx ->
             PlayerView(ctx).apply { this.player = player; requestFocus() }
-        }, modifier = Modifier.fillMaxSize())
+        }, modifier = Modifier.fillMaxSize(), onRelease = { it.player = null })
     }
 }
