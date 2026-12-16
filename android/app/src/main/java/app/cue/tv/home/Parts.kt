@@ -243,7 +243,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
 fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepPlace: Boolean = false, onClick: (Tile) -> Unit) {
     val wide = row.key == "continue" || row.key == "new-episodes"
     Column(Modifier.padding(bottom = 14.dp)) {
-        Text(row.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, bottom = 2.dp))
+        Text(row.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, bottom = 2.dp))
         // Coming back to a row puts the highlight on the poster it was on.
         // Left and right, the highlight settles near the start of the row.
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotSpec) {

@@ -225,12 +225,12 @@ fun IconAction(label: String, glyph: String? = null, icon: Int? = null, on: Bool
     val shape = CircleShape
     Button(
         onClick = onClick,
-        modifier = modifier.size(36.dp).onFocusChanged { onFocus(if (it.isFocused) label else null) }
+        modifier = modifier.size(44.dp).onFocusChanged { onFocus(if (it.isFocused) label else null) }
             .semantics { contentDescription = label },
         shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = 1.1f, pressedScale = 0.95f),
+        scale = ButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 0.95f),
         colors = ButtonDefaults.colors(
-            containerColor = if (on) Color(0x59FFFFFF) else Color(0x24FFFFFF),
+            containerColor = if (on) Color(0x59FFFFFF) else Color(0x32FFFFFF),
             contentColor = Color.White,
             focusedContainerColor = Color.White,
             focusedContentColor = Color(0xFF0B0C0F),
@@ -243,7 +243,7 @@ fun IconAction(label: String, glyph: String? = null, icon: Int? = null, on: Bool
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             when {
-                icon != null -> androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, modifier = Modifier.size(15.dp))
+                icon != null -> androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, modifier = Modifier.size(19.dp))
                 glyph != null -> Text(glyph, fontSize = 15.sp)
             }
         }
@@ -252,14 +252,14 @@ fun IconAction(label: String, glyph: String? = null, icon: Int? = null, on: Bool
 
 @Composable
 fun Pill(text: String, primary: Boolean = false, modifier: Modifier = Modifier, small: String? = null, icon: Int? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(13.dp)
     Button(
         onClick = onClick,
-        modifier = modifier.height(36.dp),
+        modifier = modifier.height(44.dp),
         shape = ButtonDefaults.shape(shape),
         scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.98f),
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) Color(0x40FFFFFF) else Color(0x24FFFFFF),
+            containerColor = if (primary) Color(0x50FFFFFF) else Color(0x32FFFFFF),
             contentColor = Color.White,
             focusedContainerColor = Color.White,
             focusedContentColor = Color(0xFF0B0C0F),
@@ -270,16 +270,16 @@ fun Pill(text: String, primary: Boolean = false, modifier: Modifier = Modifier, 
             border = Border(BorderStroke(1.dp, Color(0x1FFFFFFF)), shape = shape),
             focusedBorder = Border(BorderStroke(0.dp, Color.Transparent), shape = shape),
         ),
-        contentPadding = PaddingValues(start = if (icon != null) 14.dp else 18.dp, end = 18.dp, top = 0.dp, bottom = 0.dp),
+        contentPadding = PaddingValues(start = if (icon != null) 19.dp else 22.dp, end = 22.dp, top = 0.dp, bottom = 0.dp),
     ) {
         if (icon != null) {
             androidx.tv.material3.Icon(
                 androidx.compose.ui.res.painterResource(icon), contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         small?.let {
             Spacer(Modifier.width(8.dp))
             Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
@@ -296,12 +296,12 @@ fun ChoiceTab(text: String, selected: Boolean, modifier: Modifier = Modifier, on
     val line = tint()
     Button(
         onClick = onClick,
-        modifier = modifier.height(34.dp),
+        modifier = modifier.height(37.dp),
         shape = ButtonDefaults.shape(shape),
         scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.98f),
         colors = ButtonDefaults.colors(
             containerColor = Color.Transparent,
-            contentColor = if (selected) Color.White else Color(0xA6FFFFFF),
+            contentColor = if (selected) Color.White else Color(0xC2FFFFFF),
             focusedContainerColor = Color.White,
             focusedContentColor = Color(0xFF0B0C0F),
             pressedContainerColor = Color(0xFFE6E7EA),
@@ -310,7 +310,7 @@ fun ChoiceTab(text: String, selected: Boolean, modifier: Modifier = Modifier, on
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
-            Text(text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+            Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
                 modifier = Modifier.padding(bottom = 3.dp))
             if (selected) {
                 Box(Modifier.offset(y = 4.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(line))
@@ -334,7 +334,7 @@ fun FactsRow(card: Tile, ratings: Ratings? = null, extra: List<String> = emptyLi
 }
 
 @Composable
-private fun Fact(s: String) = Text(s, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color(0xD9FFFFFF), maxLines = 1)
+private fun Fact(s: String) = Text(s, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xD9FFFFFF), maxLines = 1)
 
 @Composable
 fun Badge(s: String, bg: Color, fg: Color) = Text(s, fontSize = 8.sp, fontWeight = FontWeight.Black, color = fg,

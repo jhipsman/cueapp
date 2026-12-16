@@ -548,7 +548,7 @@ private const val SettingsPage = 12
 private const val AppsPage = 13 // Cue Home: every app on the TV
 private const val PageCount = 14
 private val RailWidth = 72.dp
-private val RailOpenWidth = 212.dp // the rail's box, closed too (only its names fade in)
+private val RailOpenWidth = 226.dp // the rail's box, closed too (only its names fade in)
 
 // The rail's place for a page: the places in navItems, then Settings, then
 // the profile last.
@@ -827,18 +827,18 @@ private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, 
                 androidx.compose.ui.res.painterResource(app.cue.tv.R.drawable.ic_cue_mark), contentDescription = null,
                 modifier = Modifier.padding(start = 14.dp).size(24.dp),
             )
-            Gap(28.dp)
+            Gap(22.dp)
             navItems.forEachIndexed { i, n ->
                 RailItem(n.name, selected = n.page == current, expanded = expanded, reveal = { shade }, modifier = Modifier.focusRequester(focusers[i]),
                     onFocus = { onFocusPage(n.page) }, onEnter = { enterPage(n.page) }) {
-                    androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(n.icon), contentDescription = null, modifier = Modifier.size(20.dp))
+                    androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(n.icon), contentDescription = null, modifier = Modifier.size(22.dp))
                 }
                 Gap(4.dp)
             }
             Spacer(Modifier.weight(1f))
             RailItem("Settings", selected = current == SettingsPage, expanded = expanded, reveal = { shade },
                 modifier = Modifier.focusRequester(focusers[navItems.size]), onFocus = { onFocusPage(SettingsPage) }, onEnter = { enterPage(SettingsPage) }) {
-                androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(app.cue.tv.R.drawable.ic_nav_settings), contentDescription = null, modifier = Modifier.size(20.dp))
+                androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(app.cue.tv.R.drawable.ic_nav_settings), contentDescription = null, modifier = Modifier.size(22.dp))
             }
             Gap(4.dp)
             RailItem(api.profileName.ifEmpty { "Profile" }, selected = current == ProfilePage, expanded = expanded, reveal = { shade },
@@ -861,12 +861,12 @@ private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal
             // Closed, just the icon's width (moving left from a page finds
             // it); open, the full width, once, while the names fade in.
             modifier = modifier.then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(RailWidth - 20.dp))
-                .height(40.dp).onFocusChanged { if (it.isFocused) onFocus() },
-            shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
+                .height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
+            shape = ButtonDefaults.shape(RoundedCornerShape(13.dp)),
             scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
             colors = ButtonDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = if (selected) Color.White else Color(0x99FFFFFF),
+                containerColor = if (selected) Color(0x29FFFFFF) else Color.Transparent,
+                contentColor = if (selected) Color.White else Color(0xC2FFFFFF),
                 focusedContainerColor = Color.White,
                 focusedContentColor = Color(0xFF0B0C0F),
                 pressedContainerColor = Color(0xFFE6E7EA),
@@ -878,12 +878,12 @@ private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal
                 icon()
                 HGap(16.dp)
                 // Read in the drawing step only: the fade redraws, nothing recomposes.
-                Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
                     modifier = Modifier.graphicsLayer { alpha = reveal() })
             }
         }
         // The page showing: a short bar at the rail's edge.
-        if (selected) Box(Modifier.offset(x = (-8).dp).width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+        if (selected) Box(Modifier.offset(x = (-5).dp).width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(accent))
     }
 }
 
@@ -1025,7 +1025,7 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
     val resuming = t.resumes || info?.resumePosition?.let { it > 0 } == true || info?.resumeEpisode != null
     val note = Modifier.onFocusChanged { if (it.hasFocus) onFocus() }
     val menu = LocalMenuFocus.current
-    Row(Modifier.padding(start = Gutter, top = 2.dp, bottom = 12.dp).graphicsLayer { alpha = if (atTop) 1f else 0f }.then(note),
+    Row(Modifier.padding(start = Gutter, top = 2.dp, bottom = 17.dp).graphicsLayer { alpha = if (atTop) 1f else 0f }.then(note),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Pill(if (resuming) "Resume" else "Play", primary = true, icon = app.cue.tv.R.drawable.ic_cue_play,
             // Left goes to the side menu (the TV's own search for what's to
@@ -1046,7 +1046,7 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
             inList = want
             scope.launch { runCatching { api.setInList(t.kind, t.tmdbId, want) }.onFailure { inList = !want } }
         }
-        Pill("More info", modifier = Modifier.focusRequester(memory.requester("featured/info")).onFocusChanged { if (it.isFocused) memory.key = "featured/info" }) {
+        Pill("More info", icon = app.cue.tv.R.drawable.ic_cue_info, modifier = Modifier.focusRequester(memory.requester("featured/info")).onFocusChanged { if (it.isFocused) memory.key = "featured/info" }) {
             openTitle(t)
         }
     }
@@ -1056,7 +1056,7 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
 // picture (HomeBackdrop, behind the whole screen) with no card around it.
 @Composable
 fun Banner(api: CueApi, c: Tile) {
-    Box(Modifier.padding(horizontal = Gutter).padding(top = 8.dp).fillMaxWidth().height(226.dp)) {
+    Box(Modifier.padding(horizontal = Gutter).padding(top = 8.dp).fillMaxWidth().height(210.dp)) {
         // The old words are gone before the new ones arrive, so two titles
         // never show at once however fast the remote moves.
         AnimatedContent(
@@ -1070,14 +1070,14 @@ fun Banner(api: CueApi, c: Tile) {
             modifier = Modifier.align(Alignment.BottomStart),
         ) { cc ->
             val logo = rememberLogo(api, cc.kind, cc.tmdbId, cc.logo?.takeIf { it.isNotEmpty() })
-            Column(Modifier.padding(start = 2.dp, bottom = 18.dp).width(440.dp)) {
-                TitleMark(cc.title, logo, maxWidth = 300.dp, maxHeight = 90.dp, fontSize = 32.sp)
+            Column(Modifier.padding(start = 2.dp, bottom = 13.dp).width(470.dp)) {
+                TitleMark(cc.title, logo, maxWidth = 360.dp, maxHeight = 80.dp, fontSize = 37.sp)
                 Gap(10.dp)
                 FactsRow(cc, extra = listOfNotNull(if (cc.kind == "tv") "Series" else "Movie", epCode(cc.season, cc.episode)))
                 // Away from a show a while: what happened last time instead.
                 (cc.recap?.let { "Previously: $it" } ?: cc.overview)?.let {
                     Gap(6.dp)
-                    Text(it, fontSize = 12.sp, color = Color(0xD9FFFFFF), maxLines = if (cc.recap != null) 3 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+                    Text(it, fontSize = 14.sp, color = Color(0xE6FFFFFF), maxLines = if (cc.recap != null) 3 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
                 }
             }
         }
@@ -1276,23 +1276,23 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         }
                         // Thumbs: "Not for me" keeps it off Home.
                         var thumb by remember(t) { mutableStateOf(t.thumb) }
-                        IconAction(if (thumb == "up") "Liked" else "Like", glyph = "👍", on = thumb == "up", onFocus = say) {
+                        IconAction(if (thumb == "up") "Liked" else "Like", icon = app.cue.tv.R.drawable.ic_cue_like, on = thumb == "up", onFocus = say) {
                             val next = if (thumb == "up") "" else "up"
                             scope.launch { if (runCatching { api.setThumb(c.kind, c.tmdbId, next) }.isSuccess) { thumb = next; caption = if (next == "up") "Liked" else "Like" } }
                         }
-                        IconAction(if (thumb == "down") "Not for me (it stays off Home)" else "Not for me", glyph = "👎", on = thumb == "down", onFocus = say) {
+                        IconAction(if (thumb == "down") "Not for me (it stays off Home)" else "Not for me", icon = app.cue.tv.R.drawable.ic_cue_dislike, on = thumb == "down", onFocus = say) {
                             val next = if (thumb == "down") "" else "down"
                             scope.launch { if (runCatching { api.setThumb(c.kind, c.tmdbId, next) }.isSuccess) { thumb = next; caption = if (next == "down") "Not for me (it stays off Home)" else "Not for me" } }
                         }
                         if (started || (c.kind == "tv" && t.resumeEpisode != null && (t.resumeEpisode != 1 || t.resumeSeason != t.seasons.firstOrNull()?.number))) {
                             var off by remember(t) { mutableStateOf(false) }
-                            IconAction(if (off) "Hidden from Continue watching and New episodes" else "Hide from Continue watching and New episodes", glyph = "✕", on = off, onFocus = say) {
+                            IconAction(if (off) "Hidden from Continue watching and New episodes" else "Hide from Continue watching and New episodes", icon = app.cue.tv.R.drawable.ic_cue_hide, on = off, onFocus = say) {
                                 scope.launch { if (runCatching { api.hideFromContinue(c.kind, c.tmdbId) }.isSuccess) { off = true; caption = "Hidden from Continue watching and New episodes" } }
                             }
                         }
                     }
                     // The highlighted icon's name (or when it's out, for a title not out yet).
-                    Text(caption ?: t.notOut ?: "", fontSize = 11.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 8.dp).height(16.dp))
+                    Text(caption ?: t.notOut ?: "", fontSize = 12.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 5.dp).height(17.dp))
                 }
             }
             if (c.kind == "tv" && t.seasons.isNotEmpty()) {
