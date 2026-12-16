@@ -36,7 +36,28 @@ traffic, media library logging and device compatibility before distribution.
 
 Only HTTPS sources and HTTPS channels are supported. Imports are capped at
 8 MiB. Xtream uses the M3U export, not the entire catalog API. No EPG,
-favorites, subscription checks, QR activation or automatic updates yet.
+favorites, subscription checks, cloud activation or automatic updates yet.
 
 The bundled test.mp4 was generated using FFmpeg testsrc2. The Cue mark is
 adapted from branding/cue-lockup-dark.svg. Repository license applies.
+
+## Phone pairing in 0.2
+
+Select Set up with phone on a trusted private LAN. Open the QR address in
+a browser on that network. Match the six characters, set a display name,
+and select a test HTTPS playlist, Xtream export or the offline demo.
+No mobile installation is needed. Guest isolation or a VPN may prevent
+local access. Manual TV setup remains available.
+
+The TV serves a temporary HTTP form bound to its private IPv4 interface.
+The QR fragment supplies a one-use AES-GCM key. Only the encrypted message
+is posted back. The listener expires after five minutes or one valid
+submission. The display code identifies the session, not the server's
+identity. The HTTP page itself can be modified by an active network attacker.
+Use test accounts only. Require authenticated delivery of the phone client
+before production. The hosted browser demo uses sample data and a separate
+temporary relay, and never needs access to the household deployment.
+
+Run the JVM tests and checks/phone.cjs after building. The fixed AES-GCM
+test vector must pass in both runtimes. Also test on a physical TV before
+release, including leaving setup, rescanning and rejecting old codes.

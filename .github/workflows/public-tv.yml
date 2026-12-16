@@ -22,7 +22,8 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/public-badging"
           grep -F "package: name='me.cuetv.player'" "$RUNNER_TEMP/public-badging"
-          unzip -t "$apk" assets/test.mp4
+          unzip -t "$apk" assets/test.mp4 assets/sjcl.js assets/phone.html
+          node public-tv/checks/phone.cjs
           grep '<testsuite ' public-tv/build/test-results/testDebugUnitTest/*.xml
       - uses: actions/upload-artifact@v4
         with:
