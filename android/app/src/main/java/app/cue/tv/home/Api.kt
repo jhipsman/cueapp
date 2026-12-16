@@ -3,6 +3,7 @@ package app.cue.tv.home
 import android.content.Context
 import android.webkit.CookieManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,6 +21,11 @@ class CueApi(ctx: Context, val server: String) {
 
     // The last Home this profile saw, kept on the TV so the app opens on it
     // at once (then refreshes) instead of waiting on the server.
+    private var snapshot: Pair<String, Home>? = null
+    var cachedHome: Home?
+        get() = snapshot?.takeIf { it.first == profileToken }?.second
+        set(value) { snapshot = value?.let { profileToken to it } }
+
     private fun homeFile() = java.io.File(files, "home-$profileId.json")
 
     /** The Home saved last time for this profile, if it's under a week old. */
@@ -115,10 +121,11 @@ class CueApi(ctx: Context, val server: String) {
             }
             // Keep any cookie Cue sets (signing in), for the web view and player too.
             val cm = CookieManager.getInstance()
+            var cookiesChanged = false
             c.headerFields.forEach { (k, v) ->
-                if (k != null && k.equals("Set-Cookie", ignoreCase = true)) v.forEach { cm.setCookie(server, it) }
+                if (k != null && k.equals("Set-Cookie", ignoreCase = true)) v.forEach { cm.setCookie(server, it); cookiesChanged = true }
             }
-            cm.flush()
+            if (cookiesChanged) cm.flush()
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (code !in 200..299) {
                 val msg = try { JSONObject(text).optString("error") } catch (e: Exception) { "" }
@@ -130,8 +137,10 @@ class CueApi(ctx: Context, val server: String) {
         }
     }
 
-    suspend fun obj(path: String): JSONObject = JSONObject(request("GET", path).ifEmpty { "{}" })
-    suspend fun arr(path: String): JSONArray = JSONArray(request("GET", path).ifEmpty { "[]" })
+    suspend fun obj(path: String): JSONObject = 
+        withContext(Dispatchers.IO) { JSONObject(request("GET", path).ifEmpty { "{}" }) }
+    suspend fun arr(path: String): JSONArray = 
+        withContext(Dispatchers.IO) { JSONArray(request("GET", path).ifEmpty { "[]" }) }
 
     fun q(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -208,11 +217,26 @@ class CueApi(ctx: Context, val server: String) {
 
     // ---- Movies and shows ----
 
-    suspend fun home(): Home {
+    suspend fun home(): Home = withContext(Dispatchers.IO) {
+        val token = profileToken
+        val target = homeFile()
         val text = request("GET", "/api/watch/home").ifEmpty { "{}" }
-        val h = Home.from(JSONObject(text))
-        withContext(Dispatchers.IO) { runCatching { homeFile().writeText(text) } }
-        return h
+        ensureActive()
+        val result = Home.from(JSONObject(text))
+        ensureActive()
+        if (profileToken != token || homeFile() != target)
+            throw kotlinx.coroutines.CancellationException("Profile changed")
+        // Preserve the previous complete snapshot if storage fills up mid-write.
+        runCatching {
+            val tmp = java.io.File.createTempFile("cue-home-", ".tmp", files)
+            try {
+                tmp.writeText(text)
+                if (token == profileToken) tmp.renameTo(target)
+            } finally {
+                tmp.delete()
+            }
+        }
+        result
     }
     suspend fun search(q: String): List<Tile> = arr("/api/watch/search?q=${q(q)}").cards()
 

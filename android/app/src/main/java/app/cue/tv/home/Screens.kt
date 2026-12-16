@@ -163,7 +163,6 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
     LaunchedEffect(stage) { if (stage == Stage.Ready) Tour.maybeShow(ctx) }
     LaunchedEffect(Unit) {
         if (!signedInHere) return@LaunchedEffect
-        if (homeCache == null) homeCache = withContext(Dispatchers.IO) { api.savedHome() }
         // The server no longer knows this sign-in: back to signing in. (Not
         // reaching it isn't that: Home says so, over what it last showed.)
         val known = runCatching { api.signedIn() }.getOrDefault(true)
@@ -224,7 +223,7 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
                 } else Box(Modifier.fillMaxSize()) {
                     MainScreen(api, playback, openWeb, changeServer) {
                         api.forgetProfile()
-                        homeCache = null // the next profile's own Home, not this one's
+                        api.cachedHome = null // the next profile's own Home, not this one's
                         switching = true
                         stage = Stage.Profiles
                     }
@@ -897,7 +896,7 @@ private fun RailItem(label: String, selected: Boolean, expanded: Boolean, reveal
 @Composable
 fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boolean, tookFocus: () -> Unit,
                setAmbient: (Tile?) -> Unit, onCard: (Tile) -> Unit, playback: Playback? = null) {
-    var home by remember { mutableStateOf<Home?>(homeCache) }
+    var home by remember { mutableStateOf<Home?>(api.cachedHome) }
     var problem by remember { mutableStateOf("") }
     // Where the highlight is. Held outside composition on purpose: reading it
     // here would rebuild the whole page (every row and card) on each press
@@ -921,10 +920,10 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     }
     LaunchedEffect(visits) {
         // What this profile saw last time, at once; then the server's.
-        if (home == null) withContext(Dispatchers.IO) { api.savedHome() }?.let { home = it; homeCache = it }
+        if (home == null) withContext(Dispatchers.IO) { api.savedHome() }?.let { home = it; api.cachedHome = it }
         try {
             val h = api.home()
-            homeCache = h
+            api.cachedHome = h
             home = h
         } catch (e: Exception) {
             if (home == null) problem = e.message ?: "Couldn't load Home."
@@ -1123,8 +1122,6 @@ fun HomeBackdrop(api: CueApi, c: Tile?, allowPreview: Boolean = true) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade(0.60f), 0.16f to shade(0.00f), 0.42f to shade(0.00f), 0.74f to shade(0.95f), 0.85f to Background)))
     }
 }
-
-private var homeCache: Home? = null
 
 // ---- A title's page ----
 
@@ -1456,10 +1453,10 @@ fun MyListScreen(api: CueApi, memory: FocusMemory, takeFocus: Boolean, tookFocus
     // My List is a row of Home's: Home as last seen draws it at once, then
     // the fresh one.
     fun listRow(h: Home?) = h?.rows?.firstOrNull { it.key == "my-list" }?.items
-    var items by remember { mutableStateOf(listRow(homeCache)) }
+    var items by remember { mutableStateOf(listRow(api.cachedHome)) }
     LaunchedEffect(Unit) {
         if (items == null) items = listRow(withContext(Dispatchers.IO) { api.savedHome() })
-        items = runCatching { api.home().let { homeCache = it; listRow(it) ?: emptyList() } }.getOrNull() ?: items ?: emptyList()
+        items = runCatching { api.home().let { api.cachedHome = it; listRow(it) ?: emptyList() } }.getOrNull() ?: items ?: emptyList()
         delay(80)
         if (takeFocus) items?.firstOrNull()?.let { if (memory.restore("list/${it.key}")) tookFocus() }
     }
