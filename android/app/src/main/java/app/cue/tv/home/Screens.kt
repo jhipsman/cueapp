@@ -820,7 +820,8 @@ private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, 
     Box(modifier.fillMaxHeight().width(RailOpenWidth)) {
         // Behind it: dark at the rail, fading out to the right.
         // (Open, the dimmed page behind takes over: no edge where the rail ends.)
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - shade }
+        // End the closed rail fade before the first content control.
+        Box(Modifier.fillMaxHeight().width(RailWidth).graphicsLayer { alpha = 1f - shade }
             .background(Brush.horizontalGradient(listOf(Background.copy(alpha = 0.95f), Background.copy(alpha = 0.55f), Color.Transparent))))
         Column(Modifier.fillMaxHeight().padding(start = 10.dp, end = 10.dp, top = 20.dp, bottom = 18.dp)) {
             androidx.compose.foundation.Image(
