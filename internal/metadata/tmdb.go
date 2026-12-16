@@ -166,6 +166,8 @@ type MultiResult struct {
 	VoteAverage  float64 `json:"vote_average"`
 	VoteCount    int     `json:"vote_count"`
 	GenreIDs     []int   `json:"genre_ids"`
+	// OriginalLanguage is the language it was made in ("en", "ko").
+	OriginalLanguage string `json:"original_language"`
 }
 
 // DisplayTitle is the movie title or show name.

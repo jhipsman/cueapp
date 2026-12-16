@@ -330,6 +330,9 @@ type TopQuery struct {
 	Until string
 	// Language keeps titles first made in this language ("ja").
 	Language string
+	// AiredSince keeps shows with an episode on or after this day
+	// ("2024-03-01"), a new season of an old show too. Films ignore it.
+	AiredSince string
 }
 
 func (q TopQuery) params(dateField string) url.Values {
@@ -396,6 +399,9 @@ func (q TopQuery) params(dateField string) url.Values {
 	}
 	if q.Since != "" {
 		v.Set(dateField+".gte", q.Since)
+	}
+	if q.AiredSince != "" && dateField == "first_air_date" {
+		v.Set("air_date.gte", q.AiredSince)
 	}
 	if q.Until != "" {
 		v.Set(dateField+".lte", q.Until)

@@ -154,7 +154,14 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 	if err != nil {
 		return nil, false
 	}
-	out := []watchCard{}
+	type ranked struct {
+		card  watchCard
+		tier  int
+		local bool // made in English
+		buzz  float64
+	}
+	now := time.Now()
+	var list []ranked
 	exact := false
 	for _, m := range results {
 		if m.PosterPath == "" {
@@ -162,15 +169,82 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 		}
 		c := watchCard{Kind: m.MediaType, TMDBID: m.ID, Title: m.DisplayTitle(), Year: m.Year(), Overview: m.Overview,
 			PosterURL: metadata.PosterURL(m.PosterPath), BackdropURL: metadata.BackdropURL(m.BackdropPath), Rating: metadata.RoundRating(m.VoteAverage)}
-		if searchNorm(c.Title) == norm {
+		t := titleTier(c.Title, norm)
+		if t == 3 {
 			exact = true
 		}
-		out = append(out, c)
+		local := m.OriginalLanguage == "" || m.OriginalLanguage == searchLanguage
+		list = append(list, ranked{c, t, local, titleBuzz(m, now)})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return searchNorm(out[i].Title) == norm && searchNorm(out[j].Title) != norm
+	// As the streaming apps rank it: how well the name matches first (named
+	// exactly so, then starting so, then with every word in it), and among
+	// those, titles made in English before others (Cue's households are in
+	// the United States: a search for "love" shouldn't lead with a Korean
+	// dating show, though one named exactly so still comes first), then
+	// what people are watching now, new things ahead of old. TMDB's own
+	// order leans on the words alone, so a hit show of this year could sit
+	// under an old one with a closer name.
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].tier != list[j].tier {
+			return list[i].tier > list[j].tier
+		}
+		if list[i].local != list[j].local {
+			return list[i].local
+		}
+		return list[i].buzz > list[j].buzz
 	})
+	out := make([]watchCard, 0, len(list))
+	for _, r := range list {
+		out = append(out, r.card)
+	}
 	return out, exact
+}
+
+// titleTier is how well a title matches the search: 3 named exactly so,
+// 2 starting with it, 1 with every word of it (a word started counts, as
+// the search is typed), 0 otherwise.
+func titleTier(title, norm string) int {
+	t := searchNorm(title)
+	switch {
+	case norm == "":
+		return 0
+	case t == norm:
+		return 3
+	case strings.HasPrefix(t, norm+" ") || (strings.HasPrefix(t, norm) && len(norm) >= 3):
+		return 2
+	}
+	words := strings.Fields(t)
+	for _, q := range strings.Fields(norm) {
+		found := false
+		for _, w := range words {
+			if strings.HasPrefix(w, q) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return 0
+		}
+	}
+	return 1
+}
+
+// searchLanguage is what search finds by default: titles made in English
+// (Cue's households are in the United States).
+const searchLanguage = "en"
+
+// titleBuzz is how much a title is being watched now: TMDB's popularity,
+// lifted for one out (or with a first season) in the last two years, and
+// lowered for one nobody has rated.
+func titleBuzz(m metadata.MultiResult, now time.Time) float64 {
+	b := m.Popularity
+	if y := m.Year(); y > 0 && y >= now.Year()-1 {
+		b *= 1.5
+	}
+	if m.VoteCount == 0 {
+		b *= 0.3
+	}
+	return b
 }
 
 // searchIntentCards browse the catalogue for what the search describes.
@@ -209,10 +283,34 @@ func (s *Server) searchIntentCards(ctx context.Context, in searchIntent) []watch
 	if in.Short {
 		base.MaxRuntime = 100
 	}
+	// Made in English unless the search asks for something else (anime):
+	// Cue's households are in the United States, and TMDB's most popular
+	// reality and variety shows are often Korean or Chinese ones nobody
+	// here was looking for.
 	base.Language = in.Language
+	if base.Language == "" {
+		base.Language = searchLanguage
+	}
 	// Plain "comedy": the well known, not this week's unknowns.
 	if !in.New && !in.Best && in.Year == 0 && in.Decade == 0 {
 		base.MinVotes = 500
+	}
+	// Reality is watched far more than it's rated on TMDB: a hit like Love
+	// Is Blind has a few hundred votes, a new season a handful. The usual
+	// floors left "reality" nearly empty, so here they're far lower and
+	// the most watched come first.
+	reality := false
+	for _, g := range in.Genres {
+		if g.tv == 10764 {
+			reality = true
+		}
+	}
+	if reality && !in.Best {
+		base.Sort = ""
+		base.MinVotes = 20
+		if in.New {
+			base.MinVotes = 1
+		}
 	}
 	genres := func(tv bool) (string, bool) {
 		var ids []string
@@ -247,6 +345,12 @@ func (s *Server) searchIntentCards(ctx context.Context, in searchIntent) []watch
 		if g, ok := genres(true); ok {
 			q := base
 			q.Genres = g
+			// "New" shows: any with an episode this past year, so a new
+			// season of a long-running show counts, as on the streaming apps.
+			if in.New {
+				q.Since = ""
+				q.AiredSince = newSince(time.Now())
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -276,7 +380,7 @@ func (s *Server) searchTopic(ctx context.Context, q string) (string, []watchCard
 	if !sameTopic(k.Name, q) {
 		return "", nil
 	}
-	tq := metadata.TopQuery{Keywords: strconv.Itoa(k.ID), Sort: "votes"}
+	tq := metadata.TopQuery{Keywords: strconv.Itoa(k.ID), Sort: "votes", Language: searchLanguage}
 	var movies, shows []watchCard
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -333,6 +437,15 @@ func (s *Server) searchPerson(ctx context.Context, q, norm string) (*metadata.Pe
 		}
 	}
 	sort.SliceStable(credits, func(i, j int) bool { return credits[i].VoteCount > credits[j].VoteCount })
+	// Reality shows they were on count when that's what they're known for
+	// (a reality star); an actor's game-show turns don't.
+	others := 0
+	for _, c := range credits {
+		if c.PosterPath != "" && !(c.MediaType == watch.KindTV && hasGenreID(c.GenreIDs, 10767, 10763, 10764)) {
+			others++
+		}
+	}
+	dropReality := h.Department == "Acting" && others >= 6
 	seen := map[string]bool{}
 	var out []watchCard
 	for _, c := range credits {
@@ -340,8 +453,8 @@ func (s *Server) searchPerson(ctx context.Context, q, norm string) (*metadata.Pe
 		if seen[key] || c.PosterPath == "" {
 			continue
 		}
-		// Talk shows and award nights they appeared on aren't what they're known for.
-		if c.MediaType == watch.KindTV && hasGenreID(c.GenreIDs, 10767, 10763, 10764) {
+		// Talk shows, news and award nights they appeared on aren't what they're known for.
+		if c.MediaType == watch.KindTV && (hasGenreID(c.GenreIDs, 10767, 10763) || (dropReality && hasGenreID(c.GenreIDs, 10764))) {
 			continue
 		}
 		seen[key] = true
