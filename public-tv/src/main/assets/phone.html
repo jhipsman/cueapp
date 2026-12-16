@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cue • Connect this TV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:8vh 24px;max-width:500px;background:linear-gradient(#223765,#090e22) fixed;color:white;font:17px/1.45 system-ui}
+h1{font-size:40px;letter-spacing:-2px;line-height:1.08}
+button,input,select{width:100%;display:block;border:0;border-radius:14px;padding:15px;margin:6px 0 18px;font:inherit;background:#ffffff16;color:white}
+option{color:black}button{background:white;color:#101523;font-weight:600}
+small{color:#dde4ff}
+</style>
+<b>◉ Cue</b><h1>Connect your TV</h1>
+<p>Only continue on trusted home Wi-Fi. Check that the number on your TV matches <b id="code"></b>.</p>
+<form method="post" id="setup" autocomplete="off">
+<label>Profile name<input name="profile" required maxlength="24" value="Home"></label>
+<label>Source<select name="kind"><option value="m">M3U playlist</option><option value="x">Xtream login</option><option value="d">Offline demo</option></select></label>
+<div id="address"><label><span id="label">Playlist URL</span><input type="url" name="url" placeholder="https://" maxlength="2048" pattern="https://.+" required autocapitalize="none"></label></div>
+<div id="login" hidden><label>Username<input name="user" maxlength="160" autocapitalize="none"></label><label>Password<input name="pass" type="password" maxlength="256"></label></div>
+<button>Send to TV</button>
+<small>Keep Cue open on your TV. This code works once for five minutes.</small>
+</form>
+<script src="sjcl.js"></script><script>
+const f=document.querySelector('form'),key=location.hash.slice(1)
+history.replaceState(null,'',location.pathname)
+const code=document.getElementById('code')
+code.textContent=location.pathname.split('/')[1].slice(0,6).toUpperCase()
+function finish(msg){f.remove();document.querySelector('h1').textContent=msg;document.querySelector('p').textContent='Return to Cue on your TV.'}
+if(!/^[0-9a-f]{64}$/.test(key)||!window.sjcl)finish('Scan a new code')
+f.kind.onchange=()=>{
+ const x=f.kind.value==='x',d=f.kind.value==='d'
+ document.getElementById('login').hidden=!x
+ document.getElementById('address').hidden=d
+ document.getElementById('label').textContent=x?'Server address':'Playlist URL'
+ f.user.required=f.pass.required=x
+ f.url.disabled=d
+ f.user.disabled=f.pass.disabled=!x
+}
+f.onsubmit=async e=>{
+ e.preventDefault()
+ f.querySelector('button').disabled=true
+ try{
+ const iv=Array.from(crypto.getRandomValues(new Int32Array(3)))
+ const cipher=new sjcl.cipher.aes(sjcl.codec.hex.toBits(key))
+ const bits=sjcl.codec.utf8String.toBits(JSON.stringify(Object.fromEntries(new FormData(f))))
+ const encrypted=sjcl.mode.gcm.encrypt(cipher,bits,iv,[],128)
+ const r=await fetch(location.pathname,{method:'POST',body:sjcl.codec.hex.fromBits(iv.concat(encrypted))})
+ finish(r.ok?'Setup sent':'Scan a new code')
+ }catch{finish('Check your TV')}
+}
+</script></html>

@@ -11,8 +11,8 @@ android {
         applicationId = "me.cuetv.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -23,6 +23,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
@@ -32,3 +33,17 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }
+
+// Bundle the phone form crypto locally. No third-party scripts at pairing time.
+val phoneJs by configurations.creating { isTransitive = false }
+dependencies { add(phoneJs.name, "org.webjars.npm:sjcl:1.0.8") }
+val bundlePhone by tasks.registering(Sync::class) {
+    from({ zipTree(phoneJs.singleFile) }) {
+        include("**/sjcl.js", "**/LICENSE.txt")
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("phone"))
+    doLast { check(destinationDir.resolve("sjcl.js").isFile) }
+}
+android.sourceSets["main"].assets.srcDir(bundlePhone)

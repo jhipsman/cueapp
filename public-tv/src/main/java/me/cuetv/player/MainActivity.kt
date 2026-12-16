@@ -31,10 +31,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 
-private val mint = Color(0xff84f5d4)
+private val mint = Color.White
 private val ink = Color(0xff091824)
 private val muted = Color(0xffbbcbd6)
-private enum class Page { Start, Welcome, Sources, M3U, Xtream, Loading, Ready, Browse, Forget, Retry }
+private enum class Page { Start, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Browse, Forget, Retry }
 
 class MainActivity : ComponentActivity() {
     private var player by mutableStateOf<ExoPlayer?>(null)
@@ -70,6 +70,14 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var selected by remember { mutableIntStateOf(0) }
+    val prefs = LocalContext.current.getSharedPreferences("display", 0)
+    var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
+    fun showDemo() {
+        demo = true
+        selected = 0
+        library = Library(listOf(Channel("Color and motion", "Local test clip", "asset:///test.mp4")))
+        page = Page.Browse
+    }
     fun clearForm() { address = ""; user = ""; password = "" }
     fun go(next: Page) { error = ""; page = next }
     fun connect(saved: Boolean) {
@@ -81,7 +89,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     else sourceUrl(address, if (previous == Page.Xtream) user else null, password)
                 if (source == null) { go(Page.Welcome); return@launch }
                 val data = withContext(Dispatchers.IO) { download(source) }
-                if (!saved) vault.write(source)
+                if (!saved) { vault.write(source); prefs.edit().putString("profile", profile).apply() }
                 clearForm()
                 library = data
                 demo = false
@@ -103,28 +111,12 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             page == Page.Loading -> { job?.cancel(); go(previous) }
             page == Page.Ready -> go(Page.Browse)
             page == Page.Forget -> go(if (library.channels.isEmpty()) Page.Retry else Page.Browse)
-            page == Page.Sources -> go(Page.Welcome)
+            page == Page.Sources, Page.Phone -> { clearForm(); go(Page.Welcome) }
             else -> { clearForm(); go(Page.Sources) }
         }
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ink, Color(0xff10172a))))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width * .82f, size.height * .46f)
-            val radius = size.height * .84f
-            drawCircle(Brush.radialGradient(listOf(Color(0x6035cba4), Color.Transparent), center, radius),
-                radius, center)
-            if (page == Page.Welcome || page == Page.Sources) {
-                for (i in 1..9) drawCircle(mint.copy(alpha = .15f), size.height * (.21f + i * .046f),
-                    center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
-                val d = size.height * .095f
-                drawPath(Path().apply {
-                    moveTo(center.x-d*.6f, center.y-d)
-                    lineTo(center.x+d, center.y)
-                    lineTo(center.x-d*.6f, center.y+d)
-                    close()
-                }, mint)
-            }
-        }
+        if (page != Page.Browse && playing == null) Sunset()
         Column(Modifier.fillMaxSize().padding(horizontal = 54.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(30.dp))
@@ -132,14 +124,16 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Text(when (page) {
                     Page.Sources -> "1  /  3"
-                    Page.M3U, Page.Xtream -> "2  /  3"
+                    Page.Phone, Page.M3U, Page.Xtream -> "2  /  3"
                     Page.Ready -> "3  /  3"
-                    Page.Browse -> if (demo) "OFFLINE DEMO" else "MY PLAYLIST"
+                    Page.Browse -> if (demo) "OFFLINE DEMO" else profile.take(18) + "  •  MY PLAYLIST"
                     else -> ""
                 }, color = muted, fontSize = 13.sp, letterSpacing = 2.sp)
             }
             Spacer(Modifier.height(14.dp))
             if (playing == null) key(page) {
+                val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(380)) }
                 if (page == Page.Browse) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Heading(if (demo) "Playback test" else "Channels")
@@ -166,20 +160,26 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             runCatching { focus.requestFocus() }
                         }
                     }
-                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                } else Column(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                     when (page) {
                         Page.Welcome -> {
                             Heading("Welcome to Cue")
                             Copy("Bring your own playlist. Watch on this TV.\nNo channels or subscriptions are included.")
                             Spacer(Modifier.height(10.dp))
-                            Action("Get started", first = true) { go(Page.Sources) }
-                            Action("Try the offline demo") {
-                                demo = true
-                                selected = 0
-                                library = Library(listOf(Channel("Color and motion", "Local test clip", "asset:///test.mp4")))
-                                go(Page.Browse)
-                            }
+                            Action("Set up with phone", first = true) { go(Page.Phone) }
+                            Action("Set up on TV") { go(Page.Sources) }
+                            Action("Try the offline demo") { showDemo() }
+                        }
+                        Page.Phone -> {
+                            if (error.isNotEmpty()) Copy(error)
+                            PhoneSetup(onReady = { name, url ->
+                                profile = name
+                                if (url == null) showDemo() else {
+                                    address = url
+                                    connect(false)
+                                }
+                            }, manual = { clearForm(); go(Page.Sources) })
                         }
                         Page.Sources -> {
                             Heading("Add your playlist")
@@ -205,7 +205,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Copy("Press Back to cancel.")
                         }
                         Page.Ready -> {
-                            Heading("Ready to watch")
+                            Heading("Welcome, " + profile)
                             Copy(library.channels.size.toString() + " channels imported." +
                                 if (library.skipped > 0) " Skipped " + library.skipped + " unsupported entries." else "")
                             Action("View channels", first = true) { go(Page.Browse) }
@@ -225,6 +225,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Action("Remove playlist") {
                                 try {
                                     vault.clear()
+                                    prefs.edit().clear().apply()
+                                    profile = "Home"
                                     library = Library(emptyList())
                                     clearForm()
                                     go(Page.Welcome)
@@ -241,13 +243,13 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     }
 }
 
-@Composable private fun Heading(label: String) = Text(label, color = Color.White,
+@Composable internal fun Heading(label: String) = Text(label, color = Color.White,
     fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
 
-@Composable private fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp)
+@Composable internal fun Copy(label: String) = Text(label, color = muted, fontSize = 16.sp, lineHeight = 23.sp)
 
 @Composable
-private fun Action(label: String, modifier: Modifier = Modifier, first: Boolean = false,
+internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean = false,
                    detail: String = "", wide: Boolean = false, click: () -> Unit) {
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
