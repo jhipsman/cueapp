@@ -249,7 +249,11 @@ export function installTVNavigation(): () => void {
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) return
     if (active && active.tagName === 'SELECT') return
     e.preventDefault()
-    const next = best(active, dir, root)
+    // The common case is holding Left/Right along one carousel. Only
+    // search the page at a row boundary, or when moving between rows.
+    const row = dir === 'left' || dir === 'right' ? active.closest<HTMLElement>('.wx-row-scroll, .wx-chips') : null
+    const within = row && root.contains(row) ? best(active, dir, row) : null
+    const next = within ?? best(active, dir, root)
     if (next) focus(next)
   }
   window.addEventListener('keydown', onKey, true)
@@ -287,18 +291,14 @@ export function refocusSoon() {
     const lost = !a || a === document.body || !document.body.contains(a) || !visible(a)
     if (!lost) return
     const back = remembered()
-    if (back && lost) {
+    if (back) {
       focus(back)
       return
     }
-    if (tries < 4 && lastFocus.has(page)) {
-      restoreTimer = window.setTimeout(attempt, 170)
-      return
-    }
-    if (lost) {
-      const first = firstFocusable()
-      if (first) focus(first)
-    }
+    const waitForPrevious = tries < 4 && lastFocus.has(page)
+    const first = waitForPrevious ? null : firstFocusable()
+    if (first) focus(first)
+    else if (tries < 6) restoreTimer = window.setTimeout(attempt, 170)
   }
   restoreTimer = window.setTimeout(attempt, 80)
 }
