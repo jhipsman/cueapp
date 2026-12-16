@@ -39,7 +39,7 @@ val phoneJs by configurations.creating { isTransitive = false }
 dependencies { add(phoneJs.name, "org.webjars.npm:sjcl:1.0.8") }
 val bundlePhone by tasks.registering(Sync::class) {
     from({ zipTree(phoneJs.singleFile) }) {
-        include("**/sjcl.js", "**/LICENSE.txt")
+        include("**/1.0.8/sjcl.js", "**/1.0.8/LICENSE.txt", "**/1.0.8/LICENSE")
         eachFile { path = name }
         includeEmptyDirs = false
     }
