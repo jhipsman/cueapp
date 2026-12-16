@@ -46,4 +46,5 @@ val bundlePhone by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("phone"))
     doLast { check(destinationDir.resolve("sjcl.js").isFile) }
 }
-android.sourceSets["main"].assets.srcDir(bundlePhone)
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("phone"))
+tasks.named("preBuild") { dependsOn(bundlePhone) }
