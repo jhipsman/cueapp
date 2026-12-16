@@ -16,6 +16,14 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: bash android/gradlew -p public-tv --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify standalone package and test report
+        run: |
+          apk=$(find public-tv/build/outputs/apk/debug -name '*.apk' -print -quit)
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/public-badging"
+          grep -F "package: name='me.cuetv.player'" "$RUNNER_TEMP/public-badging"
+          unzip -t "$apk" assets/test.mp4
+          grep '<testsuite ' public-tv/build/test-results/testDebugUnitTest/*.xml
       - uses: actions/upload-artifact@v4
         with:
           name: cue-public-debug
