@@ -36,7 +36,7 @@ traffic, media library logging and device compatibility before distribution.
 
 Only HTTPS sources and HTTPS channels are supported. Imports are capped at
 8 MiB. Xtream uses the M3U export, not the entire catalog API. No EPG,
-favorites, subscription checks, cloud activation or automatic updates yet.
+subscription checks, cloud activation or automatic updates yet.
 
 The bundled test.mp4 was generated using FFmpeg testsrc2. The Cue mark is
 adapted from branding/cue-lockup-dark.svg. Repository license applies.
@@ -73,3 +73,11 @@ retrying, and cancelling Remove source on the target TV.
 The import regression fixture streams 20,000 rows, verifies group order
 and checks cancellation and the byte limit. JVM timings are diagnostic,
 not a physical TV benchmark.
+
+### 0.4.0 TV controls
+
+Use Search to match words across channel and group names. Press Right on
+a channel to add or remove a favorite. Favorites are local to this TV.
+They use a digest of each stream URL, so rotating provider URLs may need
+to be starred again. Removing the source clears favorites. Demo changes
+are temporary. Back from playback restores the previous list position.

@@ -16,3 +16,18 @@ internal class MenuPosition {
     fun selected(group: String?) = positions[group] ?: 0
     fun moved(group: String?, row: Int) { positions[group] = row }
 }
+
+// Store opaque digests only. Stream URLs can contain login details.
+internal fun Channel.favoriteKey(): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+    return java.math.BigInteger(1, digest).toString(16)
+}
+
+internal fun Library.findChannels(query: String, check: () -> Unit = {}): List<Channel> {
+    val terms = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (terms.isEmpty()) return channels
+    return channels.filter { row ->
+        check()
+        terms.all { row.name.contains(it, true) || row.group.contains(it, true) }
+    }
+}

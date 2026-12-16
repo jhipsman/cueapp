@@ -34,7 +34,7 @@ import kotlinx.coroutines.*
 
 private val ink = Color(0xff091824)
 private val muted = Color(0xffd4dae7)
-private enum class Page { Start, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Groups, Browse, Forget, Retry }
+private enum class Page { Start, Search, Results, Favorites, Options, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Groups, Browse, Forget, Retry }
 
 class MainActivity : ComponentActivity() {
     private var player by mutableStateOf<ExoPlayer?>(null)
@@ -79,6 +79,27 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     var committing by remember { mutableStateOf(false) }
     val prefs = LocalContext.current.getSharedPreferences("display", 0)
     var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
+    var query by remember(library) { mutableStateOf("") }
+    var subsetIndex by remember { mutableIntStateOf(0) }
+    var optionsFrom by remember { mutableStateOf(Page.Browse) }
+    var option by remember(library) { mutableStateOf<Channel?>(null) }
+    var savedKeys by remember(library) {
+        mutableStateOf(if (demo) emptySet<String>() else prefs.getStringSet("favorites", null).orEmpty().toSet())
+    }
+    var subset by remember(library) { mutableStateOf<List<Channel>?>(null) }
+    LaunchedEffect(page, library, savedKeys) {
+        if (subset == null && (page == Page.Results || page == Page.Favorites)) {
+            val favorites = page == Page.Favorites
+            val keys = savedKeys
+            val term = query
+            val source = library
+            subset = withContext(Dispatchers.Default) {
+                if (!favorites) source.findChannels(term) { ensureActive() }
+                else if (keys.isEmpty()) emptyList()
+                else source.channels.filter { ensureActive(); it.favoriteKey() in keys }
+            }
+        }
+    }
     fun showDemo() {
         demoOrigin = page
         group = null
@@ -91,6 +112,11 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     fun openGroups() {
         position.cursor = menu.groups.indexOf(group).coerceAtLeast(0)
         go(Page.Groups)
+    }
+    fun options(channel: Channel) {
+        option = channel
+        optionsFrom = page
+        go(Page.Options)
     }
     fun connect(saved: Boolean) {
         if (job?.isActive == true || committing) return
@@ -134,8 +160,10 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             committing -> Unit
             playing != null -> playing = null
             page == Page.Loading -> { job?.cancel(); go(previous) }
-            page == Page.Groups -> go(Page.Browse)
-            page == Page.Browse && demo -> { library = Library(emptyList()); go(demoOrigin) }
+            page == Page.Groups || page == Page.Search || page == Page.Favorites -> go(Page.Browse)
+            page == Page.Results -> go(Page.Search)
+            page == Page.Options -> go(optionsFrom)
+            page == Page.Browse && demo -> { demo = false; library = Library(emptyList()); go(demoOrigin) }
             page == Page.Browse -> group = null
             page == Page.Ready -> go(Page.Browse)
             page == Page.Forget -> go(beforeForget)
@@ -144,7 +172,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ink, Color(0xff10172a))))) {
-        if (page != Page.Browse && page != Page.Groups && playing == null) Sunset()
+        if (page !in listOf(Page.Browse, Page.Groups, Page.Results, Page.Favorites) && playing == null) Sunset()
         Column(Modifier.fillMaxSize().padding(horizontal = 54.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(30.dp))
@@ -165,7 +193,25 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 if (page != Page.Groups && page != Page.Browse) {
                     LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(180)) }
                 }
-                if (page == Page.Groups) {
+                if (page == Page.Results || page == Page.Favorites) {
+                    val favorites = page == Page.Favorites
+                    Text(if (favorites) "Favorites" else "Search results", color = Color.White,
+                        fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    val matches = subset
+                    when {
+                        matches == null -> CircularProgressIndicator()
+                        matches.isEmpty() -> {
+                            Copy(if (favorites) "Press Right on any channel to add it here." else "No matching channels. Try a different name or group.")
+                            Spacer(Modifier.height(16.dp))
+                            Action(if (favorites) "Back to channels" else "Edit search", first = true) {
+                                go(if (favorites) Page.Browse else Page.Search)
+                            }
+                        }
+                        else -> MenuRows(matches.size, subsetIndex, { matches[it].name }, { matches[it].group },
+                            { subsetIndex = it }, onRight = { options(matches[it]) }) { playing = matches[it] }
+                    }
+                } else if (page == Page.Groups) {
                     Heading("Choose a group")
                     Spacer(Modifier.height(12.dp))
                     MenuRows(menu.groups.size, position.cursor,
@@ -180,25 +226,51 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Text(if (demo) "Playback test" else group ?: "Channels",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                        Action("Search", Modifier.width(106.dp)) { go(Page.Search) }
+                        Spacer(Modifier.width(10.dp))
+                        Action("Favorites", Modifier.width(122.dp)) { subset = null; subsetIndex = 0; go(Page.Favorites) }
+                        Spacer(Modifier.width(10.dp))
                         if (!demo && menu.groups.size > 2) {
                             Action("Groups", Modifier.width(136.dp)) { openGroups() }
                             Spacer(Modifier.width(10.dp))
                         }
                         Action(if (demo) "Exit demo" else "Remove source", Modifier.width(180.dp)) {
-                            if (demo) { library = Library(emptyList()); go(demoOrigin) }
+                            if (demo) { demo = false; library = Library(emptyList()); go(demoOrigin) }
                             else { beforeForget = page; go(Page.Forget) }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    Copy(if (menu.groups.size > 2) "Left for groups    ·    Right for channel options" else "Press Right for channel options")
+                    Spacer(Modifier.height(10.dp))
                     val rows = menu.rows(group)
                     key(group) {
                         MenuRows(rows.size, position.selected(group), { rows[it].name }, { rows[it].group },
                             { position.moved(group, it) },
-                            onLeft = if (menu.groups.size > 2) ({ openGroups() }) else null) { playing = rows[it] }
+                            onLeft = if (menu.groups.size > 2) ({ openGroups() }) else null,
+                            onRight = { options(rows[it]) }) { playing = rows[it] }
                     }
                 } else Column(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                     when (page) {
+                        Page.Search -> {
+                            Heading("Search channels")
+                            Field("Channel or group", query, first = true, keyboard = KeyboardType.Text) { query = it.take(80) }
+                            Action("Show results") { subset = null; subsetIndex = 0; go(Page.Results) }
+                        }
+                        Page.Options -> option?.let { channel ->
+                            val id = remember(channel) { channel.favoriteKey() }
+                            val saved = id in savedKeys
+                            Text(channel.name, color = Color.White, fontSize = 30.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            Copy(channel.group)
+                            Action(if (saved) "Remove from favorites" else "Add to favorites", first = true) {
+                                savedKeys = if (saved) savedKeys - id else savedKeys + id
+                                if (!demo) prefs.edit().putStringSet("favorites", savedKeys).apply()
+                                if (optionsFrom == Page.Favorites) subset = null
+                                go(optionsFrom)
+                            }
+                            Action("Cancel") { go(optionsFrom) }
+                        }
                         Page.Welcome -> {
                             Text("Welcome to Cue", color = Color.White, fontSize = 44.sp, letterSpacing = (-1.6).sp, fontWeight = FontWeight.Bold)
                             Copy("Connect your playlist to start watching.\nCue doesn’t include channels or subscriptions.")
@@ -332,12 +404,12 @@ internal fun Action(label: String, modifier: Modifier = Modifier, first: Boolean
 
 @Composable
 private fun Field(label: String, value: String, first: Boolean = false,
-                  secret: Boolean = false, change: (String) -> Unit) {
+                  secret: Boolean = false, keyboard: KeyboardType = KeyboardType.Uri, change: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     OutlinedTextField(value, change, Modifier.width(500.dp).focusRequester(focus),
         label = { Text(label) }, singleLine = true,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri))
+        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard))
     if (first) LaunchedEffect(Unit) { focus.requestFocus() }
 }
 

@@ -11,14 +11,18 @@ import androidx.compose.ui.unit.dp
 /** Attach the request to the actual composed row, even on a long playlist. */
 @Composable
 internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: (Int) -> String,
-                      rememberIndex: (Int) -> Unit, onLeft: (() -> Unit)? = null, choose: (Int) -> Unit) {
+                      rememberIndex: (Int) -> Unit, onLeft: (() -> Unit)? = null, onRight: ((Int) -> Unit)? = null, choose: (Int) -> Unit) {
     if (count == 0) return
     val start = remember { initial.coerceIn(0, count - 1) }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    val cursor = remember { mutableIntStateOf(start) }
     var restored by remember { mutableStateOf(false) }
     LazyColumn(modifier = Modifier.onPreviewKeyEvent { event ->
         if (onLeft != null && event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
             onLeft()
+            true
+        } else if (onRight != null && event.key == Key.DirectionRight && event.type == KeyEventType.KeyDown) {
+            onRight(cursor.intValue)
             true
         } else false
     }, state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -27,6 +31,7 @@ internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: 
             Action(label(i), Modifier.focusRequester(requester).onFocusChanged {
                 if (it.isFocused) {
                     restored = true
+                    cursor.intValue = i
                     rememberIndex(i)
                 }
             }, detail = detail(i), wide = true) { rememberIndex(i); choose(i) }

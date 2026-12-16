@@ -16,4 +16,17 @@ class ChannelMenuTest {
         assertEquals(listOf(rows[1]),menu.rows("All channels"))
     }
     @Test fun missingGroupIsSafe() { assertTrue(menu.rows("gone").isEmpty()) }
+    @Test fun searchAcrossNameAndGroup() {
+        val library = Library(rows)
+        assertEquals(listOf(rows.last()),library.findChannels(" sports   d "))
+        assertEquals(listOf(rows[0],rows[2]),library.findChannels("LOCAL"))
+        assertEquals(rows,library.findChannels("   "))
+        assertTrue(library.findChannels("missing").isEmpty())
+    }
+    @Test fun favoriteFollowsStreamWhenReordered() {
+        val saved = rows[0].favoriteKey()
+        assertEquals(saved,Channel("Renamed","Other","a").favoriteKey())
+        assertNotEquals(saved,rows[1].favoriteKey())
+        assertTrue(saved.length in 60..64)
+    }
 }
