@@ -26,13 +26,15 @@ class RemoteTest {
     private fun preview(name: String) {
         device.waitForIdle()
         SystemClock.sleep(400)
-        val app = InstrumentationRegistry.getInstrumentation().targetContext
-        check(device.takeScreenshot(java.io.File(app.filesDir, "$name.png")))
+        device.executeShellCommand("screencap -p /data/local/tmp/cue-public/$name.png")
     }
 
     @Test fun setupAndDemoRestoreTheirLaunchButtons() {
         ActivityScenario.launch(MainActivity::class.java).use {
             expectFocus("Set up with phone")
+            // Only the offline test fixture. Installed builds retain FLAG_SECURE.
+            it.onActivity { activity -> activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+            device.executeShellCommand("mkdir -p /data/local/tmp/cue-public")
             preview("welcome")
             device.pressDPadDown()
             expectFocus("Set up on TV")
@@ -50,6 +52,7 @@ class RemoteTest {
             preview("channels")
             device.pressDPadRight()
             expectFocus("Add to favorites")
+            preview("options")
             device.pressDPadCenter()
             expectFocus("Color and motion")
             device.pressDPadRight()

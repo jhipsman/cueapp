@@ -54,9 +54,8 @@ jobs:
           script: |
             bash android/gradlew -p public-tv --no-daemon connectedDebugAndroidTest
             mkdir -p public-tv/build/previews
-            adb exec-out run-as me.cuetv.player cat files/welcome.png > public-tv/build/previews/welcome.png
-            adb exec-out run-as me.cuetv.player cat files/source.png > public-tv/build/previews/source.png
-            adb exec-out run-as me.cuetv.player cat files/channels.png > public-tv/build/previews/channels.png
+            adb pull /data/local/tmp/cue-public/. public-tv/build/previews/
+            test -s public-tv/build/previews/welcome.png && test -s public-tv/build/previews/channels.png
       - uses: actions/upload-artifact@v4
         with:
           name: public-previews
