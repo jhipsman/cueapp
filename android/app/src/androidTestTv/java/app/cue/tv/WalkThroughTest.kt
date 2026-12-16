@@ -231,6 +231,11 @@ class WalkThroughTest {
             reach("Settings", KeyEvent.KEYCODE_DPAD_DOWN, tries = 12)
             see("Account and server")
             shot("settings")
+            // OK must enter the page and Back must restore the same menu item.
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            reach("Account and server", KeyEvent.KEYCODE_DPAD_UP, tries = 2)
+            press(KeyEvent.KEYCODE_BACK)
+            reach("Settings", KeyEvent.KEYCODE_DPAD_DOWN, tries = 1)
             press(KeyEvent.KEYCODE_DPAD_RIGHT) // onto the sections
             press(KeyEvent.KEYCODE_DPAD_DOWN)
             see("Surround sound")

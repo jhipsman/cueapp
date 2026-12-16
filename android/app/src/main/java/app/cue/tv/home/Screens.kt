@@ -117,13 +117,6 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
     // first start, or a sign-in the server has dropped, waits on the logo.
     val signedInHere = remember { api.profileToken.isNotEmpty() && api.cookie.isNotEmpty() }
     var stage by remember { mutableStateOf(if (signedInHere) Stage.Ready else Stage.Checking) }
-    // The logo's moment when going straight in (otherwise Checking shows it).
-    var intro by remember { mutableStateOf(signedInHere) }
-    LaunchedEffect(Unit) {
-        if (!intro) return@LaunchedEffect
-        delay(1300)
-        intro = false
-    }
     // Switch profile asked for: "Who's watching?" stays up even with one profile.
     var switching by remember { mutableStateOf(false) }
     val rootScope = rememberCoroutineScope()
@@ -182,7 +175,6 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
     LaunchedEffect(stage) {
         if (stage != Stage.Checking) return@LaunchedEffect
         problem = ""
-        val began = System.currentTimeMillis()
         val next = try {
             when {
                 !api.signedIn() -> Stage.SignIn
@@ -193,8 +185,6 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
             problem = e.message ?: "Couldn't reach Cue."
             Stage.SignIn
         }
-        // The logo has its moment, rather than flashing past.
-        delay((1100 - (System.currentTimeMillis() - began)).coerceAtLeast(0))
         stage = next
     }
     androidx.tv.material3.MaterialTheme(
@@ -243,13 +233,6 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
                 }
             }
             }
-            // Opening the app signed in: the logo still has its moment, over
-            // Home as it loads underneath (so it costs no waiting), then fades.
-            androidx.compose.animation.AnimatedVisibility(
-                visible = intro,
-                enter = androidx.compose.animation.EnterTransition.None,
-                exit = androidx.compose.animation.fadeOut(tween(450, easing = Settle)),
-            ) { Box(Modifier.fillMaxSize().background(Background)) { LaunchLogo() } }
             playback.upNext?.let { u -> UpNextScreen(api, u, play = { playback.playUpNext() }, dismiss = { playback.dismissUpNext() }) }
             playback.starting?.let { st -> StartingScreen(api, st, playback.note) { playback.cancelStarting() } }
             AppUpdate.offer?.takeIf { AppUpdate.showing && playback.upNext == null && stage == Stage.Ready }?.let { o ->
@@ -580,6 +563,7 @@ private fun railSlot(page: Int): Int = navItems.indexOfFirst { it.page == page }
 
 @Composable
 fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeServer: () -> Unit, switchProfile: () -> Unit) {
+    val lightTransitions = lightMode()
     var tab by remember { mutableIntStateOf(0) }
     val open = remember { mutableStateListOf<Tile>() } // titles opened, one over another
     val memories = remember { List(PageCount) { FocusMemory() } }
@@ -604,7 +588,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         pageTakesFocus = true
     }
     BackHandler(enabled = open.isNotEmpty()) {
-        open.removeAt(open.lastIndex)
+        if (open.isNotEmpty()) open.removeAt(open.lastIndex)
         pageTakesFocus = true
     }
     // Back in a page goes over to the rail; on the rail, to Home; on Home's
@@ -666,9 +650,9 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         }
         entering = -1
     }
-    LaunchedEffect(tab) {
+    LaunchedEffect(tab, tabsFocused) {
         if (page == tab) return@LaunchedEffect
-        if (tabsFocused) delay(240)
+        if (tabsFocused) delay(180)
         page = tab
     }
 
@@ -706,6 +690,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             val opening = targetState != null && initialState == null
             val closing = targetState == null
             when {
+                lightTransitions -> fadeIn(tween(85)) togetherWith fadeOut(tween(65))
                 opening -> (fadeIn(tween(320, easing = Settle)) + scaleIn(tween(320, easing = Settle), initialScale = 1.05f)) togetherWith
                     (fadeOut(tween(160)) + scaleOut(tween(320, easing = Settle), targetScale = 0.96f))
                 closing -> (fadeIn(tween(320, easing = Settle)) + scaleIn(tween(320, easing = Settle), initialScale = 0.96f)) togetherWith
@@ -731,7 +716,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             false
         }
     }) {
-        if (page <= 2) HomeBackdrop(api, hero) else AmbientBackground(null)
+        if (page <= 2) HomeBackdrop(api, hero, allowPreview = !tabsFocused && open.isEmpty()) else AmbientBackground(null)
         // The pages sit right of the rail; the rail opens over them.
         Box(Modifier.fillMaxSize().padding(start = RailWidth)
             // A Browse page has the highlight now: the menu takes it again.
@@ -741,7 +726,8 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             // before the new one shows, so two pages never overlap.
             AnimatedContent(
                 targetState = page,
-                transitionSpec = { fadeIn(tween(220, delayMillis = 90, easing = Settle)) togetherWith fadeOut(tween(90)) },
+                transitionSpec = { if (lightTransitions) fadeIn(snap()) togetherWith fadeOut(snap())
+                    else fadeIn(tween(160, delayMillis = 65, easing = Settle)) togetherWith fadeOut(tween(65)) },
                 label = "tab",
                 modifier = Modifier.fillMaxSize(),
             ) { showing ->
@@ -784,7 +770,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         }
         // The menu open: the page dims behind it, darkest at the menu, so
         // nothing on the page shows through or beside the names.
-        val dim by animateFloatAsState(if (tabsFocused) 1f else 0f, tween(220), label = "rail-dim")
+        val dim by animateFloatAsState(if (tabsFocused) 1f else 0f, tween(if (lightTransitions) 0 else 145), label = "rail-dim")
         // (Always there, read only when drawn: opening it recomposes nothing.)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim }
             .background(Brush.horizontalGradient(0f to Background, 0.2f to Background.copy(alpha = 0.94f), 0.32f to Background.copy(alpha = 0.78f), 0.6f to Background.copy(alpha = 0.35f), 0.9f to Color.Transparent)))
@@ -804,7 +790,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                 .onPreviewKeyEvent { event ->
                     if (event.key != androidx.compose.ui.input.key.Key.DirectionRight) false
                     else {
-                        if (event.type == KeyEventType.KeyDown) enterPage(tab)
+                        if (event.type == KeyEventType.KeyDown && entering != tab) enterPage(tab)
                         true
                     }
                 }
@@ -829,9 +815,8 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
 private fun SideRail(api: CueApi, current: Int, focusers: List<FocusRequester>, expanded: Boolean, modifier: Modifier, onFocusPage: (Int) -> Unit, enterPage: (Int) -> Unit) {
     // One width throughout: opening only fades the names in (changing the
     // width laid every item out again on every frame, which a slow TV
-    // can't keep up with). Opens over 260 ms; closes in about two-thirds
-    // of that (T7, S5).
-    val railMs = if (expanded) 260 else 180
+    // can't keep up with). Skip the fade on low-powered devices.
+    val railMs = if (lightMode()) 0 else if (expanded) 155 else 110
     val shade by animateFloatAsState(if (expanded) 1f else 0f, tween(railMs, easing = Settle), label = "rail-shade")
     Box(modifier.fillMaxHeight().width(RailOpenWidth)) {
         // Behind it: dark at the rail, fading out to the right.
@@ -950,11 +935,14 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
         Waiting(problem, modifier = Modifier.padding(top = 60.dp))
         return
     }
-    val rows = h.rows.distinctBy { it.key }.mapNotNull { r ->
+    val rows = remember(h, only) { h.rows.distinctBy { it.key }.mapNotNull { r ->
         val items = if (only == null) r.items else r.items.filter { it.kind == only }
         if (items.isEmpty()) null else Shelf(r.key, r.title, items)
+    } }
+    val featured = remember(h, only) {
+        h.hero?.takeIf { only == null || it.kind == only }
+            ?: rows.firstNotNullOfOrNull { row -> row.items.firstOrNull { it.backdrop != null && !it.resumes } }
     }
-    val featured = h.hero?.takeIf { only == null || it.kind == only } ?: rows.flatMap { it.items }.firstOrNull { it.backdrop != null && !it.resumes }
     // The highlight settles before the banner follows it, so moving quickly
     // along a row doesn't redraw it for every poster passed.
     var settled by remember { mutableStateOf(featured) }
@@ -971,7 +959,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     LaunchedEffect(settledExtras?.colour) { settledExtras?.colour?.let { tintState.value = it } }
     LaunchedEffect(rows.size, takeFocus) {
         if (!takeFocus || rows.isEmpty()) return@LaunchedEffect
-        delay(80)
+        androidx.compose.runtime.withFrameNanos { }
         // Opening on the featured title's Play, as the big streaming apps do
         // (its row is laid out a moment after the page: wait for it, then
         // the first row's first card if it never comes).
@@ -1102,7 +1090,7 @@ fun Banner(api: CueApi, c: Tile) {
 // and below (no blur, which is costly on a TV). Rest on a title and its
 // preview clip fades in over the picture, muted (not in Light mode).
 @Composable
-fun HomeBackdrop(api: CueApi, c: Tile?) {
+fun HomeBackdrop(api: CueApi, c: Tile?, allowPreview: Boolean = true) {
     if (lightMode()) {
         // Light mode (a slow TV): the picture only behind the top of the
         // page, changed without a fade, and faded into the background by
@@ -1128,7 +1116,7 @@ fun HomeBackdrop(api: CueApi, c: Tile?) {
         Crossfade(targetState = c?.backdrop, animationSpec = if (lightMode()) snap() else tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
             if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        if (c != null) key(c.key) { BannerPreview(api, c, area) }
+        if (allowPreview && c != null) key(c.key) { BannerPreview(api, c, area) }
         // Fades: into the page on the left (where the words are), below
         // (where the rows are), and a little at the top for the tabs.
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.16f to Background, 0.45f to shade(0.70f), 0.72f to shade(0.00f))))

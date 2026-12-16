@@ -56,8 +56,11 @@ function scope(): ParentNode {
 }
 
 function visible(el: HTMLElement): boolean {
+  return usable(el, el.getBoundingClientRect())
+}
+
+function usable(el: HTMLElement, r: DOMRect): boolean {
   if (el.matches(':disabled') || el.closest('[hidden], [inert], [aria-disabled="true"]')) return false
-  const r = el.getBoundingClientRect()
   if (r.width === 0 || r.height === 0) return false
   const st = getComputedStyle(el)
   return st.visibility !== 'hidden' && st.display !== 'none' && el.closest('[aria-hidden="true"]') === null
@@ -67,14 +70,14 @@ type Dir = 'up' | 'down' | 'left' | 'right'
 
 // best finds the element to move to from `from` in direction dir: the
 // nearest one that lies that way, preferring ones in line with it.
-function best(from: HTMLElement, dir: Dir): HTMLElement | null {
+function best(from: HTMLElement, dir: Dir, root: ParentNode): HTMLElement | null {
   const a = from.getBoundingClientRect()
   const ax = a.left + a.width / 2
   const ay = a.top + a.height / 2
   let pick: HTMLElement | null = null
   let pickScore = Infinity
-  for (const el of Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE))) {
-    if (el === from || !visible(el)) continue
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
+    if (el === from) continue
     const b = el.getBoundingClientRect()
     const bx = b.left + b.width / 2
     const by = b.top + b.height / 2
@@ -103,7 +106,7 @@ function best(from: HTMLElement, dir: Dir): HTMLElement | null {
     }
     // Overlapping in the direction of travel counts as right next to it.
     const score = Math.max(main, 0) + cross * 2
-    if (score < pickScore) {
+    if (score < pickScore && usable(el, b)) {
       pickScore = score
       pick = el
     }
@@ -111,17 +114,17 @@ function best(from: HTMLElement, dir: Dir): HTMLElement | null {
   return pick
 }
 
-function firstFocusable(): HTMLElement | null {
+function firstFocusable(root: ParentNode = scope()): HTMLElement | null {
   // The main thing on the page, in this order: Play, a profile, the channel
   // playing (or the first) in the TV guide, a poster, an episode, a button.
   const order = ['.wx-hero .wx-btn.play', '.wx-who-tile', '.wx-guide-row.playing .wx-guide-chan-play', '.wx-guide-chan-play', '.wx-card', '.wx-ep', '.wx-btn']
   let main: HTMLElement | null = null
   for (const sel of order) {
-    main = Array.from(scope().querySelectorAll<HTMLElement>(sel)).find(visible) ?? null
+    main = Array.from(root.querySelectorAll<HTMLElement>(sel)).find(visible) ?? null
     if (main) break
   }
   if (main && visible(main)) return main
-  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible) ?? null
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible) ?? null
 }
 
 // scrollBoxes brings el into view inside the boxes around it that scroll
@@ -144,6 +147,16 @@ function scrollBoxes(el: HTMLElement): boolean {
 // Where the highlight was on each page, to put it back there when coming
 // back (Back from a title to the row it was opened from).
 const lastFocus = new Map<string, string>()
+function rememberFocus(el: HTMLElement) {
+  if (el.closest('[aria-modal="true"],dialog[open]')) return
+  const page = here()
+  const description = describe(el)
+  if (!description) return
+  lastFocus.delete(page)
+  lastFocus.set(page, description)
+  if (lastFocus.size > 80) lastFocus.delete(lastFocus.keys().next().value!)
+}
+let restoreTimer: number | undefined
 const here = () => window.location.pathname + window.location.search
 
 function describe(el: Element): string {
@@ -153,12 +166,12 @@ function describe(el: Element): string {
 function remembered(): HTMLElement | null {
   const want = lastFocus.get(here())
   if (!want) return null
-  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => visible(el) && describe(el) === want) ?? null
+  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => describe(el) === want && visible(el)) ?? null
 }
 
 function focus(el: HTMLElement) {
   el.focus({ preventScroll: true })
-  lastFocus.set(here(), describe(el))
+  if (document.activeElement !== el) return
   // Inside the TV guide (its own scroll box): just bring the show into view.
   if (el.closest('.wx-guide')) {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
@@ -225,21 +238,23 @@ export function installTVNavigation(): () => void {
     const dir = KEYS[e.key]
     if (!dir) return
     const active = document.activeElement as HTMLElement | null
+    const root = scope()
+    if (!active || active === document.body || !root.contains(active) || !visible(active)) {
+      e.preventDefault()
+      const first = firstFocusable(root)
+      if (first) focus(first)
+      return
+    }
     // Typing in a box: left and right move the cursor, up and down leave it.
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) return
     if (active && active.tagName === 'SELECT') return
     e.preventDefault()
-    if (!active || active === document.body || !scope().contains(active) || !visible(active)) {
-      const first = firstFocusable()
-      if (first) focus(first)
-      return
-    }
-    const next = best(active, dir)
+    const next = best(active, dir, root)
     if (next) focus(next)
   }
   window.addEventListener('keydown', onKey, true)
   const onFocusIn = (e: FocusEvent) => {
-    if (e.target instanceof HTMLElement && e.target !== document.body) lastFocus.set(here(), describe(e.target))
+    if (e.target instanceof HTMLElement && e.target !== document.body) rememberFocus(e.target)
   }
   document.addEventListener('focusin', onFocusIn)
   // Focus something to start from once the page has drawn.
@@ -253,6 +268,7 @@ export function installTVNavigation(): () => void {
     window.removeEventListener('keydown', onKey, true)
     document.removeEventListener('focusin', onFocusIn)
     window.clearTimeout(t)
+    window.clearTimeout(restoreTimer)
   }
 }
 
@@ -260,6 +276,7 @@ export function installTVNavigation(): () => void {
 // when nothing on the new page has it.
 export function refocusSoon() {
   if (!tvRemote()) return
+  window.clearTimeout(restoreTimer)
   const page = here()
   // The page may still be loading its rows: tried a few times.
   let tries = 0
@@ -268,14 +285,14 @@ export function refocusSoon() {
     tries++
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !document.body.contains(a) || !visible(a)
+    if (!lost) return
     const back = remembered()
     if (back && lost) {
       focus(back)
       return
     }
-    if (!lost) return
     if (tries < 4 && lastFocus.has(page)) {
-      window.setTimeout(attempt, 500)
+      restoreTimer = window.setTimeout(attempt, 170)
       return
     }
     if (lost) {
@@ -283,5 +300,5 @@ export function refocusSoon() {
       if (first) focus(first)
     }
   }
-  window.setTimeout(attempt, 600)
+  restoreTimer = window.setTimeout(attempt, 80)
 }

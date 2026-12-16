@@ -11,3 +11,9 @@ In Watch on a TV, open a modal. Verify arrows stay inside it and never
 select disabled controls. Move immediately after entering a page, then
 wait two seconds and confirm the delayed restore does not steal focus.
 Check password entry, search and the program guide separately.
+
+The emulator checks OK into Settings, Back to the same item, then Right to
+enter again. On slower devices also test Light mode. Confirm startup never
+covers a ready screen and a menu overlay suspends background video previews.
+For speed comparisons separate startup from menu transitions and compare
+identical hardware and profiles. Ignore frame samples with zero frames.
