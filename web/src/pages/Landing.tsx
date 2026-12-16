@@ -13,7 +13,7 @@ const M = '/landing/'
 
 // Downloader's short code for cuetv.me/tv.apk (made at go.aftvnews.com).
 // Only on cuetv.me: another Cue gives its own address instead.
-const DOWNLOADER_CODE = location.hostname.endsWith('cuetv.me') ? '3575368' : ''
+const DOWNLOADER_CODE = location.hostname === 'cuetv.me' ? '3575368' : ''
 
 type Device = 'tv' | 'web' | 'apple'
 
@@ -245,23 +245,19 @@ export default function Landing() {
 
       <header className="lp-hero lp-wrap" id="top">
         <h1>
-          Every movie. Every show.
+          Welcome home.
           <br />
-          <span>One app.</span>
+          <span>Pick up where you left off.</span>
         </h1>
         <div className="lp-ctas">
-          <a className="lp-btn primary" href="#get">
-            Get Cue
-          </a>
-          <Link className="lp-btn ghost" to="/login">
-            Sign in
-          </Link>
+          <Link className="lp-btn primary" to="/login">Sign in to Cue</Link>
+          <Link className="lp-btn ghost" to="/setup-tv">Set up a TV</Link>
         </div>
         <Reel />
       </header>
 
       <section className="lp-get lp-wrap" id="get" aria-labelledby="lp-get-h">
-        <h2 id="lp-get-h">Get Cue</h2>
+        <h2 id="lp-get-h">Connect a household device</h2>
         <div className="lp-tabs" role="tablist" aria-label="Your device">
           {tabs.map((t, i) => (
             <button
@@ -312,7 +308,7 @@ export default function Landing() {
         )}
         {tab === 'web' && (
           <ol className="lp-panel" role="tabpanel" id="lp-p-web" aria-labelledby="lp-tab-web">
-            <Step n={1} title="Open Cue">
+            <Step n={1} title="Open Cue after installation">
               <Copy text={host} />
             </Step>
             <Step n={2} title="iPhone or iPad">
@@ -329,8 +325,8 @@ export default function Landing() {
         )}
         {tab === 'apple' && (
           <ol className="lp-panel" role="tabpanel" id="lp-p-apple" aria-labelledby="lp-tab-apple">
-            <Step n={1} title="Ask whoever runs Cue" />
-            <Step n={2} title="Tell them which Apple TV" />
+            <Step n={1} title="Ask the household owner for an Apple TV invite" />
+            <Step n={2} title="Share your Apple TV model" />
             <Step n={3} title="Open Cue" />
           </ol>
         )}

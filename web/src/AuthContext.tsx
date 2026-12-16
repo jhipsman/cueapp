@@ -74,23 +74,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [streamingOnly, setStreamingOnly] = useState(false)
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  const generation = useRef(0)
   const refresh = useCallback(async () => {
+    const run = ++generation.current
     clearTimeout(retry.current)
     setLoading(true)
     try {
       const status = await withTimeout(api.onboardingStatus())
+      if (run !== generation.current) return
       setFirstRunNeeded(status.firstRunNeeded)
       setStreamingOnly(!!status.streamingOnly)
       if (!status.firstRunNeeded) {
         try {
           const me = await withTimeout(api.me())
+          if (run !== generation.current) return
           setUser(me)
           try {
-            setNeedsWizard(!status.streamingOnly && !(await withTimeout(api.getSettings())).onboardingDone)
+            const pending = !status.streamingOnly && !(await withTimeout(api.getSettings())).onboardingDone
+            if (run !== generation.current) return
+            setNeedsWizard(pending)
           } catch {
+            if (run !== generation.current) return
             setNeedsWizard(false)
           }
         } catch (e) {
+          if (run !== generation.current) return
           if (unreachable(e)) throw e
           setUser(null) // signed out
         }
@@ -99,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSlow(false)
       setLoading(false)
     } catch (e) {
+      if (run !== generation.current) return
       if (!unreachable(e)) {
         setOffline(false)
         setSlow(false)
@@ -114,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh()
-    return () => clearTimeout(retry.current)
+    return () => { generation.current++; clearTimeout(retry.current) }
   }, [refresh])
 
   return (

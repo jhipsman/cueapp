@@ -8,7 +8,8 @@ import './setup-tv.css'
 // press (lit), and the code to type. Open to anyone, signed in or not: it's
 // what the family invite text links to, read on a phone beside the TV.
 
-const CODE = '3575368'
+const useCode = location.hostname === 'cuetv.me'
+const CODE = useCode ? '3575368' : location.host + '/tv.apk'
 
 type Device = 'fire' | 'google'
 
@@ -135,7 +136,7 @@ const steps: Record<Device, Step[]> = {
       ),
     },
     {
-      title: 'Type the code',
+      title: useCode ? 'Type the code' : 'Enter your household address',
       text: (
         <>
           Open Downloader. Press <b>Allow</b> if it asks. In the box, type <b>{CODE}</b> and press <b>Go</b>.
@@ -205,7 +206,7 @@ const steps: Record<Device, Step[]> = {
       ),
     },
     {
-      title: 'Type the code',
+      title: useCode ? 'Type the code' : 'Enter your household address',
       text: (
         <>
           Open Downloader. Press <b>Allow</b> if it asks. In the box, type <b>{CODE}</b> and press <b>Go</b>.
@@ -231,8 +232,8 @@ export default function SetupTV() {
     <main className="stv">
       <header>
         <BrandMark className="stv-logo" />
-        <h1>Get Cue on your TV</h1>
-        <p>A few minutes, once. Keep this open on your phone beside the TV.</p>
+        <h1>Connect your TV</h1>
+        <p>Keep this page open on your phone. Follow the steps for your device, then scan the sign-in code on your TV.</p>
       </header>
       <div className="stv-tabs" role="tablist" aria-label="Your TV">
         {(

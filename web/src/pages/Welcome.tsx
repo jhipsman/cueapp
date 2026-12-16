@@ -6,6 +6,7 @@ import CueWordmark from '../components/CueWordmark'
 import PasswordStrength from '../components/PasswordStrength'
 import { titleFor } from '../documentTitle'
 import { FieldError, FormProblem, useValidation } from '../useValidation'
+import './household.css'
 import * as check from '../validate'
 
 // The first run of Cue as a family streaming app: one card, like signing
@@ -21,6 +22,8 @@ export default function Welcome() {
   const [setupCode, setSetupCode] = useState('')
   const [codeRequired, setCodeRequired] = useState(false)
   const [error, setError] = useState('')
+  const [stage, setStage] = useState<'intro' | 'account' | 'finish'>('intro')
+  const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -40,11 +43,16 @@ export default function Welcome() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!v.attempt()) return
+    if (busy || !agreed || (stage !== 'finish' && !v.attempt())) return
     setError('')
     setBusy(true)
     try {
-      await api.createAdmin({ username, password, name: name.trim() || undefined, setupCode: setupCode.trim() || undefined })
+      if (stage !== 'finish') {
+        await api.createAdmin({ username, password, name: name.trim() || undefined, setupCode: setupCode.trim() || undefined })
+        setPassword('')
+        setSetupCode('')
+        setStage('finish')
+      }
       await api.putSettings({ legalAcknowledged: true, onboardingDone: true })
       await refresh()
     } catch (err) {
@@ -53,8 +61,27 @@ export default function Welcome() {
     }
   }
 
+  if (stage === 'intro') return (
+    <main className="auth-page household">
+      <section className="auth-card">
+        <CueWordmark className="auth-wordmark" />
+        <h1>Welcome home</h1>
+        <p>Set up your private library. You’ll create the owner account first, then connect your services and invite your household.</p>
+        <button type="button" className="primary" onClick={() => setStage('account')}>Get started</button>
+      </section>
+    </main>
+  )
+  if (stage === 'finish') return (
+    <main className="auth-page household">
+      <form className="auth-card" onSubmit={onSubmit}>
+        <h1>Your account is ready</h1>
+        {error && <p role="alert">Cue couldn’t save the final settings. {error}</p>}
+        <button type="submit" className="primary" disabled={busy}>{busy ? 'Opening Cue…' : 'Retry final settings'}</button>
+      </form>
+    </main>
+  )
   return (
-    <main className="auth-page">
+    <main className="auth-page household">
       <form className="auth-card" onSubmit={onSubmit}>
         <h1 className="sr-only">Create your Cue account</h1>
         <div className="auth-logo">
@@ -97,11 +124,15 @@ export default function Welcome() {
             </small>
           </label>
         )}
-        <button className="primary" type="submit" disabled={busy}>
+        <label className="household-consent">
+          <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} required />
+          I’ll use Cue only with media and services I’m authorized to access.
+        </label>
+        <button className="primary" type="submit" disabled={busy || !agreed}>
           {busy ? 'Creating your account…' : 'Create account'}
         </button>
         <FormProblem v={v} verb="create your account" />
-        <small className="field-hint">For your own movies, shows and channels, and the services you pay for.</small>
+        <button type="button" disabled={busy} onClick={() => setStage('intro')}>Back</button>
       </form>
     </main>
   )

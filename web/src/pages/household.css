@@ -1,0 +1,22 @@
+.auth-page.household {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 78% 30%, #785581 0%, transparent 45%),
+    linear-gradient(150deg,#0c1832,#17264c 48%,#070d19);
+  color: #f7f9ff;
+}
+.household .auth-card {
+  background: #0c1326eb;
+  border: 1px solid #ffffff20;
+  border-radius: 26px;
+  padding: clamp(22px,5vw,40px);
+  box-shadow: 0 24px 90px #0004;
+  max-width: min(460px,94vw);
+}
+.household .auth-card h1:not(.sr-only) { font-size: clamp(30px,5vw,42px); line-height:1.1; letter-spacing:-.045em }
+.household .auth-card .primary { background: #fafbff; color:#10192b; border-radius: 14px; min-height:48px }
+.household .auth-card .household-consent { display:flex; align-items:start; flex-direction:row; gap:10px; line-height:1.45 }
+.household .household-consent input { width:18px; height:18px; min-height:18px; flex:none }
+@media(prefers-reduced-motion:no-preference) {
+  .household .auth-card { animation: household-enter .42s ease-out both }
+  @keyframes household-enter { from {opacity:0;transform:translateY(10px)} }
+}

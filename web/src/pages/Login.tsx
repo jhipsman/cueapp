@@ -6,6 +6,7 @@ import { useDarkPage } from '../useDarkPage'
 import CueWordmark from '../components/CueWordmark'
 import { DOCS_URL } from '../docs'
 import { titleFor } from '../documentTitle'
+import './household.css'
 import { required } from '../validate'
 import { FieldError, FormProblem, useValidation } from '../useValidation'
 
@@ -36,7 +37,7 @@ export default function Login() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!v.attempt()) return
+    if (busy || (!ticket && !v.attempt())) return
     setError('')
     setBusy(true)
     try {
@@ -63,13 +64,13 @@ export default function Login() {
   }
 
   return (
-    <main className="auth-page">
+    <main className={streamingOnly ? 'auth-page household' : 'auth-page'}>
       <form className="auth-card" onSubmit={onSubmit}>
         <h1 className="sr-only">Sign in to Cue</h1>
         <div className="auth-logo">
           <CueWordmark className="auth-wordmark" />
         </div>
-        <p className="auth-sub">Sign in to continue</p>
+        <p className="auth-sub">{ticket ? 'Verify this device' : streamingOnly ? 'Welcome back to your household' : 'Sign in to continue'}</p>
         {error && <p className="error-text">{error}</p>}
         {ticket ? (
           <>
