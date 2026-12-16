@@ -1,0 +1,33 @@
+package me.cuetv.player
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.unit.dp
+
+/** Attach the request to the actual composed row, even on a long playlist. */
+@Composable
+internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: (Int) -> String,
+                      rememberIndex: (Int) -> Unit, choose: (Int) -> Unit) {
+    if (count == 0) return
+    val start = remember { initial.coerceIn(0, count - 1) }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+    var restored by remember { mutableStateOf(false) }
+    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(count) { i ->
+            val requester = remember { FocusRequester() }
+            Action(label(i), Modifier.focusRequester(requester).onFocusChanged {
+                if (it.isFocused) {
+                    restored = true
+                    rememberIndex(i)
+                }
+            }, detail = detail(i), wide = true) { rememberIndex(i); choose(i) }
+            if (i == start && !restored) LaunchedEffect(Unit) {
+                withFrameNanos { }
+                if (!restored) requester.requestFocus()
+            }
+        }
+    }
+}
