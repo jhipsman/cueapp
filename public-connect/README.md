@@ -37,6 +37,52 @@ boundary, exercises encrypted delivery and cancellation over HTTPS, then removes
 the project and certificate. The optional browser check trusts the certificate
 in a temporary profile only. No external accounts, phone or TV are used.
 
+## Prepare connect.cuetv.me locally
+
+From the repository root on Linux, run the following with a new destination
+outside the checkout. The script copies the current working files, including
+local edits. Review them first. It needs Bash and GNU coreutils.
+
+```sh
+bash public-connect/prepare-staging.sh ../cue-connect-staging
+cd ../cue-connect-staging
+sha256sum --check SHA256SUMS
+CONNECT_HOST_IPV4=192.0.2.10 docker compose --env-file staging.env -p cue-public-connect -f compose.yml config
+```
+
+The example address is for configuration review only. In a clean shell with
+no inherited Connect settings, expect only the proxy to publish TCP 443,
+the relay on the internal network, and the build context inside the bundle.
+The bundle contains no certificate, key or provider data. The Compose test
+builds this same file selection with synthetic loopback settings.
+
+Before any infrastructure changes, obtain explicit owner approval. Verify
+the DigitalOcean team, project and dedicated Droplet, including its IPv4
+address and attached firewalls. Allow SSH only from admin addresses and
+HTTPS only from approved test addresses. Check existing A, AAAA, CNAME and
+wildcard answers before adding the single Connect record. Stop on any
+conflict or shared destination. Check that no parent-domain cookies will
+be sent to Connect. Leave the apex, www and Household records alone.
+
+After approval, transfer only the bundle to a fresh private directory on
+the dedicated host. Verify the manifest against the trusted local copy and
+run `sha256sum --check SHA256SUMS`. Keep `nginx.conf` readable by UID 101
+(mode 0644 inside the private directory). Never apply that mode to a real
+private key. Follow the staging steps below. For step 2, replace the sample
+exports with these commands in a clean Bash shell, setting CONNECT_HOST_IPV4
+to the verified interface address first.
+
+```sh
+set -a
+source ./staging.env
+set +a
+export COMPOSE_PROJECT_NAME=cue-public-connect
+```
+
+Confirm the origin is `https://connect.cuetv.me` and the bind address is
+the dedicated IP before starting. If acceptance fails, stop the isolated
+project with the command below and keep the TV build unconfigured.
+
 ## Stage on a dedicated DigitalOcean host
 
 Use a separate hostname, cookie scope, TLS certificate, firewall and Compose

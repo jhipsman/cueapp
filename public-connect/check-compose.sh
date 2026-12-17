@@ -2,6 +2,7 @@
 # Disposable Linux integration test. Never read a user .env, certificate or origin.
 set -euo pipefail
 cd "$(dirname "$0")"
+browser_check="$PWD/check-browser.cjs"
 umask 077
 scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cue-connect.XXXXXXXX")
 name="cue-connect-$(openssl rand -hex 6)"
@@ -22,6 +23,10 @@ openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 
 # Only these two files are mounted in the unprivileged proxy. Their parent
 # directory remains private to this test even on rootless Docker.
 chmod 0444 "$scratch/privkey.pem" "$CONNECT_TEST_CA"
+# Test exactly the staged files, including the proxy config permissions.
+bash prepare-staging.sh "$scratch/bundle"
+cd "$scratch/bundle"
+sha256sum --check --quiet SHA256SUMS
 compose config --quiet
 compose up --build --detach --wait --wait-timeout 60
 compose exec -T tls nginx -t
@@ -50,6 +55,6 @@ if [[ ${1:-} == --browser ]]; then
     mkdir -p "$HOME/.pki/nssdb"
     certutil -d "sql:$HOME/.pki/nssdb" --empty-password -N
     certutil -d "sql:$HOME/.pki/nssdb" -A -n cue-loopback -t 'C,,' -i "$CONNECT_TEST_CA"
-    node check-browser.cjs --compose
+    node "$browser_check" --compose
   )
 fi
