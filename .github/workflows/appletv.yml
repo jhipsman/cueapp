@@ -81,8 +81,11 @@ jobs:
           tail -5 build.log
 
       - name: Photograph the screens in the Apple TV simulator
+        id: capture
         run: |
           python3 tools/appletv/fake_cue.py 8899 > /tmp/fake-cue.log 2>&1 &
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8899/api/profiles > /dev/null
           app="$RUNNER_TEMP/cue-sim/Build/Products/Debug-appletvsimulator/Cue.app"
           udid="$CUE_SIMULATOR"
           xcrun simctl bootstatus "$udid" -b > /dev/null
@@ -91,14 +94,20 @@ jobs:
           for shot in home title browse top10 coming ask upnext live sports person; do
             xcrun simctl terminate "$udid" me.cuetv.appletv 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.appletv -server http://127.0.0.1:8899 \
-              -profileToken shots -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
-            sleep 10
+              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
+            # A fresh simulator can take longer than a warm one to launch.
+            if [ "$shot" = home ]; then
+              for i in $(seq 1 30); do
+                grep -q '^featured title loaded$' /tmp/fake-cue.log && break
+                sleep 1
+              done
+            fi
+            sleep 6
             xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
           done
-          grep -q '^progressive Home$' /tmp/fake-cue.log
-          grep -q '^featured title loaded$' /tmp/fake-cue.log
-          test "$(shasum shots/*.png | cut -d' ' -f1 | sort -u | wc -l)" -eq 10
-          ls -la shots
+          # Keep evidence of this launch separate from the remote test.
+          grep -E '^(progressive Home|featured title loaded)$' /tmp/fake-cue.log > "$RUNNER_TEMP/shot-events" || true
+          shasum shots/*.png
 
       - uses: actions/upload-artifact@v4
         with:
@@ -113,6 +122,15 @@ jobs:
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
             -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
             -parallel-testing-enabled NO test-without-building
+
+      - name: Verify startup and all ten captures
+        if: "!cancelled() && steps.capture.outcome == 'success'"
+        run: |
+          grep -Fx 'progressive Home' "$RUNNER_TEMP/shot-events" || { echo "::error::Home never requested the progressive catalog"; exit 1; }
+          grep -Fx 'featured title loaded' "$RUNNER_TEMP/shot-events" || { echo "::error::Featured controls never loaded"; exit 1; }
+          unique=$(shasum shots/*.png | cut -d' ' -f1 | sort -u | wc -l)
+          echo "$unique distinct simulator screenshots"
+          test "$unique" -eq 10
 
   publish:
     needs: build
