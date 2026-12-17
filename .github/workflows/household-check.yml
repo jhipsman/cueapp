@@ -1,4 +1,4 @@
-name: Household web check
+name: Household checks
 on:
   push:
     branches: [codex/cue-household]
@@ -15,7 +15,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --test ../tools/polish/frames.test.mjs
       - run: npm ci
       - run: node --experimental-strip-types checks/remote.mjs
       - run: npm test
       - run: npm run build
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Prepare embedded web placeholder
+        run: mkdir -p web/dist && echo '<!doctype html>' > web/dist/index.html
+      - run: go test -timeout 20m ./internal/smoothness ./internal/netguard ./internal/api
+      - run: go run ./tools/docgen -check
