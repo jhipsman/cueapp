@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -144,22 +143,14 @@ fun AmbientBackground(url: String?) {
 // YouTube trailer, looked up once per title (GET /api/watch/extras).
 data class Extras(val logo: String, val colour: Color?, val trailer: String)
 
-object ExtrasStore {
-    val found = mutableStateMapOf<String, Extras>()
-    private val asking = HashSet<String>()
+private object ExtrasStore {
+    val cache = ArtworkCache<Extras>()
 
-    suspend fun load(api: CueApi, kind: String, id: Int) {
-        val k = "$kind-$id"
-        if (found.containsKey(k) || !asking.add(k)) return
-        try {
+    suspend fun load(api: CueApi, kind: String, id: Int, key: String): Extras =
+        cache.get(key) {
             val o = api.obj("/api/watch/extras/$kind/$id")
-            found[k] = Extras(o.optString("logo"), parseColour(o.optString("colour")), o.optString("trailer"))
-        } catch (e: Exception) {
-            found[k] = Extras("", null, "")
-        } finally {
-            asking.remove(k)
+            Extras(o.optString("logo"), parseColour(o.optString("colour")), o.optString("trailer"))
         }
-    }
 
     // "r, g, b" as the server sends it.
     private fun parseColour(s: String): Color? {
@@ -170,15 +161,24 @@ object ExtrasStore {
 
 @Composable
 fun rememberExtras(api: CueApi, kind: String, tmdbId: Int, ask: Boolean = true): Extras? {
-    val k = "$kind-$tmdbId"
-    LaunchedEffect(k, ask) { if (ask) ExtrasStore.load(api, kind, tmdbId) }
-    return ExtrasStore.found[k]
+    val k = "${api.server}/$kind/$tmdbId"
+    val result = remember(k) { mutableStateOf(ExtrasStore.cache.peek(k)) }
+    LaunchedEffect(k, ask) {
+        if (ask) result.value = try {
+            ExtrasStore.load(api, kind, tmdbId, k)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep the text fallback local. A future visit can try again.
+            Extras("", null, "")
+        }
+    }
+    return result.value
 }
 
 @Composable
 fun rememberLogo(api: CueApi, kind: String, tmdbId: Int, known: String? = null): String? {
-    val ex = rememberExtras(api, kind, tmdbId, ask = known == null)
-    return known ?: ex?.logo
+    return known ?: rememberExtras(api, kind, tmdbId)?.logo
 }
 
 // The colour of the picture in view: the glow, halos and progress bars take

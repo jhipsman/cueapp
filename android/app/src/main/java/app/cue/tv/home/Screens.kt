@@ -612,8 +612,8 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     var listenNow by remember { mutableStateOf(false) }
     // Home's highlight: its picture fills the screen behind the tabs and the
     // rows, fading into the page, as on a title's page.
-    var hero by remember { mutableStateOf<Tile?>(null) }
-    val setAmbient: (Tile?) -> Unit = { hero = it }
+    val hero = remember { mutableStateOf<Tile?>(null) }
+    val setAmbient: (Tile?) -> Unit = remember { { tile: Tile? -> hero.value = tile } }
 
     // A Browse page that never takes the highlight (it failed to load, or
     // has nothing in it) mustn't keep the menu closed to the remote.
@@ -715,7 +715,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             false
         }
     }) {
-        if (page <= 2) HomeBackdrop(api, hero, allowPreview = !tabsFocused && open.isEmpty()) else AmbientBackground(null)
+        if (page <= 2) SelectedBackdrop(api, hero, allowPreview = !tabsFocused && open.isEmpty()) else AmbientBackground(null)
         // The pages sit right of the rail; the rail opens over them.
         Box(Modifier.fillMaxSize().padding(start = RailWidth)
             // A Browse page has the highlight now: the menu takes it again.
@@ -1123,6 +1123,13 @@ private fun HeroPicture(url: String?, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize(), onSuccess = { full = true })
         }
     }
+}
+
+// Read the current selection in this scope so posters changing don't
+// invalidate the rail or page navigation.
+@Composable
+private fun SelectedBackdrop(api: CueApi, selection: androidx.compose.runtime.State<Tile?>, allowPreview: Boolean) {
+    HomeBackdrop(api, selection.value, allowPreview)
 }
 
 // HomeBackdrop: the highlighted title's picture across the top and right of
