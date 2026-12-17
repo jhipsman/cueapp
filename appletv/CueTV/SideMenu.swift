@@ -42,7 +42,7 @@ private struct BackdropKey: EnvironmentKey {
     static let defaultValue: (String?) -> Void = { _ in }
 }
 
-// For the first page to say it has something to highlight.
+// A page calls this as its controls appear, including a retry button.
 private struct PageReadyKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
@@ -74,11 +74,13 @@ struct SideMenu: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            // Closed: dark at the menu, fading out to the right.
+            // The closed rail's gradient ends before the page starts.
             LinearGradient(colors: [Look.background.opacity(0.95), Look.background.opacity(0.55), .clear],
                            startPoint: .leading, endPoint: .trailing)
-                .frame(width: Rail.open)
+                .frame(width: Rail.closed)
                 .opacity(open ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 CueMark().padding(.leading, 28).padding(.bottom, 56)
                 ForEach(Page.menu, id: \.self) { p in
@@ -95,24 +97,37 @@ struct SideMenu: View {
             .padding(.horizontal, 20)
             .padding(.top, 40)
             .padding(.bottom, 36)
-            .frame(width: Rail.open, alignment: .leading)
+            .frame(width: open ? Rail.open : Rail.closed, alignment: .leading)
         }
         .frame(maxHeight: .infinity)
         .focusSection()
     }
 
     private func item<Icon: View>(_ p: Page, @ViewBuilder icon: () -> Icon) -> some View {
-        Button { page = p; onPick() } label: {
+        let namedProfile = p == .profile && !cue.profileName.isEmpty
+        return Button { pick(p) } label: {
             HStack(spacing: 32) {
                 icon().frame(width: 44)
-                Text(p == .profile ? (cue.profileName.isEmpty ? "Profile" : cue.profileName) : p.name)
+                Text(namedProfile ? cue.profileName : p.name)
                     .font(.system(size: 28, weight: page == p ? .bold : .medium))
                     .lineLimit(1)
                     .opacity(open ? 1 : 0)
             }
         }
         .buttonStyle(RailStyle(selected: page == p, open: open, accent: cue.accentColor))
+        .accessibilityLabel(Text(namedProfile ? "Profile, \(cue.profileName)" : p.name))
+        .accessibilityAddTraits(page == p ? .isSelected : [])
+        // From anywhere on the page, Left must land on its own item.
+        .disabled(!open && page != p)
         .focused(focus, equals: p)
+        .onMoveCommand { direction in
+            if direction == .right && focus.wrappedValue == p { pick(p) }
+        }
+    }
+
+    private func pick(_ p: Page) {
+        page = p
+        onPick()
     }
 }
 

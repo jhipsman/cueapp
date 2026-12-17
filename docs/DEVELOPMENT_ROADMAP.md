@@ -10,6 +10,7 @@ The household server embeds Watch and the management UI. Clients authenticate to
 
 | Area | Finding | Development change |
 |---|---|---|
+| Apple TV | Startup waited for all shelves. Rail movement could replace a page prematurely and old player callbacks could restart closed streams. | Share progressive Home results within a profile, gate focus on page readiness and scope saves and recovery to the active session. Run [the device checks](../appletv/README.md#device-checks-before-promotion) on a real Siri Remote and Apple TV before release. |
 | Watch startup | After sign-in, all shelves, title details and service rankings held up the first usable row. Management code, large font files and offscreen posters competed for bandwidth. | Start Home alongside the Watch bundle. Send filtered snapshots, share title lookups, self-host compressed Latin fonts with full fallbacks and load posters close to the viewport. |
 | Watch navigation | Repeated titles, late results and menu overlays could put focus on a different row or page. | Remember the originating row and control. Cancel pending restores on input. Keep Ask Cue in memory for the current profile. Test keyboard, remote and touch against the built site. |
 | Watch rendering | Fast navigation triggered redundant artwork lookups. Covered banners could keep decoding video. | Share and cancel lookups, limit concurrent artwork metadata reads to three and frame images to two per banner. Release hidden previews. Keep Light mode focus visible without animated effects. |

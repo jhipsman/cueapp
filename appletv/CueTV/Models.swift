@@ -98,6 +98,15 @@ struct LiveChannels: Decodable {
     let categories: [Category]?
     let channels: [Channel]?
     let guideLoading: Bool?
+
+    var onNow: [Channel] {
+        let visible = (channels ?? []).filter { $0.hidden != true && $0.now != nil }
+        let favorites = visible.filter(\.favorite).sorted {
+            let a = $0.favPos ?? 0, b = $1.favPos ?? 0
+            return (a > 0 ? a : Int.max) < (b > 0 ? b : Int.max)
+        }
+        return Array((favorites.isEmpty ? visible : favorites).prefix(20))
+    }
 }
 
 struct LiveGuide: Decodable {
@@ -129,17 +138,19 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     let isNew: Bool?
     let logoUrl: String? // the Home banner only ("" when there is none)
     let soon: Bool?      // not out anywhere yet (Coming soon)
+    let quiet: Bool?     // never promote automatically, even on the screensaver
     let outDate: String? // on Coming soon: the day it streams ("2026-03-04"), when known
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate
+        case soon, outDate, quiet
         case isNew = "new"
     }
 
     var id: String { "\(kind)-\(tmdbId)-\(season ?? 0)-\(episode ?? 0)" }
     // A title being watched: playing it carries on.
     var resumes: Bool { progress != nil || episode != nil }
+    var canFeature: Bool { quiet != true && soon != true && backdropUrl?.isEmpty == false }
     var episodeLine: String {
         guard let s = season, let e = episode else { return "" }
         return "S\(s):E\(e)" + (episodeTitle.map { " · \($0)" } ?? "")
@@ -156,6 +167,24 @@ struct WatchRow: Decodable, Identifiable {
 struct WatchHome: Decodable {
     let hero: WatchCard?
     let rows: [WatchRow]
+    let partial: Bool?
+
+    // Each snapshot replaces the previous one. Keep IDs stable within a
+    // strip, and allow the same movie to appear on different shelves.
+    func visibleRows(only: String?) -> [WatchRow] {
+        var keys = Set<String>()
+        return rows.compactMap { row in
+            var seen = Set<String>()
+            let items = row.items.filter { (only == nil || $0.kind == only) && seen.insert($0.id).inserted }
+            guard !items.isEmpty, keys.insert(row.key).inserted else { return nil }
+            return WatchRow(key: row.key, title: row.title, items: items)
+        }
+    }
+
+    func featured(only: String?, in visible: [WatchRow]) -> WatchCard? {
+        if let hero, hero.canFeature, only == nil || hero.kind == only { return hero }
+        return visible.lazy.flatMap(\.items).first { $0.canFeature && !$0.resumes }
+    }
 }
 
 struct SeasonInfo: Decodable, Hashable {
@@ -275,6 +304,17 @@ struct PlayRequest: Identifiable, Hashable {
     let title: String
     let subtitle: String
     let start: Double
+
+    init(kind: String, tmdbId: Int, season: Int, episode: Int, title: String, subtitle: String, start: Double) {
+        self.kind = kind
+        self.tmdbId = tmdbId
+        // Cue stores movie progress at 0/0, including playback from Home.
+        self.season = kind == "movie" ? 0 : season
+        self.episode = kind == "movie" ? 0 : episode
+        self.title = title
+        self.subtitle = subtitle
+        self.start = start
+    }
 }
 
 struct Segment: Decodable {

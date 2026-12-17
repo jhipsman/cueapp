@@ -1,33 +1,174 @@
 import SwiftUI
+import UIKit
+import ImageIO
 
-// Pictures from TMDB (posters, backdrops, stills), kept by URLCache, with a
-// quiet placeholder while they load.
+private struct ArtworkRequest: Hashable {
+    let url: URL
+    let pixels: Int
+
+    init?(_ source: String?, edge: CGFloat, scale: CGFloat, card: Bool = false) {
+        guard var address = source, !address.isEmpty, edge > 0, edge.isFinite else { return nil }
+        // Allow for the focused card's lift. Round to avoid new requests for
+        // small layout changes. A backdrop and a card can share a source URL.
+        let target = min(edge * scale * 1.12, 2048)
+        pixels = Int(ceil(target / 64)) * 64
+
+        // Only Cue's standard TMDB cards have known alternate sizes.
+        // Never change signed, custom, logo or full-screen artwork URLs.
+        if card && !address.contains("?") && !address.contains("#") {
+            let base = "https://image.tmdb.org/t/p/"
+            if pixels <= 384 && address.hasPrefix(base + "w500/") {
+                address = base + "w342/" + address.dropFirst((base + "w500/").count)
+            } else if pixels <= 780 && address.hasPrefix(base + "w1280/") {
+                address = base + "w780/" + address.dropFirst((base + "w1280/").count)
+            }
+        }
+        guard let url = URL(string: address) else { return nil }
+        self.url = url
+    }
+
+    var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
+}
+
+// URLCache keeps encoded responses. This small second cache lets a row
+// scroll back into view without decoding the same posters again. One actor
+// serializes ImageIO work away from the main actor, with up to four fetches.
+private actor ArtworkStore {
+    static let shared = ArtworkStore()
+
+    private struct Load {
+        var viewers: [UUID: CheckedContinuation<UIImage?, Never>] = [:]
+        var task: Task<Void, Never>?
+    }
+
+    private let decoded = NSCache<NSString, UIImage>()
+    private var loads: [ArtworkRequest: Load] = [:]
+    private var waiting: [ArtworkRequest] = []
+    private var active = 0
+
+    private init() {
+        decoded.totalCostLimit = 48 << 20
+        decoded.countLimit = 128
+    }
+
+    func image(_ request: ArtworkRequest) async -> UIImage? {
+        if let hit = decoded.object(forKey: request.key) { return hit }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else { continuation.resume(returning: nil); return }
+                if loads[request] == nil {
+                    loads[request] = Load()
+                    // A new backdrop can arrive while posters are queued.
+                    waiting.insert(request, at: request.pixels > 1024 ? 0 : waiting.count)
+                }
+                loads[request]?.viewers[id] = continuation
+                startNext()
+            }
+        } onCancel: {
+            Task { await self.leave(request, id) }
+        }
+    }
+
+    private func leave(_ request: ArtworkRequest, _ id: UUID) {
+        guard let viewer = loads[request]?.viewers.removeValue(forKey: id) else { return }
+        viewer.resume(returning: nil)
+        if loads[request]?.viewers.isEmpty == true {
+            loads.removeValue(forKey: request)?.task?.cancel()
+            waiting.removeAll { $0 == request }
+        }
+    }
+
+    private func startNext() {
+        while active < 4, !waiting.isEmpty {
+            let request = waiting.removeFirst()
+            active += 1
+            loads[request]?.task = Task {
+                let image = await fetch(request)
+                active -= 1
+                // A new viewer may already be waiting for the same URL.
+                if !Task.isCancelled, let load = loads.removeValue(forKey: request) {
+                    if let image, let cg = image.cgImage {
+                        decoded.setObject(image, forKey: request.key, cost: cg.bytesPerRow * cg.height)
+                    }
+                    for viewer in load.viewers.values { viewer.resume(returning: image) }
+                }
+                startNext()
+            }
+        }
+    }
+
+    private func fetch(_ request: ArtworkRequest) async -> UIImage? {
+        let query = URLRequest(url: request.url, timeoutInterval: 15)
+        guard !Task.isCancelled, let (data, response) = try? await URLSession.shared.data(for: query),
+              !Task.isCancelled else { return nil }
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: request.pixels,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+// A lazy stack can keep a disappeared card's state. Release its strong
+// reference so only the cost-limited cache keeps offscreen pictures.
+@MainActor
+private struct ArtworkImage<Content: View>: View {
+    let url: String?
+    let edge: CGFloat
+    var card = false
+    @ViewBuilder var content: (Image?) -> Content
+    @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var loaded: (request: ArtworkRequest, image: UIImage)?
+
+    var body: some View {
+        let request = ArtworkRequest(url, edge: edge, scale: scale, card: card)
+        ZStack {
+            if let loaded, loaded.request == request {
+                content(Image(uiImage: loaded.image))
+            } else {
+                content(nil)
+            }
+        }
+        .animation(still || card ? nil : .easeOut(duration: 0.18), value: loaded?.request)
+        .task(id: request) {
+            guard let request else { loaded = nil; return }
+            guard request != loaded?.request else { return }
+            loaded = nil
+            if let image = await ArtworkStore.shared.image(request), !Task.isCancelled {
+                loaded = (request, image)
+            }
+        }
+        .onDisappear { loaded = nil }
+    }
+}
+
 @MainActor
 struct Artwork: View {
     let url: String?
     var label: String = ""
     var quiet = false // no placeholder while it loads (a backdrop)
+    var card = false
 
     var body: some View {
-        if let s = url, let u = URL(string: s) {
-            AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                switch phase {
-                case .success(let img):
-                    img.resizable().aspectRatio(contentMode: .fill)
-                default:
-                    placeholder
+        GeometryReader { g in
+            ArtworkImage(url: url, edge: max(g.size.width, g.size.height), card: card) { image in
+                if let image {
+                    image.resizable().scaledToFill()
+                } else if quiet {
+                    Color.clear
+                } else {
+                    plate
                 }
             }
-        } else {
-            placeholder
-        }
-    }
-
-    @ViewBuilder private var placeholder: some View {
-        if quiet {
-            Color.clear
-        } else {
-            plate
+            .frame(width: g.size.width, height: g.size.height)
         }
     }
 
@@ -50,39 +191,39 @@ struct Artwork: View {
 struct PosterCard: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.cardFocus) private var cardFocus
+    @Environment(\.accessibilityReduceMotion) private var still
     let card: WatchCard
     var wide = false
     // On Continue Watching and New Episodes: press and hold to take it off.
     var removable = false
     var onOpen: (WatchCard) -> Void
     @FocusState private var focused: Bool
-    @State private var logo: String? // wide cards: the title's logo, looked up when first highlighted
+    @State private var logo: (id: String, url: String)?
 
     var body: some View {
         let w: CGFloat = wide ? 448 : 224
-        let showLogo = wide && focused && !(logo ?? "").isEmpty
+        let logoURL = card.logoUrl ?? (logo?.id == card.id ? logo?.url : nil)
         let h: CGFloat = wide ? 252 : 336
         VStack(alignment: .leading, spacing: 0) {
             Button { onOpen(card) } label: {
                 ZStack(alignment: .bottomLeading) {
-                    Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, label: card.title)
+                    Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, label: card.title, card: true)
                         .frame(width: w, height: h)
                         .clipped()
                     if wide {
                         LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
                                        startPoint: .top, endPoint: .bottom)
-                        if showLogo, let u = logo.flatMap(URL.init(string:)) {
-                            // Highlighted, the title's logo, as on Fire TV.
-                            AsyncImage(url: u) { img in
-                                img.resizable().scaledToFit()
-                            } placeholder: { Color.clear }
-                            .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
-                            .shadow(color: .black.opacity(0.5), radius: 8)
-                            .padding(.leading, 20).padding(.bottom, 26)
-                            .transition(.opacity)
-                        } else if let s = card.season, let e = card.episode {
-                            Chip(text: String(format: "S%02dE%02d", s, e))
-                                .padding(.leading, 16).padding(.bottom, 20)
+                        // A failed or slow logo must not hide the episode number.
+                        ArtworkImage(url: focused ? logoURL : nil, edge: 260) { image in
+                            if let image {
+                                image.resizable().scaledToFit()
+                                    .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
+                                    .shadow(color: .black.opacity(0.5), radius: 8)
+                                    .padding(.leading, 20).padding(.bottom, 26)
+                            } else if let s = card.season, let e = card.episode {
+                                Chip(text: String(format: "S%02dE%02d", s, e))
+                                    .padding(.leading, 16).padding(.bottom, 20)
+                            }
                         }
                     }
                     if let p = card.progress, p > 0 {
@@ -100,6 +241,7 @@ struct PosterCard: View {
             }
             .buttonStyle(LiftStyle(scale: wide ? 1.09 : 1.11))
             .focused($focused)
+            .accessibilityLabel(Text(card.title + (card.episodeLine.isEmpty ? "" : ", " + card.episodeLine)))
             .contextMenu {
                 if removable {
                     Button(role: .destructive) {
@@ -120,34 +262,40 @@ struct PosterCard: View {
                 .lineLimit(1)
                 .frame(width: w, alignment: .leading)
                 .padding(.top, 18)
-                .opacity(focused ? 1 : 0.7)
-                .offset(y: focused ? 16 : 0)
+                .opacity(focused ? 1 : 0.82)
+                .offset(y: focused && !still ? 12 : 0)
             if wide, let ep = card.episodeTitle {
                 Text(ep).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
                     .frame(width: w, alignment: .leading)
-                    .offset(y: focused ? 16 : 0)
+                    .offset(y: focused && !still ? 12 : 0)
             }
         }
         .zIndex(focused ? 1 : 0)
-        .animation(Look.settle, value: focused)
+        .animation(still ? nil : Look.settle, value: focused)
         .onChange(of: focused) { if focused { cardFocus?(card) } }
-        .task(id: focused) {
-            if wide && focused && logo == nil { logo = await cue.logo(card.kind, card.tmdbId) }
+        .task(id: wide && focused ? card.id : nil) {
+            guard wide, focused, logoURL == nil else { return }
+            // Skip titles passed over while holding down the remote.
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled else { return }
+            let url = await cue.logo(card.kind, card.tmdbId)
+            if !Task.isCancelled { logo = (card.id, url) }
         }
     }
 
     private var badges: some View {
-        HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 6) {
             if card.isNew == true {
                 Chip(text: card.kind == "tv" ? "NEW EPISODE" : "NEW", bg: .white, fg: .black)
             } else if card.soon == true {
                 Chip(text: card.outDate.map { "Streaming " + ComingSoonView.when($0) } ?? "COMING SOON", bg: .white.opacity(0.9), fg: .black)
             }
-            Spacer()
             if !wide, let r = card.rating, r >= 8 {
                 Chip(text: "★ " + String(format: "%.1f", r))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
     }
 }
@@ -183,9 +331,9 @@ struct CardRow: View {
     }
 }
 
-// A title's name as its logo artwork, as Apple's TV app draws it, or in big
-// letters when it has none. Until the lookup answers, a quiet space, so the
-// name doesn't flash before the logo replaces it.
+// Show the title immediately. Reserve the same space while its logo loads
+// so Play and the other controls stay put even on a slow connection.
+@MainActor
 struct TitleLogo: View {
     @EnvironmentObject var cue: Cue
     let kind: String
@@ -195,39 +343,30 @@ struct TitleLogo: View {
     var size: CGFloat = 76
     var maxWidth: CGFloat = 760
     var maxHeight: CGFloat = 220
-    @State private var url: String?
+    @State private var logo: (id: String, url: String)?
 
     var body: some View {
-        Group {
-            if let u = url, !u.isEmpty, let link = URL(string: u) {
-                AsyncImage(url: link) { phase in
-                    if let img = phase.image {
-                        img.resizable().scaledToFit()
-                            .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottomLeading)
-                            .shadow(color: .black.opacity(0.5), radius: 16)
-                    } else if phase.error != nil {
-                        name
-                    } else {
-                        Color.clear.frame(width: 1, height: maxHeight * 0.6)
-                    }
-                }
-            } else if url != nil {
-                name
+        let id = "\(kind)-\(tmdbId)"
+        let url = known ?? (logo?.id == id ? logo?.url : nil)
+        ArtworkImage(url: url, edge: maxWidth) { image in
+            if let image {
+                image.resizable().scaledToFit()
+                    .shadow(color: .black.opacity(0.5), radius: 16)
+                    .accessibilityLabel(Text(title))
             } else {
-                Color.clear.frame(width: 1, height: maxHeight * 0.6)
+                Text(title)
+                    .font(.system(size: size, weight: .heavy))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .shadow(color: .black.opacity(0.5), radius: 12)
             }
         }
-        .task(id: "\(kind)-\(tmdbId)") {
-            url = known
-            if known == nil { url = await cue.logo(kind, tmdbId) }
+        .frame(width: maxWidth, height: known == "" ? nil : maxHeight, alignment: .bottomLeading)
+        .task(id: known == nil ? id : nil) {
+            guard known == nil else { return }
+            let address = await cue.logo(kind, tmdbId)
+            if !Task.isCancelled { logo = (id, address) }
         }
-    }
-
-    private var name: some View {
-        Text(title)
-            .font(.system(size: size, weight: .heavy))
-            .lineLimit(2)
-            .shadow(color: .black.opacity(0.5), radius: 12)
     }
 }
 
@@ -257,6 +396,7 @@ struct ScoresLine: View {
 // lower left of a banner, so every title brings its own mood.
 struct TintGlow: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.accessibilityReduceMotion) private var still
     let kind: String
     let tmdbId: Int
     @State private var colour: Color?
@@ -265,7 +405,10 @@ struct TintGlow: View {
         RadialGradient(colors: [(colour ?? .clear).opacity(0.45), .clear], center: .bottomLeading, startRadius: 0, endRadius: 1100)
             .blendMode(.screen)
             .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.8), value: colour)
-            .task(id: "\(kind)-\(tmdbId)") { colour = await cue.colour(kind, tmdbId) }
+            .animation(still ? nil : .easeInOut(duration: 0.8), value: colour)
+            .task(id: "\(kind)-\(tmdbId)") {
+                let next = await cue.colour(kind, tmdbId)
+                if !Task.isCancelled { colour = next }
+            }
     }
 }

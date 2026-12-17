@@ -18,6 +18,7 @@ struct CueApp: App {
         WindowGroup {
             Root()
                 .environmentObject(cue)
+                .environmentObject(cue.catalog)
                 .preferredColorScheme(.dark)
                 .tint(cue.accentColor)
         }
@@ -42,6 +43,16 @@ struct Root: View {
                 switch cue.stage {
                 case .starting:
                     LaunchLogo().task { await cue.start() }
+                case .unavailable:
+                    VStack(spacing: 32) {
+                        Text("Couldn’t reach Cue").font(.title.bold())
+                        Text("Check the connection or choose another server.").foregroundStyle(Look.dim)
+                        HStack(spacing: 24) {
+                            Button("Try Again") { cue.stage = .starting }
+                                .buttonStyle(PillStyle(primary: true))
+                            Button("Change Server") { cue.changeServer() }.buttonStyle(PillStyle())
+                        }
+                    }
                 case .signIn:
                     SignInView()
                 case .profiles:
@@ -86,6 +97,7 @@ struct Root: View {
                 Activity.shared.touched()
                 Task { await cue.refreshTheme() }
             } else {
+                if p == .background { cue.catalog.pause() }
                 closeSaver()
             }
         }
@@ -111,7 +123,8 @@ struct Root: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(10))
             guard saver == nil, quiet else { continue }
-            guard let home = try? await cue.home() else { continue }
+            let identity = cue.sessionID
+            guard let home = try? await cue.home(), cue.sessionID == identity else { continue }
             let slides = saverSlides(home)
             guard slides.count >= 2, saver == nil, quiet else { continue }
             saver = slides

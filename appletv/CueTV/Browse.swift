@@ -39,98 +39,121 @@ struct BrowseStack<Content: View>: View {
 @MainActor
 struct HomeView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
-    @Environment(\.setBackdrop) private var setBackdrop
+    @EnvironmentObject var catalog: HomeCatalog
+    @Environment(\.scenePhase) private var phase
     @Environment(\.pageReady) private var pageReady
     let only: String?
-    @State private var home: WatchHome?
-    @State private var problem = ""
-    @State private var spot: WatchCard?    // where the highlight is
-    @State private var settled: WatchCard? // what the banner shows (spot, once it rests)
 
     var body: some View {
         Group {
-            if let home {
-                let rows = rowsOf(home)
-                let featured = featuredOf(home, rows)
-                VStack(alignment: .leading, spacing: 0) {
-                    if let c = settled ?? featured {
-                        HomeBanner(card: c)
-                    } else {
-                        Spacer().frame(height: 120)
-                    }
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 10) {
-                            if let f = featured {
-                                FeaturedActions(card: f) { spot = f }
-                            }
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                                CardRow(title: r.title, items: r.items, wide: r.key == "continue" || r.key == "new-episodes",
-                                        removable: r.key == "continue" || r.key == "new-episodes") { c in
-                                    openCard(c, cue: cue, nav: nav)
-                                }
-                                // What's on live, after what you're watching.
-                                if only == nil && i == 0 {
-                                    OnNowRow()
-                                }
-                            }
-                        }
-                        .padding(.top, 10)
-                        .padding(.bottom, 300)
-                    }
-                    .scrollClipDisabled()
+            if let home = catalog.home {
+                let rows = home.visibleRows(only: only)
+                let featured = home.featured(only: only, in: rows)
+                if !rows.isEmpty || featured != nil {
+                    HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true)
+                        .onAppear { pageReady() }
+                } else if home.partial == true && catalog.problem == nil {
+                    loading
+                } else {
+                    empty
                 }
-                .environment(\.cardFocus, { spot = $0 })
-                // The banner follows the highlight once it rests, so moving
-                // quickly along a row doesn't redraw it for every poster.
-                .task(id: spot?.id ?? featured?.id ?? "") {
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    if Task.isCancelled { return }
-                    withAnimation(.easeInOut(duration: 0.3)) { settled = spot ?? featured }
-                    setBackdrop((spot ?? featured)?.backdropUrl)
-                }
-            } else if !problem.isEmpty {
-                VStack(spacing: 30) {
-                    Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim)
-                    Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if catalog.problem != nil {
+                empty
             } else {
-                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
+                loading
             }
         }
-        .task { if home == nil { await load() } }
-        // Something changed here (taken off Continue Watching, Not for Me): again, in place.
-        .onChange(of: cue.homeChanges) { Task { await load(quietly: true) } }
+        .task(id: cue.homeChanges) { catalog.refresh(cue) }
+        .onChange(of: phase) { _, p in if p == .active { catalog.refresh(cue) } }
     }
 
-    private func load(quietly: Bool = false) async {
-        if !quietly { problem = "" }
-        do {
-            let h = try await cue.home()
-            withAnimation(.easeInOut(duration: 0.3)) { home = h }
-            // A moment for Play to be laid out and take the highlight.
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            pageReady()
-        } catch {
-            if !quietly { problem = error.localizedDescription }
+    private var loading: some View {
+        LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 30) {
+            Text(catalog.problem ?? "No titles available yet.")
+                .multilineTextAlignment(.center).foregroundStyle(Look.dim)
+            Button("Try Again") { catalog.refresh(cue, retry: true) }
+                .buttonStyle(PillStyle(primary: true))
+                .onAppear { pageReady() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// Focus updates don't need to filter the whole catalog. A partial feed can
+// start with just Continue Watching, which is usable before a hero exists.
+@MainActor
+private struct HomeShelves: View {
+    @EnvironmentObject var cue: Cue
+    @EnvironmentObject var catalog: HomeCatalog
+    @EnvironmentObject var nav: Nav
+    @Environment(\.setBackdrop) private var setBackdrop
+    @Environment(\.accessibilityReduceMotion) private var still
+    let only: String?
+    let rows: [WatchRow]
+    let featured: WatchCard?
+    let incomplete: Bool
+    @State private var spot: WatchCard?
+    @State private var settled: WatchCard?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let c = settled ?? featured {
+                HomeBanner(card: c)
+            } else if incomplete && catalog.problem == nil {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(cue.profileName.isEmpty ? "Welcome back" : "Welcome back, \(cue.profileName)")
+                        .font(.system(size: 54, weight: .bold)).lineLimit(1)
+                    Text("Loading more titles…").font(.system(size: 26)).foregroundStyle(Look.dim)
+                }
+                .padding(.leading, Look.gutter)
+                .padding(.bottom, 36)
+                .frame(height: 468, alignment: .bottomLeading)
+            } else {
+                Spacer().frame(height: 120)
+            }
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if let f = featured {
+                        FeaturedActions(card: f) { spot = nil }
+                            .id(f.id)
+                    }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                        let wide = r.key == "continue" || r.key == "new-episodes"
+                        CardRow(title: r.title, items: r.items, wide: wide, removable: wide) { c in
+                            openCard(c, cue: cue, nav: nav)
+                        }
+                        if only == nil && i == 0 { OnNowRow() }
+                    }
+                    if catalog.problem != nil {
+                        Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
+                            .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
+                    }
+                }
+                .padding(.top, 10)
+                .padding(.bottom, 300)
+            }
+            .scrollClipDisabled()
+        }
+        .environment(\.cardFocus, { spot = $0 })
+        .task(id: spot ?? featured) {
+            // Paint the initial backdrop at once. Skip transient highlights.
+            if spot != nil {
+                do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(still ? nil : .easeInOut(duration: 0.22)) { settled = spot }
+            setBackdrop((spot ?? featured)?.backdropUrl)
+        }
+        .onReceive(catalog.$home) { newHome in
+            guard let spot else { return }
+            self.spot = newHome?.rows.lazy.flatMap(\.items).first { $0.id == spot.id }
         }
     }
 
-    private func rowsOf(_ h: WatchHome) -> [WatchRow] {
-        var seen = Set<String>()
-        return h.rows.compactMap { r in
-            guard seen.insert(r.key).inserted else { return nil }
-            let items = only == nil ? r.items : r.items.filter { $0.kind == only }
-            return items.isEmpty ? nil : WatchRow(key: r.key, title: r.title, items: items)
-        }
-    }
-
-    // Home's own pick, or the first title with a picture that isn't being watched.
-    private func featuredOf(_ h: WatchHome, _ rows: [WatchRow]) -> WatchCard? {
-        if let hero = h.hero, only == nil || hero.kind == only { return hero }
-        return rows.flatMap(\.items).first { $0.backdropUrl != nil && !$0.resumes }
-    }
 }
 
 // The top of Home: the highlighted title's logo (or name), its facts and
@@ -138,6 +161,7 @@ struct HomeView: View {
 // before the new ones arrive, so two titles never show at once.
 @MainActor
 struct HomeBanner: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     let card: WatchCard
 
     var body: some View {
@@ -157,7 +181,7 @@ struct HomeBanner: View {
             .padding(.leading, Look.gutter + 4)
             .padding(.bottom, 36)
             .id(card.id)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 20)).animation(.easeOut(duration: 0.35).delay(0.13)),
+            .transition(still ? .identity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 20)).animation(.easeOut(duration: 0.35).delay(0.13)),
                                     removal: .opacity.animation(.easeOut(duration: 0.11))))
         }
         .frame(height: 452)
@@ -176,6 +200,7 @@ struct FeaturedActions: View {
     var onFocus: () -> Void
     @State private var info: WatchTitle?
     @State private var inList = false
+    @State private var editingList = false
     @FocusState private var focused: Int?
 
     var body: some View {
@@ -187,14 +212,26 @@ struct FeaturedActions: View {
             .buttonStyle(PillStyle(primary: true))
             .focused($focused, equals: 0)
             Button {
+                guard !editingList else { return }
                 let want = !inList
-                inList = want
-                Task { if (try? await cue.setInList(card.kind, card.tmdbId, want)) == nil { inList = !want } }
+                editingList = true
+                Task {
+                    defer { editingList = false }
+                    do {
+                        try await cue.setInList(card.kind, card.tmdbId, want)
+                        inList = want
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        cue.say("Couldn’t update My List. Please try again.")
+                    }
+                }
             } label: {
                 Label(inList ? "In My List" : "My List", systemImage: inList ? "checkmark" : "plus")
             }
             .buttonStyle(PillStyle())
             .focused($focused, equals: 1)
+            .disabled(info == nil)
             Button("More Info") { nav.path.append(card) }
                 .buttonStyle(PillStyle())
                 .focused($focused, equals: 2)
@@ -204,7 +241,7 @@ struct FeaturedActions: View {
         .focusSection()
         .onChange(of: focused) { if focused != nil { onFocus() } }
         .task(id: card.id) {
-            if let t = try? await cue.title(card.kind, card.tmdbId) {
+            if let t = try? await cue.title(card.kind, card.tmdbId), !Task.isCancelled {
                 info = t
                 inList = t.inList ?? false
             }
@@ -257,9 +294,8 @@ struct OnNowRow: View {
             }
         }
         .task {
-            guard channels.isEmpty, let live = try? await cue.channels(), live.configured, let all = live.channels else { return }
-            let favs = all.filter(\.favorite)
-            channels = Array((favs.isEmpty ? all : favs).filter { $0.now != nil }.prefix(20))
+            guard channels.isEmpty, let live = try? await cue.channels(), live.configured, !Task.isCancelled else { return }
+            channels = live.onNow
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -320,27 +356,48 @@ struct SearchView: View {
     @EnvironmentObject var nav: Nav
     @State private var query = ""
     @State private var results: [WatchCard] = []
+    @State private var waiting = false
+    @State private var issue = ""
+    @State private var retry = 0
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScrollView {
-            if query.isEmpty {
+            if term.isEmpty {
                 // Not sure what to look for: ask.
                 NavigationLink(value: AskRoute()) {
                     Label("Ask Cue for something to watch", systemImage: "sparkles")
                 }
                 .buttonStyle(PillStyle(primary: true))
                 .padding(.top, 30)
+            } else if !issue.isEmpty {
+                Text(issue).foregroundStyle(Look.dim)
+                Button("Try Again") { retry += 1 }.buttonStyle(PillStyle())
+            } else if waiting {
+                LoadingMark(size: 48).padding(40)
+            } else if term.count >= 2 && results.isEmpty {
+                Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
             }
             PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
         .searchable(text: $query, prompt: "Movies and shows")
-        .task(id: query) {
-            let q = query.trimmingCharacters(in: .whitespaces)
-            guard q.count >= 2 else { results = []; return }
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            if Task.isCancelled { return }
-            if let r = try? await cue.search(q) { results = r }
+        .task(id: "\(retry):\(term)") {
+            let q = term
+            results = []
+            issue = ""
+            waiting = q.count >= 2
+            guard waiting else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                let matches = try await cue.search(q)
+                guard !Task.isCancelled, q == term else { return }
+                results = matches
+            } catch {
+                guard !Task.isCancelled, q == term else { return }
+                issue = error.localizedDescription
+            }
+            waiting = false
         }
     }
 }

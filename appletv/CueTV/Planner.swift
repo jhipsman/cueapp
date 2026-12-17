@@ -623,11 +623,13 @@ struct LiveTools: View {
         HStack(spacing: 4) {
             Button { multiview = true } label: { Label("Multiview", systemImage: "square.grid.2x2") }
                 .buttonStyle(ChoiceStyle(selected: false, accent: cue.accentColor))
-                .disabled(channels.isEmpty)
+                .disabled(!channels.contains { $0.hidden != true })
             Button { planner = true } label: { Label("Planner", systemImage: "calendar") }
                 .buttonStyle(ChoiceStyle(selected: false, accent: cue.accentColor))
         }
         .fullScreenCover(isPresented: $planner) { PlannerView().environmentObject(cue) }
-        .fullScreenCover(isPresented: $multiview) { MultiviewView(channels: channels).environmentObject(cue) }
+        .fullScreenCover(isPresented: $multiview) {
+            MultiviewView(channels: channels.filter { $0.hidden != true }).environmentObject(cue)
+        }
     }
 }

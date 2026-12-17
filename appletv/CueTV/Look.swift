@@ -49,6 +49,7 @@ struct PillStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let primary: Bool
         @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             configuration.label
@@ -59,8 +60,9 @@ struct PillStyle: ButtonStyle {
                 .foregroundStyle(focused ? Look.ink : .white)
                 .background(Capsule().fill(focused ? Color.white : Color.white.opacity(primary ? 0.25 : 0.14)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0 : 0.12), lineWidth: 2))
-                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.05 : 1))
-                .animation(Look.settle, value: focused)
+                .scaleEffect(still ? 1 : (configuration.isPressed ? 0.98 : (focused ? 1.05 : 1)))
+                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
         }
     }
 }
@@ -77,6 +79,7 @@ struct CircleStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let on: Bool
         @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             configuration.label
@@ -85,8 +88,9 @@ struct CircleStyle: ButtonStyle {
                 .foregroundStyle(focused ? Look.ink : .white)
                 .background(Circle().fill(focused ? Color.white : Color.white.opacity(on ? 0.35 : 0.14)))
                 .overlay(Circle().strokeBorder(Color.white.opacity(focused ? 0 : (on ? 0.5 : 0.12)), lineWidth: 2))
-                .scaleEffect(configuration.isPressed ? 0.95 : (focused ? 1.1 : 1))
-                .animation(Look.settle, value: focused)
+                .scaleEffect(still ? 1 : (configuration.isPressed ? 0.95 : (focused ? 1.1 : 1)))
+                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
         }
     }
 }
@@ -106,6 +110,7 @@ struct ChoiceStyle: ButtonStyle {
         let selected: Bool
         let accent: Color
         @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             configuration.label
@@ -119,8 +124,9 @@ struct ChoiceStyle: ButtonStyle {
                         Capsule().fill(accent).frame(width: 36, height: 5).padding(.bottom, 6)
                     }
                 }
-                .scaleEffect(focused ? 1.05 : 1)
-                .animation(Look.settle, value: focused)
+                .scaleEffect(focused && !still ? 1.05 : 1)
+                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
         }
     }
 }
@@ -138,6 +144,7 @@ struct LiftStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let scale: CGFloat
         @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Look.corner, style: .continuous)
@@ -150,10 +157,20 @@ struct LiftStyle: ButtonStyle {
                             .allowsHitTesting(false)
                     }
                 }
-                .overlay(shape.strokeBorder(Color.white.opacity(focused ? 0.35 : 0.08), lineWidth: 2))
-                .shadow(color: .black.opacity(focused ? 0.6 : 0), radius: focused ? 30 : 0, y: focused ? 16 : 0)
-                .scaleEffect(configuration.isPressed ? scale * 0.98 : (focused ? scale : 1))
-                .animation(Look.settle, value: focused)
+                .overlay {
+                    // A dark inner edge keeps the ring visible over white posters.
+                    if focused { shape.strokeBorder(.black.opacity(0.55), lineWidth: 6) }
+                    shape.strokeBorder(Color.white.opacity(focused ? 1 : 0.08), lineWidth: focused ? 4 : 2)
+                }
+                .background {
+                    if focused {
+                        // Shadow the simple shape instead of the changing artwork.
+                        shape.fill(.black).shadow(color: .black.opacity(0.55), radius: 16, y: 10)
+                    }
+                }
+                .scaleEffect(still ? 1 : (focused ? scale : 1) * (configuration.isPressed ? 0.98 : 1))
+                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
         }
     }
 }
@@ -168,7 +185,7 @@ struct Chip: View {
         Text(text)
             .font(.system(size: 17, weight: .heavy))
             .lineLimit(1)
-            .fixedSize()
+            .minimumScaleFactor(0.78)
             .foregroundStyle(fg)
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -198,6 +215,7 @@ struct FactsLine: View {
 // the rows are), as on Fire TV.
 struct Backdrop: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.accessibilityReduceMotion) private var still
     let url: String?
     var width: CGFloat = 0.82
     var height: CGFloat = 0.8
@@ -224,7 +242,7 @@ struct Backdrop: View {
                 // The picture's own left edge fades out, so no line shows where it starts.
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)],
                                      startPoint: .leading, endPoint: .trailing))
-                .animation(.easeInOut(duration: 0.45), value: url)
+                .animation(still ? nil : .easeInOut(duration: 0.3), value: url)
                 LinearGradient(stops: [.init(color: Look.background, location: 0.16),
                                        .init(color: Look.background.opacity(0.7), location: 0.45),
                                        .init(color: .clear, location: 0.72)],

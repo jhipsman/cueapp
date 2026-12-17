@@ -12,8 +12,16 @@ struct TitleView: View {
     let tmdbId: Int
     @State private var title: WatchTitle?
     @State private var problem = ""
-    @State private var season = 0
+    // A fresh selection also distinguishes retry and A → B → A from an old load.
+    private struct SeasonSelection: Equatable {
+        let number: Int
+        let sessionID: UUID
+        let id = UUID()
+    }
+    @State private var season: SeasonSelection?
     @State private var episodes: [WatchEpisode] = []
+    @State private var episodeProblem = ""
+    @State private var savingEpisodes = false
     @State private var inList = false
     @State private var thumb = ""
     @State private var reminding = false
@@ -29,7 +37,16 @@ struct TitleView: View {
                         if kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 seasonPicker(seasons)
-                                episodeRow(t)
+                                if !episodeProblem.isEmpty, let season {
+                                    HStack(spacing: 24) {
+                                        Text(episodeProblem).foregroundStyle(Look.dim)
+                                        Button("Try Again") { selectSeason(season.number) }
+                                            .buttonStyle(PillStyle())
+                                    }
+                                    .padding(.leading, Look.gutter)
+                                } else if let season {
+                                    episodeRow(t, selection: season)
+                                }
                             }
                         }
                         if let people = t.people, !people.isEmpty {
@@ -52,7 +69,7 @@ struct TitleView: View {
         .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: title == nil)
         .task { await load() }
-        .task(id: season) { await loadEpisodes() }
+        .task(id: season) { if let season { await loadEpisodes(season) } }
     }
 
     // ---- The top ----
@@ -155,13 +172,15 @@ struct TitleView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(seasons, id: \.number) { s in
-                    Button(s.name) { season = s.number }
-                        .buttonStyle(ChoiceStyle(selected: season == s.number, accent: cue.accentColor))
+                    Button(s.name) { selectSeason(s.number) }
+                        .buttonStyle(ChoiceStyle(selected: season?.number == s.number, accent: cue.accentColor))
                 }
                 // The whole season watched (or not) at once.
-                if !episodes.isEmpty {
-                    let all = episodes.allSatisfy { $0.finished == true }
-                    Button(all ? "Mark Season Unwatched" : "Mark Season Watched") { markSeason(!all) }
+                let aired = episodes.filter { $0.aired != false }
+                if let season, !aired.isEmpty {
+                    let all = aired.allSatisfy { $0.finished == true }
+                    Button(all ? "Mark Season Unwatched" : "Mark Season Watched") { mark(aired, !all, for: season) }
+                        .disabled(savingEpisodes)
                         .buttonStyle(PillStyle(primary: false))
                         .padding(.leading, 16)
                 }
@@ -173,17 +192,22 @@ struct TitleView: View {
         .focusSection()
     }
 
-    private func episodeRow(_ t: WatchTitle) -> some View {
+    private func episodeRow(_ t: WatchTitle, selection: SeasonSelection) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 32) {
                 ForEach(episodes) { e in
                     EpisodeCard(episode: e) {
+                        guard current(selection), e.season == selection.number, e.aired != false else { return }
                         cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: e.season, episode: e.episode,
                                                   title: t.title, subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: -1)
                     }
                     .contextMenu {
-                        Button(e.finished == true ? "Mark as Not Watched" : "Mark as Watched") { mark([e], e.finished != true) }
+                        Button(e.finished == true ? "Mark as Not Watched" : "Mark as Watched") {
+                            mark([e], e.finished != true, for: selection)
+                        }
+                        .disabled(savingEpisodes)
                     }
+                    .disabled(e.aired == false)
                 }
             }
             .padding(.horizontal, Look.gutter)
@@ -216,42 +240,69 @@ struct TitleView: View {
 
     private func load() async {
         guard title == nil else { return }
+        let session = cue.sessionID
         do {
             let t = try await cue.title(kind, tmdbId)
+            guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session else { return }
             title = t
             inList = t.inList ?? false
             thumb = t.thumb ?? ""
             reminding = t.reminding ?? false
             if kind == "tv" {
-                season = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1
+                selectSeason(t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1)
             }
         } catch {
+            guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session else { return }
             problem = error.localizedDescription
         }
     }
 
-    // Marks episodes watched (or not), here at once and on the server.
-    private func mark(_ list: [WatchEpisode], _ on: Bool) {
-        let changing = list.filter { ($0.finished == true) != on }
-        for e in changing {
-            if let i = episodes.firstIndex(where: { $0.season == e.season && $0.episode == e.episode }) {
+    private func selectSeason(_ number: Int) {
+        guard season?.number != number || !episodeProblem.isEmpty else { return }
+        // Remove the previous season's actions before the new task starts.
+        episodes = []
+        episodeProblem = ""
+        season = SeasonSelection(number: number, sessionID: cue.sessionID)
+    }
+
+    private func current(_ selection: SeasonSelection) -> Bool {
+        !Task.isCancelled && cue.stage == .ready && cue.sessionID == selection.sessionID && season == selection
+    }
+
+    private func loadEpisodes(_ selection: SeasonSelection) async {
+        guard current(selection) else { return }
+        episodeProblem = ""
+        do {
+            let list = try await cue.season(tmdbId, selection.number)
+            guard current(selection) else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { episodes = list.filter { $0.season == selection.number } }
+        } catch {
+            guard current(selection) else { return }
+            episodeProblem = error.localizedDescription
+        }
+    }
+
+    // Show only confirmed changes, including when part of a season update fails.
+    private func mark(_ list: [WatchEpisode], _ on: Bool, for selection: SeasonSelection) {
+        guard current(selection), !savingEpisodes else { return }
+        let changing = list.filter { $0.season == selection.number && $0.aired != false && ($0.finished == true) != on }
+        guard !changing.isEmpty else { return }
+        savingEpisodes = true
+        Task {
+            defer { savingEpisodes = false }
+            for e in changing {
+                guard current(selection) else { return }
+                do {
+                    try await cue.setEpisodeWatched(tmdbId, season: e.season, episode: e.episode, runtime: e.runtime, on)
+                } catch {
+                    if current(selection) { cue.say("Couldn’t save the change to episode \(e.episode).") }
+                    return
+                }
+                guard current(selection), let i = episodes.firstIndex(where: { $0.id == e.id }) else { return }
                 episodes[i].finished = on
                 episodes[i].progress = on ? 1 : nil
             }
         }
-        Task {
-            for e in changing {
-                try? await cue.setEpisodeWatched(tmdbId, season: e.season, episode: e.episode, runtime: e.runtime, on)
-            }
-        }
-    }
-
-    private func markSeason(_ on: Bool) { mark(episodes, on) }
-
-    private func loadEpisodes() async {
-        guard kind == "tv", season > 0 || title?.seasons?.contains(where: { $0.number == 0 }) == true else { return }
-        let list = (try? await cue.season(tmdbId, season)) ?? []
-        withAnimation(.easeInOut(duration: 0.25)) { episodes = list }
     }
 }
 

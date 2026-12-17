@@ -5,7 +5,9 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 - **The look of Cue on Fire TV / Google TV**: a side menu (Search, Home,
   Movies, Shows, Live TV, Sports, Browse and the profile), the highlighted
   title's picture behind the page, and cards that lift when highlighted.
-- **Home**: a banner that moves through featured titles, On Now (live
+- **Home** shows available Continue Watching titles as the catalog loads.
+  Home, Movies and Shows share the current profile’s results. The
+  banner follows the highlight. Other rows include On Now (live
   channels), Continue Watching and rows of posters that lift and catch the
   light when focused.
 - **A title's page**: the artwork big, Play or Resume, My List, a show's
@@ -58,11 +60,37 @@ If Xcode says the Apple TV's tvOS is newer than it supports, your Mac's
 Xcode is too old for that Apple TV; OpenCore Legacy Patcher can put a newer
 macOS (and Xcode) on an older Mac.
 
-## Screenshots in CI
+## Testing Apple TV
 
-Each push that changes the app builds it on GitHub's Macs and photographs
-its screens in the Apple TV simulator against a stand-in server
-(`tools/appletv/fake_cue.py`), published on the `appletv-shots` branch.
-Locally, a Debug build opens on one screen with launch arguments:
-`-server http://127.0.0.1:8899 -profileToken shots -profileName Sam -shot ask`
-(home, title, browse, top10, coming, ask or upnext).
+From the repository root, run `sh tools/appletv/check.sh` with Swift 5.9+
+and Python 3.9+. This parses the app and runs Swift model and stream tests,
+plus loopback HTTP fixture tests. Only Xcode builds the tvOS target.
+
+Pushes that change Apple TV build an unsigned simulator app on GitHub's
+Mac runners. The simulator opens ten screens against a local test server.
+The workflow checks that Home requested the progressive feed and reached
+the featured title. Download `apple-tv-screens` from the workflow run.
+Only a push to main updates the shared `appletv-shots` branch.
+
+To inspect a screen locally, run `python3 tools/appletv/fake_cue.py 8899`.
+Set the Debug scheme's Run arguments to
+`-server http://127.0.0.1:8899 -profileToken shots -profileName Sam -shot home`.
+Available screens include home, title, browse, top10, coming, ask, upnext,
+live, sports and person. Remove the test arguments before using a real account.
+
+## Device checks before promotion
+
+- Launch with a saved profile, an expired PIN token and an offline server.
+  Check Retry and Change Server. Verify that other profiles never see
+  the previous profile's titles, reminders or search results.
+- Slow the feed after the first row. Select a resume card, switch quickly
+  between Home, Movies and Shows, then open a title and press Back.
+  Check that the selected card stays visible as additional shelves load.
+- Use Left, Up, Down, Right, Select and Back on the Siri Remote. Repeat
+  with Reduce Motion enabled. Check a long title and missing logo.
+- Resume a film and an episode. Try a different version, interrupt a
+  stream, background while paused, then return. Verify the saved position,
+  one Next Episode transition and the selected audio/subtitles.
+- Try hidden favorites, a channel switch during a slow tune and a failed
+  direct stream with a working server relay. Check for stale audio after
+  leaving playback. Verify 4K, HDR, surround sound and Infuse on hardware.

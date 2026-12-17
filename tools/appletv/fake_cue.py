@@ -15,9 +15,10 @@ import struct
 import sys
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from time import sleep
 from urllib.parse import urlparse, parse_qs
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8899
+PORT = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv) > 1 else 8899
 BASE = f"http://127.0.0.1:{PORT}"
 NAMES = ["Night Harbor", "Paper Moons", "Signal Fire", "Glass Rivers", "Northbound", "Copper Sky",
          "Quiet Hours", "Last Light", "Marigold", "Orbit", "Dispatch", "The Valley"]
@@ -85,13 +86,14 @@ def png(kind, i):
     hue = (i * 47 % 360) / 360
     deep = colorsys.hsv_to_rgb(hue, 0.55, 0.32)
     bright = colorsys.hsv_to_rgb((hue + 30 / 360) % 1, 0.45, 0.78)
+    # Every row is a shifted slice of the same gradient. Build that strip
+    # once so drawing a shelf of posters doesn't hold up the Home stream.
+    strip = bytes(int(255 * (deep[k] + (bright[k] - deep[k]) * x / (2 * w)))
+                  for x in range(2 * w) for k in range(3))
     rows = []
     for y in range(h):
-        row = bytearray([0])
-        for x in range(w):
-            t = (x / w + (h - y) / h) / 2
-            row += bytes(int(255 * (deep[k] + (bright[k] - deep[k]) * t)) for k in range(3))
-        rows.append(bytes(row))
+        offset = 3 * round(w * (h - y) / h)
+        rows.append(b"\0" + strip[offset:offset + 3 * w])
     raw = zlib.compress(b"".join(rows), 6)
 
     def chunk(tag, data):
@@ -172,6 +174,30 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def stream_home(self):
+        print("progressive Home", flush=True)
+        complete = home()
+        rows = {row["key"]: row for row in complete["rows"]}
+        resume = rows["continue"]
+        movies = rows["trending-movies"]
+        # Like loadWatchHome, send a six-card prefix and keep the banner
+        # stable when the other shelves arrive.
+        early = {"partial": True, "rows": [resume]}
+        leading = {"partial": True, "hero": complete["hero"],
+                   "rows": [resume, movies | {"items": movies["items"][:6]}]}
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            for frame in (early, leading, complete):
+                self.wfile.write(json.dumps(frame).encode() + b"\n")
+                self.wfile.flush()
+                if frame.get("partial"):
+                    sleep(0.15)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Leaving Home cancels the stream.
+
     def answer(self):
         u = urlparse(self.path)
         p, q = u.path, parse_qs(u.query)
@@ -185,7 +211,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, ART[key], "image/png")
         if p == "/api/auth/me":
             return self.send(200, {"username": "sam", "role": "admin"})
+        if p == "/api/profiles" and m == "GET":
+            profile = {"id": 1, "name": "Sam", "avatar": "teal", "hasPin": False, "main": True,
+                       "theme": {"accent": "#2DD4BF"}}
+            return self.send(200, {"profiles": [profile], "active": 1, "liveTV": True})
         if p == "/api/watch/home":
+            if m == "GET" and q.get("progressive", [""])[0] == "1":
+                return self.stream_home()
             return self.send(200, home())
         if p.startswith("/api/watch/logo/"):
             return self.send(200, {"url": ""})
@@ -194,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 6 and parts[:3] == ["api", "watch", "tv"] and parts[4] == "season":
             return self.send(200, episodes(int(parts[5])))
         if len(parts) == 4 and parts[:2] == ["api", "watch"] and parts[2] in ("movie", "tv") and parts[3].isdigit():
+            if p == "/api/watch/movie/100":
+                print("featured title loaded", flush=True)
             return self.send(200, title(parts[2], int(parts[3])))
         if p == "/api/watch/browse":
             return self.send(200, browse())

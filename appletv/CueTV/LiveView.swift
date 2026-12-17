@@ -15,6 +15,7 @@ import SwiftUI
 @MainActor
 struct LiveView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
     @State private var channels: [Channel] = []
     @State private var categories: [Category] = []
     @State private var groups: [ChannelGroup] = []
@@ -54,9 +55,10 @@ struct LiveView: View {
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else {
                 banner
-                tabs
+                tabs.onAppear { pageReady() }
                 grid
             }
         }
@@ -64,14 +66,12 @@ struct LiveView: View {
         .task { await load() }
         .task(id: group) { await loadGuide() }
         .task { await keepCurrent() }
-        .onChange(of: group) { _, _ in rows = shown }
+        .onChange(of: group) { _, _ in updateRows() }
         .onChange(of: focusedShow) { _, key in
-            guard let key else { return }
+            guard let key, let ch = rows.first(where: { $0.id == key.channel }) else { return }
             follow(key)
-            if let ch = channels.first(where: { $0.id == key.channel }) {
-                let list = guide[ch.id] ?? []
-                spot = (ch, key.index >= 0 && key.index < list.count ? list[key.index] : ch.now)
-            }
+            let list = guide[ch.id] ?? []
+            spot = (ch, key.index >= 0 && key.index < list.count ? list[key.index] : ch.now)
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -149,22 +149,26 @@ struct LiveView: View {
     private var favoriteList: [Channel] {
         func place(_ c: Channel) -> Int { if let p = c.favPos, p > 0 { return p }; return Int.max }
         // (Swift's sort isn't stable: the list's own order breaks ties.)
-        return visible.filter(\.favorite).enumerated()
+        return channels.filter { $0.hidden != true && $0.favorite }.enumerated()
             .sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }
             .map(\.element)
     }
 
     private func makeGroups() -> [ChannelGroup] {
-        var out: [ChannelGroup] = []
-        let favs = favoriteList.count
-        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
-        out.append(ChannelGroup(id: LiveView.all, name: "All", count: visible.count))
+        // Count once. Only the open Favorites tab needs a sorted list.
+        var hidden = 0, favs = 0
         var counts: [String: Int] = [:]
-        for c in visible { counts[c.category, default: 0] += 1 }
+        for c in channels {
+            if c.hidden == true { hidden += 1; continue }
+            if c.favorite { favs += 1 }
+            counts[c.category, default: 0] += 1
+        }
+        var out: [ChannelGroup] = []
+        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
+        out.append(ChannelGroup(id: LiveView.all, name: "All", count: channels.count - hidden))
         for c in categories where counts[c.id, default: 0] > 0 {
             out.append(ChannelGroup(id: c.id, name: c.name, count: counts[c.id, default: 0]))
         }
-        let hidden = channels.filter { $0.hidden == true }.count
         if hidden > 0 { out.append(ChannelGroup(id: LiveView.hiddenGroup, name: "Hidden", count: hidden)) }
         return out
     }
@@ -199,6 +203,19 @@ struct LiveView: View {
         default: list = visible.filter { $0.category == group }
         }
         return Array(list.prefix(LiveView.maxRows))
+    }
+
+    private func updateRows() {
+        rows = shown
+        if let spot, !rows.contains(where: { $0.id == spot.channel.id }) { self.spot = nil }
+    }
+
+    private func updateGroups() {
+        groups = makeGroups()
+        // Favorites is first only when it contains visible channels.
+        if group.isEmpty { group = groups.first?.id ?? LiveView.all }
+        else if !groups.contains(where: { $0.id == group }) { group = LiveView.all }
+        updateRows()
     }
 
     private var viewEnd: Date { viewStart.addingTimeInterval(spanMinutes * 60) }
@@ -313,12 +330,8 @@ struct LiveView: View {
             }
             channels = live.channels ?? []
             categories = live.categories ?? []
-            groups = makeGroups()
             let before = group
-            if group.isEmpty {
-                group = channels.contains(where: \.favorite) ? LiveView.favorites : LiveView.all
-            }
-            rows = shown
+            updateGroups()
             // A new group loads its guide by itself (the task on group).
             if group == before { await loadGuide() }
         } catch {
@@ -364,9 +377,7 @@ struct LiveView: View {
         let on = ch.hidden != true
         if (try? await cue.setHidden(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
             channels[i].hidden = on
-            groups = makeGroups()
-            if !groups.contains(where: { $0.id == group }) { group = LiveView.all }
-            rows = shown
+            updateGroups()
         }
     }
 
@@ -387,8 +398,7 @@ struct LiveView: View {
         if (try? await cue.setFavorite(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
             channels[i].favorite = on
             if on { channels[i].favPos = (channels.compactMap(\.favPos).max() ?? 0) + 1 }
-            groups = makeGroups()
-            rows = shown
+            updateGroups()
         }
     }
 }

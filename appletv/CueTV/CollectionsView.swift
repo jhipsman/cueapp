@@ -55,6 +55,7 @@ enum BrowseTarget: Hashable {
 @MainActor
 struct CollectionsView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
     @State private var home: BrowseHomeData?
     @State private var problem = ""
 
@@ -123,6 +124,7 @@ struct CollectionsView: View {
                     }
                     .padding(.vertical, 40)
                 }
+                .onAppear { pageReady() }
             } else {
                 Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
             }

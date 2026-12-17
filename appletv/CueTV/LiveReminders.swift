@@ -23,12 +23,12 @@ struct LiveReminder: Decodable {
 @MainActor
 final class LiveReminders {
     struct Due {
+        let sessionID: UUID
         let channelId: String
         let title: String
         let channel: String
         let switchTo: Bool
         let started: Bool
-        var key: String { "\(channelId)|\(title)" }
 
         // What to say for a reminder that isn't switching.
         var words: String {
@@ -36,27 +36,38 @@ final class LiveReminders {
         }
     }
 
-    // What's been said or done for each reminder (until the app restarts).
-    private var announced = Set<String>()
-    private var switched = Set<String>()
+    // Mirror Cue's profile, channel and start-time key on each server. A
+    // series can air repeatedly with the same title on the same channel.
+    private struct Airing: Hashable {
+        let server: String
+        let profileID: Int
+        let channelID: String
+        let start: Date
+    }
+    private var delivered: [Airing: (stop: Date, switched: Bool)] = [:]
+
+    private func current(_ session: UUID, _ cue: Cue) -> Bool {
+        !Task.isCancelled && cue.stage == .ready && cue.sessionID == session
+    }
 
     // The reminder to act on now, if any.
     func check(_ cue: Cue) async -> Due? {
-        guard let list: [LiveReminder] = try? await cue.get("/api/live/reminders") else { return nil }
+        let session = cue.sessionID
+        guard current(session, cue),
+              let list: [LiveReminder] = try? await cue.get("/api/live/reminders"),
+              current(session, cue) else { return nil }
         let now = Date()
+        delivered = delivered.filter { $0.value.stop > now }
         for r in list {
             guard let start = Programme.date(r.start), let stop = Programme.date(r.stop) else { continue }
             if now < start.addingTimeInterval(-60) || now >= stop || now.timeIntervalSince(start) > 30 * 60 { continue }
-            let d = Due(channelId: r.channelId, title: r.title, channel: r.channel ?? "", switchTo: r.switchTo == true, started: now >= start)
-            if d.switchTo && d.started && !switched.contains(d.key) {
-                switched.insert(d.key)
-                announced.insert(d.key)
-                return d
-            }
-            if !announced.contains(d.key) {
-                announced.insert(d.key)
-                return d
-            }
+            let key = Airing(server: cue.server, profileID: cue.profileId, channelID: r.channelId, start: start)
+            let switchNow = r.switchTo == true && now >= start
+            // An earlier announcement still allows one switch at showtime.
+            if let previous = delivered[key], !switchNow || previous.switched { continue }
+            delivered[key] = (stop, switchNow)
+            return Due(sessionID: session, channelId: r.channelId, title: r.title, channel: r.channel ?? "",
+                       switchTo: r.switchTo == true, started: now >= start)
         }
         return nil
     }
@@ -65,8 +76,14 @@ final class LiveReminders {
     // channel: in the live player if one is open, otherwise over whatever
     // is showing (a film stops, saving its place).
     func act(_ d: Due, cue: Cue) async {
-        guard d.switchTo, d.started,
-              let ch = (try? await cue.channels())?.channels?.first(where: { $0.id == d.channelId }) else {
+        guard current(d.sessionID, cue) else { return }
+        guard d.switchTo, d.started else {
+            cue.say(d.words)
+            return
+        }
+        let channels = try? await cue.channels()
+        guard current(d.sessionID, cue) else { return }
+        guard let ch = channels?.channels?.first(where: { $0.id == d.channelId }) else {
             cue.say(d.words)
             return
         }
@@ -78,6 +95,7 @@ final class LiveReminders {
         if cue.playing != nil {
             cue.playing = nil
             try? await Task.sleep(for: .milliseconds(900)) // the film's player closes first
+            guard current(d.sessionID, cue), cue.playing == nil, cue.livePlaying == nil else { return }
         }
         cue.livePlaying = ch
     }

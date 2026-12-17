@@ -10,6 +10,7 @@
 		9C759035C22B10B5754128C7 /* CueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372DA0F39CC3485F7D292076 /* CueApp.swift */; };
 		65E5BEB2E01545F228D80DCD /* Cue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6168B6A53A493AC49FD9F223 /* Cue.swift */; };
 		805A6232D3EC900D44609D82 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A5E9BA8482415525970AE5 /* Models.swift */; };
+		11D0E8135D1944DEB7816744 /* HomeStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC16782CB32401EAE5AEBF7 /* HomeStream.swift */; };
 		E185FF80EB107B5260280661 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C31DE9697A03BCBD8949CAC /* SignInView.swift */; };
 		E9C5F7B1F292F26260B15C10 /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24A0637A8AC6F163A016E8D /* ProfilesView.swift */; };
 		210795A5EF1ED14BD466B852 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DCB00DFFB424BCFCCD8DACA /* LiveView.swift */; };
@@ -41,6 +42,7 @@
 		372DA0F39CC3485F7D292076 /* CueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueApp.swift; sourceTree = "<group>"; };
 		6168B6A53A493AC49FD9F223 /* Cue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cue.swift; sourceTree = "<group>"; };
 		74A5E9BA8482415525970AE5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		DAC16782CB32401EAE5AEBF7 /* HomeStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeStream.swift; sourceTree = "<group>"; };
 		7C31DE9697A03BCBD8949CAC /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		A24A0637A8AC6F163A016E8D /* ProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilesView.swift; sourceTree = "<group>"; };
 		0DCB00DFFB424BCFCCD8DACA /* LiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveView.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				372DA0F39CC3485F7D292076 /* CueApp.swift */,
 				6168B6A53A493AC49FD9F223 /* Cue.swift */,
 				74A5E9BA8482415525970AE5 /* Models.swift */,
+				DAC16782CB32401EAE5AEBF7 /* HomeStream.swift */,
 				7C31DE9697A03BCBD8949CAC /* SignInView.swift */,
 				A24A0637A8AC6F163A016E8D /* ProfilesView.swift */,
 				0DCB00DFFB424BCFCCD8DACA /* LiveView.swift */,
@@ -201,6 +204,7 @@
 				9C759035C22B10B5754128C7 /* CueApp.swift in Sources */,
 				65E5BEB2E01545F228D80DCD /* Cue.swift in Sources */,
 				805A6232D3EC900D44609D82 /* Models.swift in Sources */,
+				11D0E8135D1944DEB7816744 /* HomeStream.swift in Sources */,
 				E185FF80EB107B5260280661 /* SignInView.swift in Sources */,
 				E9C5F7B1F292F26260B15C10 /* ProfilesView.swift in Sources */,
 				210795A5EF1ED14BD466B852 /* LiveView.swift in Sources */,

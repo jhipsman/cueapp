@@ -27,7 +27,7 @@ func saverSlides(_ home: WatchHome) -> [SaverSlide] {
     var fresh: [SaverSlide] = []
     var seen = Set<String>()
     func add(_ to: inout [SaverSlide], _ c: WatchCard, _ line: String, _ detail: String) {
-        guard c.backdropUrl != nil, seen.insert("\(c.kind)-\(c.tmdbId)").inserted else { return }
+        guard c.canFeature, seen.insert("\(c.kind)-\(c.tmdbId)").inserted else { return }
         to.append(SaverSlide(card: c, line: line, detail: detail))
     }
     func kindYear(_ c: WatchCard) -> String {

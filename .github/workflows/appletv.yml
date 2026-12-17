@@ -1,7 +1,8 @@
 # Checks that Cue's Apple TV app compiles, then photographs its screens in
 # the Apple TV simulator against a stand-in server (tools/appletv/
 # fake_cue.py) and publishes them on the appletv-shots branch, where a cloud
-# review session can fetch them. It can't be signed or installed from here:
+# review session can fetch them. Development screenshots stay with their run.
+# It cannot be signed or installed from here:
 # that's done on a Mac with Xcode (see appletv/README.md).
 name: Apple TV app
 
@@ -21,9 +22,11 @@ jobs:
   build:
     runs-on: macos-latest
     permissions:
-      contents: write # to publish the screenshots on the appletv-shots branch
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Pick Xcode (the oldest 15 or later, nearest what a 2017 Mac runs)
         run: |
@@ -31,6 +34,9 @@ jobs:
           pick=$(ls -d /Applications/Xcode_1[5-9]*.app /Applications/Xcode_2*.app 2>/dev/null | sort -V | head -1)
           if [ -n "$pick" ]; then sudo xcode-select -s "$pick"; fi
           xcodebuild -version
+
+      - name: Check catalog, progress, profile and fixture behavior
+        run: sh tools/appletv/check.sh
 
       - name: Build for the simulator (no signing)
         run: |
@@ -66,13 +72,33 @@ jobs:
             sleep 10
             xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
           done
-          cp /tmp/fake-cue.log shots/server.log
+          grep -q '^progressive Home$' /tmp/fake-cue.log
+          grep -q '^featured title loaded$' /tmp/fake-cue.log
+          test "$(shasum shots/*.png | cut -d' ' -f1 | sort -u | wc -l)" -eq 10
           ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-tv-screens
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-tv-screens
+          path: shots
 
       # The screenshots as the one commit of the appletv-shots branch,
       # replaced each run.
       - name: Publish on the appletv-shots branch
-        if: github.event_name != 'pull_request'
         run: |
           cd shots
           echo "Apple TV screenshots for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}" > README.md

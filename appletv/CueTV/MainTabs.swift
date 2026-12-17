@@ -11,11 +11,15 @@ struct MainTabs: View {
     @State private var page: Page = .home
     @State private var backdrop: String?
     @FocusState private var menu: Page?
-    // The menu waits until Home has something to highlight: otherwise, at
-    // launch, the highlight lands on its first item and opens Search.
+    // Give the first Home control priority at launch. Once the rail is
+    // available, only an explicit Select or Right can request entry.
     @State private var menuReady = false
+    @State private var ready: Page?
+    @State private var pendingEntry: Page?
     @Namespace private var scope
     @Environment(\.resetFocus) private var resetFocus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         NavigationStack(path: $nav.path) {
@@ -24,33 +28,35 @@ struct MainTabs: View {
                 current
                     .id(page)
                     .transition(.opacity)
-                    // Open, the menu pushes the page over, so Right always
-                    // has the page to go to.
-                    .padding(.leading, menu != nil ? Rail.open : Rail.closed)
                     .prefersDefaultFocus(true, in: scope)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // Keep the two focus sections adjacent. Right must not
+                    // land in the old page while a different item is lit.
                     .focusSection()
+                    .padding(.leading, menu != nil ? Rail.open : Rail.closed)
+                    .disabled(menu != nil && menu != page)
                     // Back from a page goes to the menu (and Back there leaves Cue).
-                    .onExitCommand { menu = page }
-                    .environment(\.setBackdrop, { backdrop = $0 })
-                    .environment(\.pageReady, { menuReady = true })
+                    .onExitCommand { menuReady = true; menu = page }
+                    .environment(\.setBackdrop, { [owner = page] url in
+                        if owner == page { backdrop = url }
+                    })
+                    .environment(\.pageReady, { [owner = page] in
+                        if owner == page { ready = owner }
+                    })
                 // Open, the page dims behind the menu.
-                Look.background.opacity(menu != nil ? 0.7 : 0)
+                Look.background.opacity(menu != nil ? 0.35 : 0)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 // A pinned game's score (Sports), over every page.
                 PinnedScoreView()
-                SideMenu(page: $page, focus: $menu, open: menu != nil) {
-                    // Picking a page goes into it.
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 150_000_000)
-                        resetFocus(in: scope)
-                    }
+                SideMenu(page: Binding(get: { page }, set: show), focus: $menu, open: menu != nil) {
+                    if ready == page { enterPage() }
+                    else { pendingEntry = page }
                 }
-                    .disabled(!menuReady)
+                .disabled(!menuReady)
             }
-            .animation(.easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
-            .animation(.easeInOut(duration: 0.25), value: page)
+            .animation(reduceMotion ? nil : .easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
+            .animation(reduceMotion || pendingEntry != nil ? nil : .easeInOut(duration: 0.2), value: page)
             .ignoresSafeArea(edges: .horizontal)
             .focusScope(scope)
             .navigationDestination(for: WatchCard.self) { c in
@@ -59,13 +65,29 @@ struct MainTabs: View {
             .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
         }
         .environmentObject(nav)
-        .task {
-            // However Home gets on, the menu works after a few seconds.
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        .task(id: menuReady) {
+            // A stalled Home must never lock the viewer out of the menu.
+            guard !menuReady else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
             menuReady = true
         }
-        // The page follows the highlight down the menu.
-        .onChange(of: menu) { if let p = menu { page = p } }
+        .onChange(of: ready) { _, target in
+            guard target == page else { return }
+            let launch = !menuReady && menu == nil
+            menuReady = true
+            if launch || (pendingEntry == page && menu == page) { enterPage() }
+        }
+        .onChange(of: menu) { _, target in
+            if pendingEntry != target { pendingEntry = nil }
+        }
+        // Only preview a page if the highlight settles. Explicit choices
+        // call show immediately and never wait for this task.
+        .task(id: menu) {
+            guard let target = menu, target != page else { return }
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            guard !Task.isCancelled, menu == target, nav.path.isEmpty, enabled else { return }
+            show(target)
+        }
         .fullScreenCover(item: $cue.playing) { r in
             VODPlayerScreen(request: r).environmentObject(cue)
         }
@@ -77,16 +99,30 @@ struct MainTabs: View {
         }
     }
 
+    private func show(_ next: Page) {
+        guard page != next else { return }
+        pendingEntry = nil
+        ready = nil
+        backdrop = nil
+        page = next
+    }
+
+    private func enterPage() {
+        pendingEntry = nil
+        guard enabled, nav.path.isEmpty, cue.playing == nil, cue.livePlaying == nil else { return }
+        resetFocus(in: scope)
+    }
+
     @ViewBuilder private var current: some View {
         switch page {
-        case .search: SearchView()
+        case .search: SearchView().onAppear { ready = .search }
         case .home: HomeView(only: nil)
         case .movies: HomeView(only: "movie")
         case .shows: HomeView(only: "tv")
         case .live: LiveView()
         case .sports: SportsView()
         case .browse: CollectionsView()
-        case .profile: SettingsView()
+        case .profile: SettingsView().onAppear { ready = .profile }
         }
     }
 }

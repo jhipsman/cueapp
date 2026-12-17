@@ -130,6 +130,7 @@ private struct GuideGame: Decodable {
 @MainActor
 struct SportsView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
     // The game pinned on this Apple TV ("league-id"): its score stays in the corner.
     @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var board: SportsBoard?
@@ -162,6 +163,7 @@ struct SportsView: View {
                     .padding(.bottom, 80)
                 }
                 .scrollClipDisabled()
+                .onAppear { pageReady() }
             } else if let b = board {
                 VStack(spacing: 16) {
                     Text("No games on now or in the next day.").font(.system(size: 30, weight: .semibold))
@@ -176,6 +178,7 @@ struct SportsView: View {
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

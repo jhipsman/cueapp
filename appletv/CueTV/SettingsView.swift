@@ -217,7 +217,7 @@ private struct AccountSettings: View {
                 manage.toggle()
             }
             if manage {
-                PhoneCode(path: "/settings/profile",
+                PhoneCode(path: "/watch/settings/profiles",
                           words: "Scan with your phone to open Profile in Cue's Settings. Colours chosen there show here as soon as you come back to Cue.")
                     .transition(.opacity)
             }
