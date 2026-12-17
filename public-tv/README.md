@@ -81,3 +81,17 @@ a channel to add or remove a favorite. Favorites are local to this TV.
 They use a digest of each stream URL, so rotating provider URLs may need
 to be starred again. Removing the source clears favorites. Demo changes
 are temporary. Back from playback restores the previous list position.
+
+### 0.4.1 playback
+
+Channel Up/Down or Media Next/Previous changes streams within the active
+list. Back restores the current channel in that list. Only the demo loops.
+One seekable video at least a minute long can resume on the same device
+when its URL is unchanged. The display preferences store its URL digest
+and offset, cleared with Remove source. Live and short clips are excluded.
+Transient timeouts and server errors have a bounded retry budget. Access
+denials and unsupported formats go directly to manual controls.
+
+Test on hardware with a licensed playlist. Switch repeatedly, go Home
+during a reconnect, verify silent background, then return and press Play.
+Check the last video after a cold launch and after removing the source.

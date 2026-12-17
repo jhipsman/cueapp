@@ -63,6 +63,12 @@ class RemoteTest {
             check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Color and motion")), 6000))
             device.pressBack()
             expectFocus("Color and motion")
+            // A second playback/disposal cycle catches stale listeners and lost focus.
+            device.pressDPadCenter()
+            check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Color and motion")), 6000))
+            SystemClock.sleep(800)
+            device.pressBack()
+            expectFocus("Color and motion")
             device.pressBack()
             expectFocus("Try the offline demo")
         }

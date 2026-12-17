@@ -27,10 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 
 private val ink = Color(0xff091824)
@@ -58,7 +55,9 @@ private fun cueTypography(): Typography {
 }
 
 class MainActivity : ComponentActivity() {
-    private var player by mutableStateOf<ExoPlayer?>(null)
+    private var player: ExoPlayer? = null
+    internal var stopped = false
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,7 +69,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        stopped = false
+    }
+
     override fun onStop() {
+        stopped = true
         player?.pause()
         super.onStop()
     }
@@ -98,7 +103,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     val sourceChoice = remember { mutableIntStateOf(0) }
     var demoOrigin by remember { mutableStateOf(Page.Welcome) }
     var committing by remember { mutableStateOf(false) }
-    val prefs = LocalContext.current.getSharedPreferences("display", 0)
+    val ctx = LocalContext.current
+    val prefs = remember(ctx) { ctx.getSharedPreferences("display", 0) }
     var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
     var query by remember(library) { mutableStateOf("") }
     var subsetIndex by remember { mutableIntStateOf(0) }
@@ -193,7 +199,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ink, Color(0xff10172a))))) {
-        if (page !in listOf(Page.Browse, Page.Groups, Page.Results, Page.Favorites) && playing == null) Sunset()
+        if (playing == null && page != Page.Browse && page != Page.Groups && page != Page.Results && page != Page.Favorites) Sunset()
         Column(Modifier.fillMaxSize().padding(horizontal = 54.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mark), null, Modifier.size(30.dp))
@@ -230,7 +236,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             }
                         }
                         else -> MenuRows(matches.size, subsetIndex, { matches[it].name }, { matches[it].group },
-                            { subsetIndex = it }, onRight = { options(matches[it]) }) { playing = matches[it] }
+                            { subsetIndex = it }, onRight = { options(matches[it]) }) { subsetIndex = it; playing = matches[it] }
                     }
                 } else if (page == Page.Groups) {
                     Heading("Choose a group")
@@ -382,7 +388,17 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 }
             }
         }
-        playing?.let { channel -> Playback(channel, active) { playing = null } }
+        playing?.let { channel ->
+            Playback(channel, active, switch = { step ->
+                val filtered = page == Page.Results || page == Page.Favorites
+                val rows = if (filtered) subset.orEmpty() else menu.rows(group)
+                val index = if (filtered) subsetIndex else position.selected(group)
+                nextChannel(index, rows.size, step)?.let { next ->
+                    if (filtered) subsetIndex = next else position.moved(group, next)
+                    playing = rows[next]
+                }
+            }) { playing = null }
+        }
     }
 }
 
@@ -430,36 +446,4 @@ private fun Field(label: String, value: String, first: Boolean = false,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard))
     if (first) LaunchedEffect(Unit) { focus.requestFocus() }
-}
-
-@Composable
-private fun Playback(channel: Channel, active: (ExoPlayer?) -> Unit, close: () -> Unit) {
-    val context = LocalContext.current
-    var failed by remember { mutableStateOf(false) }
-    val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) {
-        active(player)
-        player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { failed = true }
-        })
-        player.setMediaItem(MediaItem.fromUri(channel.url))
-        player.repeatMode = Player.REPEAT_MODE_ONE
-        player.prepare()
-        player.playWhenReady = true
-        onDispose { active(null); player.release() }
-    }
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        if (failed) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Heading("Unable to play this channel")
-            Action("Try again", first = true) {
-                failed = false
-                if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
-                player.prepare()
-                player.play()
-            }
-            Action("Back to channels") { close() }
-        } else AndroidView(factory = { ctx ->
-            PlayerView(ctx).apply { this.player = player; requestFocus() }
-        }, modifier = Modifier.fillMaxSize(), onReset = null, onRelease = { it.player = null })
-    }
 }
