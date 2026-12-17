@@ -121,13 +121,13 @@ struct DiscoverTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).font(.title2)
-            Spacer()
-            Text(title).font(.title3.bold()).lineLimit(1)
-            Text(blurb).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+            Image(systemName: icon).font(.system(size: 40, weight: .semibold))
+            Spacer(minLength: 10)
+            Text(title).font(.system(size: 38, weight: .bold)).lineLimit(1)
+            Text(blurb).font(.system(size: 23)).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
         }
-        .padding(24)
-        .frame(width: 420, height: 200, alignment: .leading)
+        .padding(26)
+        .frame(width: 448, height: 212, alignment: .leading)
         .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 }

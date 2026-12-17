@@ -38,10 +38,19 @@ jobs:
       - name: Check catalog, progress, profile and fixture behavior
         run: sh tools/appletv/check.sh
 
-      - name: Build for the simulator (no signing)
+      - name: Create a disposable Apple TV 4K simulator
         run: |
-          xcodebuild -project appletv/CueTV.xcodeproj -target CueTV -configuration Debug \
-            -sdk appletvsimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build-sim" build > build.log 2>&1 || {
+          runtime=$(xcrun simctl list runtimes tvOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
+          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if "Apple TV 4K" in x["name"]]; print(d[-1]["identifier"])')
+          udid=$(xcrun simctl create shots "$device" "$runtime")
+          echo "CUE_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+
+      - name: Build Cue and the remote tests for the simulator
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -configuration Debug \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            build-for-testing > build.log 2>&1 || {
             grep -E "error:|warning: .*(will be an error)" build.log | sort -u | head -60
             tail -40 build.log
             exit 1
@@ -51,17 +60,8 @@ jobs:
       - name: Photograph the screens in the Apple TV simulator
         run: |
           python3 tools/appletv/fake_cue.py 8899 > /tmp/fake-cue.log 2>&1 &
-          # Where Xcode put the app (it says; newer Xcodes don't use SYMROOT alone).
-          dir=$(xcodebuild -project appletv/CueTV.xcodeproj -target CueTV -configuration Debug -sdk appletvsimulator \
-            SYMROOT="$PWD/build-sim" -showBuildSettings 2>/dev/null | awk -F' = ' '/ TARGET_BUILD_DIR = /{print $2; exit}')
-          app="$dir/Cue.app"
-          [ -d "$app" ] || app=$(find build-sim appletv ~/Library/Developer/Xcode/DerivedData -name Cue.app -type d 2>/dev/null | grep -i appletvsimulator | head -1)
-          test -n "$app" && [ -d "$app" ] || { echo "No Cue.app found (Xcode said $dir)"; exit 1; }
-          echo "Installing $app"
-          runtime=$(xcrun simctl list runtimes tvOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
-          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if "Apple TV 4K" in x["name"]]; print(d[-1]["identifier"])')
-          udid=$(xcrun simctl create shots "$device" "$runtime")
-          xcrun simctl boot "$udid"
+          app="$RUNNER_TEMP/cue-sim/Build/Products/Debug-appletvsimulator/Cue.app"
+          udid="$CUE_SIMULATOR"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl install "$udid" "$app"
           mkdir -p shots
@@ -83,6 +83,13 @@ jobs:
           path: shots/*.png
           if-no-files-found: error
           retention-days: 14
+
+      - name: Navigate with the Siri Remote in the simulator
+        timeout-minutes: 5
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -configuration Debug \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            -parallel-testing-enabled NO test-without-building
 
   publish:
     needs: build

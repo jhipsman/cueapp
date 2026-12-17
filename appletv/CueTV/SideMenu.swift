@@ -47,7 +47,18 @@ private struct PageReadyKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
 
+// A one-shot request to focus page controls, distinct from previewing
+// a page while the viewer is still moving through the menu.
+private struct PageEntryKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
 extension EnvironmentValues {
+    var pageEntry: UUID? {
+        get { self[PageEntryKey.self] }
+        set { self[PageEntryKey.self] = newValue }
+    }
+
     var pageReady: () -> Void {
         get { self[PageReadyKey.self] }
         set { self[PageReadyKey.self] = newValue }
@@ -116,6 +127,7 @@ struct SideMenu: View {
         }
         .buttonStyle(RailStyle(selected: page == p, open: open, accent: cue.accentColor))
         .accessibilityLabel(Text(namedProfile ? "Profile, \(cue.profileName)" : p.name))
+        .accessibilityIdentifier("rail.\(p.name)")
         .accessibilityAddTraits(page == p ? .isSelected : [])
         // From anywhere on the page, Left must land on its own item.
         .disabled(!open && page != p)

@@ -71,7 +71,7 @@ struct CollectionsView: View {
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
                             NavigationLink(value: BrowseTarget.comingSoon) {
-                                DiscoverTile(title: "Coming Soon", blurb: "Films on their way, with the day they're out.", icon: "calendar",
+                                DiscoverTile(title: "Coming Soon", blurb: "Upcoming films and release dates.", icon: "calendar",
                                              colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
@@ -98,13 +98,14 @@ struct CollectionsView: View {
                         shelf("Collections") {
                             ForEach(home.collections) { c in
                                 NavigationLink(value: BrowseTarget.collection(c)) {
-                                    VStack(alignment: .leading, spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 10) {
                                         Spacer()
-                                        Text(c.title).font(.title3.bold()).lineLimit(1)
-                                        Text(c.blurb).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                                        Text(c.title).font(.system(size: 36, weight: .bold)).lineLimit(2)
+                                            .minimumScaleFactor(0.82)
+                                        Text(c.blurb).font(.system(size: 23)).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
                                     }
-                                    .padding(24)
-                                    .frame(width: 420, height: 200, alignment: .leading)
+                                    .padding(26)
+                                    .frame(width: 448, height: 212, alignment: .leading)
                                     .background(LinearGradient(colors: collectionColors(c.key), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
                                 .buttonStyle(LiftStyle(scale: 1.06))
@@ -125,8 +126,15 @@ struct CollectionsView: View {
                     .padding(.vertical, 40)
                 }
                 .onAppear { pageReady() }
+            } else if !problem.isEmpty {
+                VStack(spacing: 28) {
+                    Text(problem).foregroundStyle(.secondary)
+                    Button("Try Again") { problem = "" }.buttonStyle(PillStyle(primary: true))
+                        .onAppear { pageReady() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationDestination(for: BrowseTarget.self) { t in
@@ -139,8 +147,10 @@ struct CollectionsView: View {
             case .myList: MyListView()
             }
         }
-        .task {
-            do { home = try await cue.get("/api/watch/browse") } catch { problem = error.localizedDescription }
+        .task(id: problem.isEmpty) {
+            guard home == nil, problem.isEmpty else { return }
+            do { home = try await cue.get("/api/watch/browse") }
+            catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 

@@ -12,6 +12,9 @@ struct TitleView: View {
     let tmdbId: Int
     @State private var title: WatchTitle?
     @State private var problem = ""
+    @State private var retry = 0
+    @State private var loadedRevision: Int?
+    @FocusState private var primaryFocused: Bool
     // A fresh selection also distinguishes retry and A → B → A from an old load.
     private struct SeasonSelection: Equatable {
         let number: Int
@@ -61,14 +64,21 @@ struct TitleView: View {
                 .scrollClipDisabled()
                 .transition(.opacity)
             } else if !problem.isEmpty {
-                Text(problem).foregroundStyle(Look.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 28) {
+                    Text(problem).foregroundStyle(Look.dim)
+                    Button("Try Again") { retry += 1 }.buttonStyle(PillStyle(primary: true))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: title == nil)
-        .task { await load() }
+        .onChange(of: title != nil) { _, available in
+            if available { primaryFocused = true }
+        }
+        .task(id: [cue.playbackChanges, retry]) { await load() }
         .task(id: season) { if let season { await loadEpisodes(season) } }
     }
 
@@ -109,9 +119,12 @@ struct TitleView: View {
                         Label(reminding ? "Reminding You" : "Remind Me", systemImage: reminding ? "bell.fill" : "bell")
                     }
                     .buttonStyle(PillStyle(primary: true))
+                    .focused($primaryFocused)
                 } else {
                     Button { play(t) } label: { Label(playLabel(t), systemImage: "play.fill") }
                         .buttonStyle(PillStyle(primary: true))
+                        .focused($primaryFocused)
+                        .accessibilityIdentifier("title.play")
                 }
                 round(inList ? "In My List" : "Add to My List", inList ? "checkmark" : "plus", on: inList) {
                     Task {
@@ -239,21 +252,32 @@ struct TitleView: View {
     // ---- Loading ----
 
     private func load() async {
-        guard title == nil else { return }
+        // Up Next may have advanced beyond the episode originally opened.
+        // Keep the current row and its focus while refreshing the resume button.
+        let revision = cue.playbackChanges
+        guard loadedRevision != revision else { return }
+        problem = ""
         let session = cue.sessionID
         do {
             let t = try await cue.title(kind, tmdbId)
-            guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session else { return }
+            guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session,
+                  revision == cue.playbackChanges else { return }
             title = t
+            loadedRevision = revision
             inList = t.inList ?? false
             thumb = t.thumb ?? ""
             reminding = t.reminding ?? false
             if kind == "tv" {
-                selectSeason(t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1)
+                if let season, t.seasons?.contains(where: { $0.number == season.number }) == true {
+                    self.season = SeasonSelection(number: season.number, sessionID: session)
+                } else {
+                    selectSeason(t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? t.seasons?.first?.number ?? 1)
+                }
             }
         } catch {
             guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session else { return }
-            problem = error.localizedDescription
+            if title == nil { problem = error.localizedDescription }
+            else { cue.say("Couldn’t refresh the resume position.") }
         }
     }
 

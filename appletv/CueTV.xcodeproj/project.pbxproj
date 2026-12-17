@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7C92A101C8E3A60F74D00A21 /* RemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C92A101C8E3A60F74D00A22 /* RemoteTests.swift */; };
 		9C759035C22B10B5754128C7 /* CueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372DA0F39CC3485F7D292076 /* CueApp.swift */; };
 		65E5BEB2E01545F228D80DCD /* Cue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6168B6A53A493AC49FD9F223 /* Cue.swift */; };
 		805A6232D3EC900D44609D82 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A5E9BA8482415525970AE5 /* Models.swift */; };
@@ -37,7 +38,19 @@
 		D1A0000000000000000000B6 /* SideMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F6 /* SideMenu.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		7C92A101C8E3A60F74D00A23 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42AEFBAE01D2DFD981F7DA7D;
+			remoteInfo = CueTV;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		7C92A101C8E3A60F74D00A22 /* RemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueRemoteTests/RemoteTests.swift; sourceTree = "<group>"; };
+		7C92A101C8E3A60F74D00A24 /* CueRemoteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CueRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F5BF48AA40CAD7891EB709FC /* Cue.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		372DA0F39CC3485F7D292076 /* CueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueApp.swift; sourceTree = "<group>"; };
 		6168B6A53A493AC49FD9F223 /* Cue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cue.swift; sourceTree = "<group>"; };
@@ -85,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				BB02FE6C4678B79B215868AF /* CueTV */,
+				7C92A101C8E3A60F74D00A22 /* RemoteTests.swift */,
 				1BADDC1D73C1A20F347483E1 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -93,6 +107,7 @@
 			isa = PBXGroup;
 			children = (
 				F5BF48AA40CAD7891EB709FC /* Cue.app */,
+				7C92A101C8E3A60F74D00A24 /* CueRemoteTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -136,6 +151,21 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		7C92A101C8E3A60F74D00A25 /* CueRemoteTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7C92A101C8E3A60F74D00A26 /* Build configuration list for CueRemoteTests */;
+			buildPhases = (
+				7C92A101C8E3A60F74D00A27 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = (
+				7C92A101C8E3A60F74D00A28 /* PBXTargetDependency */,
+			);
+			name = CueRemoteTests;
+			productName = CueRemoteTests;
+			productReference = 7C92A101C8E3A60F74D00A24 /* CueRemoteTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		42AEFBAE01D2DFD981F7DA7D /* CueTV */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 635EC1FCDBCFB43E5DD8BE7B /* Build configuration list for PBXNativeTarget "CueTV" */;
@@ -163,6 +193,10 @@
 				LastSwiftUpdateCheck = 1520;
 				LastUpgradeCheck = 1520;
 				TargetAttributes = {
+					7C92A101C8E3A60F74D00A25 = {
+						CreatedOnToolsVersion = 15.2;
+						TestTargetID = 42AEFBAE01D2DFD981F7DA7D;
+					};
 					42AEFBAE01D2DFD981F7DA7D = {
 						CreatedOnToolsVersion = 15.2;
 					};
@@ -182,6 +216,7 @@
 			projectRoot = "";
 			targets = (
 				42AEFBAE01D2DFD981F7DA7D /* CueTV */,
+				7C92A101C8E3A60F74D00A25 /* CueRemoteTests */,
 			);
 		};
 /* End PBXProject section */
@@ -197,6 +232,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7C92A101C8E3A60F74D00A27 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7C92A101C8E3A60F74D00A21 /* RemoteTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F2AB5FB218DA8B84623F4557 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -234,7 +277,39 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		7C92A101C8E3A60F74D00A28 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 42AEFBAE01D2DFD981F7DA7D /* CueTV */;
+			targetProxy = 7C92A101C8E3A60F74D00A23 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		7C92A101C8E3A60F74D00A29 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = me.cuetv.appletv.CueRemoteTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = CueTV;
+			};
+			name = Debug;
+		};
+		7C92A101C8E3A60F74D00A2A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = me.cuetv.appletv.CueRemoteTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = CueTV;
+			};
+			name = Release;
+		};
 		FA9139DD8B03E3F922556BF8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -313,6 +388,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7C92A101C8E3A60F74D00A26 /* Build configuration list for CueRemoteTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7C92A101C8E3A60F74D00A29 /* Debug */,
+				7C92A101C8E3A60F74D00A2A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		314BFBDCE2E54CE0E31FB38A /* Build configuration list for PBXProject "CueTV" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

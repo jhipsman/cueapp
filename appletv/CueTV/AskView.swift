@@ -19,6 +19,7 @@ struct AskView: View {
     @State private var thinking = false
     @State private var problem = ""
     @State private var ready: Bool?
+    @State private var request: Task<Void, Never>?
 
     static let ideas = [
         "Something funny for tonight", "A film under 90 minutes", "Best sci-fi of the 90s",
@@ -78,9 +79,12 @@ struct AskView: View {
         .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: answer?.reply)
         .task {
-            ready = await cue.askReady()
+            let available = await cue.askReady()
+            guard !Task.isCancelled else { return }
+            ready = available
             if ready == true, let first, turns.isEmpty { send(first) }
         }
+        .onDisappear { cancelRequest() }
     }
 
     private var ideaButtons: some View {
@@ -96,10 +100,17 @@ struct AskView: View {
     }
 
     private func startOver() {
+        cancelRequest()
         turns = []
         answer = nil
         problem = ""
         typed = ""
+    }
+
+    private func cancelRequest() {
+        request?.cancel()
+        request = nil
+        thinking = false
     }
 
     private func send(_ text: String) {
@@ -109,10 +120,14 @@ struct AskView: View {
         problem = ""
         thinking = true
         let asked = turns + [("user", q)]
-        Task {
-            defer { thinking = false }
+        let identity = cue.sessionID
+        request = Task {
+            defer {
+                if !Task.isCancelled { thinking = false; request = nil }
+            }
             do {
                 let a = try await cue.ask(asked)
+                guard !Task.isCancelled, identity == cue.sessionID else { return }
                 turns = asked + [("assistant", a.reply)]
                 answer = a
                 // "Play X" or "Open X": its page (Play is there; nothing starts by surprise).
@@ -121,6 +136,7 @@ struct AskView: View {
                     if let card { openCard(card, cue: cue, nav: nav) }
                 }
             } catch {
+                guard !Task.isCancelled, identity == cue.sessionID else { return }
                 problem = error.localizedDescription
             }
         }

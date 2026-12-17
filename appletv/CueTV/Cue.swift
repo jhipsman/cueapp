@@ -323,8 +323,34 @@ final class Cue: ObservableObject {
         return try await get("\(path)?option=\(option)&client=web")
     }
 
+    // A dismissed player can still be saving when the same title opens
+    // again. Serialize all its episode writes in order, keeping each pending
+    // position available for immediate resume in the same profile session.
+    @Published var playbackChanges = 0
+
+    private struct ProgressTitle: Hashable {
+        let session: UUID
+        let kind: String
+        let tmdbId: Int
+    }
+
+    private struct ProgressKey: Hashable {
+        let title: ProgressTitle
+        let season: Int
+        let episode: Int
+    }
+
+    private var pendingProgress: [ProgressKey: (id: UUID, value: WatchProgress?)] = [:]
+    private var progressTail: [ProgressTitle: (id: UUID, task: Task<Void, Error>)] = [:]
+
+    private func progressKey(_ r: PlayRequest) -> ProgressKey {
+        let title = ProgressTitle(session: sessionID, kind: r.kind, tmdbId: r.tmdbId)
+        return ProgressKey(title: title, season: r.season, episode: r.episode)
+    }
+
     func progress(_ r: PlayRequest) async -> WatchProgress? {
-        try? await get("/api/watch/progress/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)")
+        if let pending = pendingProgress[progressKey(r)] { return pending.value }
+        return try? await get("/api/watch/progress/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)")
     }
 
     func skips(_ r: PlayRequest) async -> Skips? {
@@ -333,22 +359,67 @@ final class Cue: ObservableObject {
 
     func convertInfo(_ token: String) async throws -> ConvertInfo { try await get("/api/play/convert?u=\(query(token))") }
 
-    func saveProgress(_ r: PlayRequest, position: Double, duration: Double) async {
-        let body: [String: Any] = ["kind": r.kind, "tmdbId": r.tmdbId, "season": r.season, "episode": r.episode,
-                                   "position": position, "duration": duration]
-        let _: Empty? = try? await send("PUT", "/api/watch/progress", body: body)
+    // Copied video starts at a preceding keyframe. Keep the requested
+    // time in the HLS address, but use this actual time for the player clock.
+    func convertStart(_ token: String, seconds: Int) async -> Double {
+        struct Reply: Decodable { let start: Double }
+        let requested = Double(seconds)
+        let path = "/api/play/convert/start?u=\(query(token))&t=\(seconds)&apple=1&hls=1"
+        guard let result: Reply = try? await get(path),
+              result.start >= 0, result.start <= requested + 0.05 else { return requested }
+        return result.start
     }
 
-    // An episode marked watched (saved as played to its end) or not watched again.
+    func saveProgress(_ r: PlayRequest, position: Double, duration: Double, refresh: Bool) {
+        let key = progressKey(r)
+        // Drop periodic samples on a slow connection, never a final write.
+        guard refresh || pendingProgress[key] == nil else { return }
+        // Mirror internal/watch.Progress.Finished while the PUT is pending.
+        let fraction = position / duration
+        let finished = fraction >= 0.92 || (r.kind == "movie" && duration >= 3600 && fraction >= 0.90 && duration - position <= 600)
+        let value = WatchProgress(position: position, duration: duration, finished: finished)
+        _ = queueProgress(key, value: value, refresh: refresh, playback: true)
+    }
+
+    // Marking an episode by hand shares the player's write order. A nil
+    // position removes it. The UI awaits the change so it can report errors.
     func setEpisodeWatched(_ id: Int, season: Int, episode: Int, runtime: Int?, _ on: Bool) async throws {
-        if on {
-            let secs = Double(max((runtime ?? 0) * 60, 60))
-            let body: [String: Any] = ["kind": "tv", "tmdbId": id, "season": season, "episode": episode, "position": secs, "duration": secs]
-            let _: Empty? = try await send("PUT", "/api/watch/progress", body: body)
-        } else {
-            let _: Empty? = try await send("DELETE", "/api/watch/progress/tv/\(id)?season=\(season)&episode=\(episode)", body: nil)
+        let title = ProgressTitle(session: sessionID, kind: "tv", tmdbId: id)
+        let key = ProgressKey(title: title, season: season, episode: episode)
+        let secs = Double(max(runtime ?? 0, 1)) * 60
+        let value = on ? WatchProgress(position: secs, duration: secs, finished: true) : nil
+        try await queueProgress(key, value: value, refresh: true, playback: false).value
+    }
+
+    private func queueProgress(_ key: ProgressKey, value: WatchProgress?, refresh: Bool, playback: Bool) -> Task<Void, Error> {
+        let title = key.title
+        let previous = progressTail[title]?.task
+        let id = UUID()
+        pendingProgress[key] = (id, value)
+        let task = Task<Void, Error> { [weak self] in
+            // A failed write must not block the next one.
+            _ = try? await previous?.value
+            guard let self else { throw CancellationError() }
+            defer {
+                if self.pendingProgress[key]?.id == id { self.pendingProgress[key] = nil }
+                if self.progressTail[title]?.id == id { self.progressTail[title] = nil }
+            }
+            guard self.sessionID == title.session else { throw CancellationError() }
+            if let value {
+                let body: [String: Any] = ["kind": title.kind, "tmdbId": title.tmdbId, "season": key.season,
+                                           "episode": key.episode, "position": value.position, "duration": value.duration]
+                let _: Empty? = try await self.send("PUT", "/api/watch/progress", body: body)
+            } else {
+                let path = "/api/watch/progress/tv/\(title.tmdbId)?season=\(key.season)&episode=\(key.episode)"
+                let _: Empty? = try await self.send("DELETE", path, body: nil)
+            }
+            if refresh, self.sessionID == title.session {
+                self.homeChanges += 1
+                if playback { self.playbackChanges += 1 }
+            }
         }
-        homeChanges += 1
+        progressTail[title] = (id, task)
+        return task
     }
 
     func setInList(_ kind: String, _ id: Int, _ on: Bool) async throws {

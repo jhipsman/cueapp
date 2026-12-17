@@ -46,7 +46,7 @@ struct PlayerScreen: View {
         }
         .onChange(of: phase) { _, phase in
             if phase == .background {
-                pausedInBackground = playback.player?.timeControlStatus == .paused
+                if let player = playback.player { pausedInBackground = player.timeControlStatus == .paused }
                 playback.stop()
             }
             if phase == .active, playback.idle {
@@ -71,6 +71,8 @@ private final class LivePlayback: ObservableObject {
     @Published private(set) var problem = ""
     private var tune: Task<Void, Never>?
     private let monitor = PlayerMonitor()
+    private var resumeObserver: NSKeyValueObservation?
+    private var keepPaused = false
     var idle: Bool { tune == nil && player == nil && problem.isEmpty }
 
     func start(_ channel: Channel, cue: Cue, paused: Bool = false) {
@@ -101,6 +103,8 @@ private final class LivePlayback: ObservableObject {
     func stop() {
         tune?.cancel()
         tune = nil
+        resumeObserver?.invalidate()
+        resumeObserver = nil
         monitor.stop()
         player?.pause()
         player?.replaceCurrentItem(with: nil)
@@ -119,11 +123,26 @@ private final class LivePlayback: ObservableObject {
         item.externalMetadata = metadata(channel)
         let p = AVPlayer(playerItem: item)
         player = p
+        keepPaused = paused
+        if paused {
+            // The native Play button may resume a paused return. Once the
+            // viewer asks to play, a later proxy fallback should play too.
+            resumeObserver = p.observe(\.timeControlStatus, options: [.new]) { [weak self] p, change in
+                guard let status = change.newValue, status != .paused else { return }
+                Task { @MainActor [weak p] in
+                    guard let self, let p, self.player === p else { return }
+                    self.keepPaused = false
+                    self.resumeObserver?.invalidate()
+                    self.resumeObserver = nil
+                }
+            }
+        }
         monitor.start(p, item: item, live: true) { [weak self, sessionID = cue.sessionID] in
             guard let self else { return }
+            let keepPaused = self.keepPaused && self.player?.timeControlStatus == .paused
             self.stop()
             guard cue.sessionID == sessionID else { return }
-            self.attempt(Array(urls.dropFirst()), channel: channel, cue: cue, paused: paused)
+            self.attempt(Array(urls.dropFirst()), channel: channel, cue: cue, paused: keepPaused)
         }
         if !paused { p.play() }
     }
@@ -155,7 +174,7 @@ final class PlayerMonitor {
     private var notifications: [NSObjectProtocol] = []
     private var watchdog: Task<Void, Never>?
 
-    func start(_ player: AVPlayer, item: AVPlayerItem, live: Bool, failed: @escaping @MainActor () -> Void) {
+    func start(_ player: AVPlayer, item: AVPlayerItem, live: Bool, converted: Bool = false, failed: @escaping @MainActor () -> Void) {
         stop()
         current = item
         let fail: @MainActor () -> Void = { [weak self, weak player, weak item] in
@@ -178,16 +197,22 @@ final class PlayerMonitor {
         watchdog = Task { [weak player, weak item] in
             var previous = 0.0
             var stalled = 0
+            // Cue can spend 30 seconds waiting for the first HLS segment
+            // after probing the stream. Allow that only on initial load.
+            var timeout = converted ? 60 : (live ? 18 : 30)
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 guard let player, let item, item === player.currentItem else { return }
                 if player.status == .failed { fail(); return }
                 let now = player.currentTime().seconds
-                if player.timeControlStatus == .paused || (now.isFinite && abs(now - previous) > 0.05) {
+                if now.isFinite && abs(now - previous) > 0.05 {
+                    stalled = 0
+                    timeout = live ? 18 : 30
+                } else if player.timeControlStatus == .paused {
                     stalled = 0
                 } else {
-                    stalled += 1
-                    if stalled == (live ? 6 : 10) { fail(); return }
+                    stalled += 3
+                    if stalled >= timeout { fail(); return }
                 }
                 if now.isFinite { previous = now }
             }

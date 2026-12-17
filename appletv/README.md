@@ -66,11 +66,18 @@ From the repository root, run `sh tools/appletv/check.sh` with Swift 5.9+
 and Python 3.9+. This parses the app and runs Swift model and stream tests,
 plus loopback HTTP fixture tests. Only Xcode builds the tvOS target.
 
-Pushes that change Apple TV build an unsigned simulator app on GitHub's
+Pushes that change Apple TV build the simulator app and UI tests on GitHub's
 Mac runners. The simulator opens ten screens against a local test server.
 The workflow checks that Home requested the progressive feed and reached
-the featured title. Download `apple-tv-screens` from the workflow run.
+the featured title. An XCUITest then sends Siri Remote button presses
+through Home, Movies, Shows and title details. It checks the focused
+control after each move, including Back from a title.
+Download `apple-tv-screens` from the workflow run.
 Only a push to main updates the shared `appletv-shots` branch.
+
+Run the remote test locally with the stand-in server below running.
+Choose the CueRemoteTests scheme and an Apple TV simulator, then
+Product > Test. For regular app use, choose the CueTV scheme.
 
 To inspect a screen locally, run `python3 tools/appletv/fake_cue.py 8899`.
 Set the Debug scheme's Run arguments to

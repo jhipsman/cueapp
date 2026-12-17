@@ -26,8 +26,6 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private var skipLookup: Task<Void, Never>?
     private var proposalLookup: Task<Void, Never>?
     private var subtitleLookup: Task<Void, Never>?
-    private var saving: Task<Void, Never>?
-    private var pendingSaves = 0
     private var active = false
     private var advancing = false
     private var seeking = false
@@ -144,6 +142,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
                 return
             }
             var url: URL?
+            var converted = false
             if Playback.applePlays(a.url) {
                 url = URL(string: a.url)
             } else if let s = a.streamUrl, let u = URL(string: s), u.host != nil {
@@ -152,11 +151,14 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
                 status = "Getting it ready…"
                 let info = try await cue.convertInfo(token)
                 guard !Task.isCancelled, belongsTo(cue), cue.playing?.id == presentationID else { return }
+                converted = true
                 knownDuration = info.duration
                 var hls = info.hls + "&apple=1"
                 if start > 1, let seconds = Int(exactly: start.rounded(.down)) {
                     hls += "&t=\(seconds)"
-                    offset = Double(seconds)
+                    let actual = await cue.convertStart(token, seconds: seconds)
+                    guard !Task.isCancelled, belongsTo(cue), cue.playing?.id == presentationID else { return }
+                    offset = actual
                 }
                 url = cue.url(hls)
             }
@@ -169,12 +171,12 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             let p = AVPlayer(playerItem: item)
             player = p
             lastSave = start
-            monitor.start(p, item: item, live: false) { [weak self] in
+            monitor.start(p, item: item, live: false, converted: converted) { [weak self] in
                 self?.recover("This version stopped playing.")
             }
             track(p, item: item)
             subtitleLookup = Task { [weak self] in await self?.chooseSubtitles(item) }
-            if offset == 0 && start > 1 {
+            if !converted && start > 1 {
                 // Queue the seek before play. A late seek completion must never
                 // override Pause or bring a dismissed player back to life.
                 seeking = true
@@ -246,8 +248,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         return 0
     }
 
-    // Snapshot the exact episode and time before releasing its item. Serialize
-    // writes so a previous periodic save can't overwrite a completion.
+    // Register the exact episode and time with Cue before releasing its item.
     private func save(finished: Bool = false, refresh: Bool = false) {
         guard let cue, belongsTo(cue), let player, !seeking else { return }
         // An unstarted or invalid replacement must not mark the old version
@@ -257,18 +258,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         guard total.isFinite, total > 0, finished || position > 5 else { return }
         var at = finished ? total : min(position, total)
         if request.kind == "movie", let c = skips?.creditsStart, c > total / 2, at >= c { at = total }
-        // Periodic samples may be skipped while the network is slow. Always
-        // queue the final snapshot behind any write already in flight.
-        guard refresh || pendingSaves == 0 else { return }
-        let previous = saving
-        pendingSaves += 1
-        saving = Task { [weak self, weak cue, request, sessionID, at] in
-            defer { self?.pendingSaves -= 1 }
-            await previous?.value
-            guard let cue, cue.sessionID == sessionID else { return }
-            await cue.saveProgress(request, position: at, duration: total)
-            if refresh, cue.sessionID == sessionID { cue.homeChanges += 1 }
-        }
+        cue.saveProgress(request, position: at, duration: total, refresh: refresh)
     }
 
     // ---- The player's own controls, with Cue's extras ----

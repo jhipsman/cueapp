@@ -118,7 +118,7 @@ private struct HomeShelves: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if let f = featured {
-                        FeaturedActions(card: f) { spot = nil }
+                        FeaturedActions(card: f, browsingRow: spot != nil) { spot = nil }
                             .id(f.id)
                     }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -196,8 +196,11 @@ struct HomeBanner: View {
 struct FeaturedActions: View {
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var nav: Nav
+    @Environment(\.pageEntry) private var entry
     let card: WatchCard
+    let browsingRow: Bool
     var onFocus: () -> Void
+    @State private var handledEntry: UUID?
     @State private var info: WatchTitle?
     @State private var inList = false
     @State private var editingList = false
@@ -211,6 +214,7 @@ struct FeaturedActions: View {
             }
             .buttonStyle(PillStyle(primary: true))
             .focused($focused, equals: 0)
+            .accessibilityIdentifier("featured.play.\(card.kind)")
             Button {
                 guard !editingList else { return }
                 let want = !inList
@@ -231,16 +235,24 @@ struct FeaturedActions: View {
             }
             .buttonStyle(PillStyle())
             .focused($focused, equals: 1)
+            .accessibilityIdentifier("featured.list")
             .disabled(info == nil)
             Button("More Info") { nav.path.append(card) }
                 .buttonStyle(PillStyle())
                 .focused($focused, equals: 2)
+                .accessibilityIdentifier("featured.info")
         }
         .padding(.leading, Look.gutter)
         .padding(.vertical, 16)
         .focusSection()
         .onChange(of: focused) { if focused != nil { onFocus() } }
-        .task(id: card.id) {
+        .task(id: entry) {
+            guard let entry, handledEntry != entry else { return }
+            handledEntry = entry
+            // A delayed hero must never pull focus off Continue Watching.
+            if !browsingRow { focused = 0 }
+        }
+        .task(id: cue.playbackChanges) {
             if let t = try? await cue.title(card.kind, card.tmdbId), !Task.isCancelled {
                 info = t
                 inList = t.inList ?? false
@@ -356,6 +368,7 @@ struct SearchView: View {
     @EnvironmentObject var nav: Nav
     @State private var query = ""
     @State private var results: [WatchCard] = []
+    @State private var loadedTerm: String?
     @State private var waiting = false
     @State private var issue = ""
     @State private var retry = 0
@@ -384,6 +397,9 @@ struct SearchView: View {
         .searchable(text: $query, prompt: "Movies and shows")
         .task(id: "\(retry):\(term)") {
             let q = term
+            // Returning from a title must leave the focused result in place.
+            guard loadedTerm != q else { return }
+            loadedTerm = nil
             results = []
             issue = ""
             waiting = q.count >= 2
@@ -393,6 +409,7 @@ struct SearchView: View {
                 let matches = try await cue.search(q)
                 guard !Task.isCancelled, q == term else { return }
                 results = matches
+                loadedTerm = q
             } catch {
                 guard !Task.isCancelled, q == term else { return }
                 issue = error.localizedDescription

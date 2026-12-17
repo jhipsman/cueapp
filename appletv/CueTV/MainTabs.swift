@@ -16,6 +16,7 @@ struct MainTabs: View {
     @State private var menuReady = false
     @State private var ready: Page?
     @State private var pendingEntry: Page?
+    @State private var entry: UUID?
     @Namespace private var scope
     @Environment(\.resetFocus) private var resetFocus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -43,6 +44,7 @@ struct MainTabs: View {
                     .environment(\.pageReady, { [owner = page] in
                         if owner == page { ready = owner }
                     })
+                    .environment(\.pageEntry, entry)
                 // Open, the page dims behind the menu.
                 Look.background.opacity(menu != nil ? 0.35 : 0)
                     .ignoresSafeArea()
@@ -78,6 +80,7 @@ struct MainTabs: View {
             if launch || (pendingEntry == page && menu == page) { enterPage() }
         }
         .onChange(of: menu) { _, target in
+            if target != nil { entry = nil }
             if pendingEntry != target { pendingEntry = nil }
         }
         // Only preview a page if the highlight settles. Explicit choices
@@ -102,6 +105,7 @@ struct MainTabs: View {
     private func show(_ next: Page) {
         guard page != next else { return }
         pendingEntry = nil
+        entry = nil
         ready = nil
         backdrop = nil
         page = next
@@ -110,6 +114,7 @@ struct MainTabs: View {
     private func enterPage() {
         pendingEntry = nil
         guard enabled, nav.path.isEmpty, cue.playing == nil, cue.livePlaying == nil else { return }
+        entry = UUID()
         resetFocus(in: scope)
     }
 
