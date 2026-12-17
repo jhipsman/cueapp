@@ -1,5 +1,5 @@
 import { PartiesNow } from './party'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type WatchCard, type WatchHome, type WatchKind } from '../api'
 import Icon from '../components/Icon'
@@ -7,7 +7,7 @@ import SetupCard from './SetupCard'
 import { ReportNews } from './reports'
 import { Greeting, NetworkStrip, TopTen } from './browse'
 import { useDocumentTitle } from '../documentTitle'
-import { Ambient, epCode, playHref, Row, SpotlightContext, TitleMark, titleHref, useExtras, useTint } from './parts'
+import { Ambient, epCode, playHref, Row, SpotlightContext, TitleMark, titleHref, useExtras, useTint, warm } from './parts'
 import { Frames, PreviewVideo, useFrames, usePreview } from './living'
 import { tvRemote } from './tv'
 
@@ -20,8 +20,6 @@ import { tvRemote } from './tv'
 export default function Home({ only }: { only?: WatchKind }) {
   const [home, setHome] = useState<WatchHome | null>(null)
   const [error, setError] = useState('')
-  const [spot, setSpot] = useState<WatchCard | null>(null)
-  const spotTimer = useRef(0)
   const tv = tvRemote()
   useDocumentTitle(only === 'movie' ? 'Movies' : only === 'tv' ? 'Shows' : 'Watch')
 
@@ -40,16 +38,8 @@ export default function Home({ only }: { only?: WatchKind }) {
   // its stream is looked up now, so Play starts at once.
   const firstContinue = home?.rows.find((r) => r.key === 'continue')?.items[0]
   useEffect(() => {
-    if (firstContinue) void api.prefetchPlay(firstContinue.kind, firstContinue.tmdbId, firstContinue.season ?? 0, firstContinue.episode ?? 0)
+    if (firstContinue) warm(firstContinue)
   }, [firstContinue])
-
-  // The banner follows the highlight, a moment after it settles (moving
-  // quickly along a row doesn't redraw it for every poster passed).
-  const onSpot = useCallback((c: WatchCard) => {
-    window.clearTimeout(spotTimer.current)
-    spotTimer.current = window.setTimeout(() => setSpot(c), 140)
-  }, [])
-  useEffect(() => () => window.clearTimeout(spotTimer.current), [])
 
   if (error) {
     return (
@@ -73,37 +63,45 @@ export default function Home({ only }: { only?: WatchKind }) {
   if (only && hero?.kind !== only) {
     hero = rows.flatMap((r) => r.items).find((c) => c.backdropUrl && c.overview && !c.quiet && c.progress === undefined && !c.episode)
   }
-  const shown = (tv && spot) || hero
   // The Top 10 goes after Continue Watching and new episodes.
   const topAt = Math.max(0, rows.filter((r) => r.key === 'continue' || r.key === 'new-episodes' || r.key === 'out-now').length - 1)
 
   return (
+    <HomeLayout key={only ?? 'home'} tv={tv} hero={hero}>
+      {!only && <SetupCard />}
+      {!only && !tv && <Greeting home={home} />}
+      {/* The Films and Series homes: their own Top 10 first, then the networks. */}
+      {only && home.top10 && <TopTen lists={home.top10} only={only} />}
+      {only && !tv && home.top10 && <NetworkStrip kind={only} services={home.top10.map((l) => ({ key: l.key, name: l.name, logo: l.logo }))} />}
+      {!only && <ReportNews />}
+      {!only && <PartiesNow />}
+      {rows.map((r, i) => (
+        <Fragment key={r.key}>
+          <Row rowKey={r.key} title={r.title} items={r.items} wide={r.key === 'continue' || r.key === 'new-episodes'} />
+          {/* The Top 10 comes after what you're watching (or the first row). */}
+          {home.top10 && !only && i === topAt && <TopTen lists={home.top10} only={only} />}
+        </Fragment>
+      ))}
+      {rows.length === 0 && (
+        <p className="wx-dim" style={{ padding: '0 var(--wx-gutter)' }}>
+          Nothing to show yet. Cue needs its movie info key: the owner can add it in Settings.
+        </p>
+      )}
+    </HomeLayout>
+  )
+}
+
+// The selected title belongs to this tab. Updating the banner preserves
+// the same row elements, so React can skip the rest of the catalog.
+function HomeLayout({ hero, tv, children }: { hero?: WatchCard; tv: boolean; children: ReactNode }) {
+  const [spot, setSpot] = useState<WatchCard | null>(null)
+  const shown = (tv && spot) || hero
+  return (
     <div className={tv ? 'wx-tvhome' : 'wx-home'}>
-      {/* The banner's picture, soft and dark, glowing behind the page. */}
       {shown?.backdropUrl && <Ambient url={shown.backdropUrl} />}
       {shown && <Banner card={shown} featured={shown === hero} />}
       <div className="wx-rows" style={shown ? undefined : { marginTop: 90 }}>
-        {!only && <SetupCard />}
-        {!only && !tv && <Greeting home={home} />}
-        {/* The Films and Series homes: their own Top 10 first, then the networks. */}
-        {only && home.top10 && <TopTen lists={home.top10} only={only} />}
-        {only && !tv && home.top10 && <NetworkStrip kind={only} services={home.top10.map((l) => ({ key: l.key, name: l.name, logo: l.logo }))} />}
-        {!only && <ReportNews />}
-        {!only && <PartiesNow />}
-        <SpotlightContext.Provider value={tv ? onSpot : null}>
-          {rows.map((r, i) => (
-            <Fragment key={r.key}>
-              <Row rowKey={r.key} title={r.title} items={r.items} wide={r.key === 'continue' || r.key === 'new-episodes'} />
-              {/* The Top 10 comes after what you're watching (or the first row). */}
-              {home.top10 && !only && i === topAt && <TopTen lists={home.top10} only={only} />}
-            </Fragment>
-          ))}
-        </SpotlightContext.Provider>
-        {rows.length === 0 && (
-          <p className="wx-dim" style={{ padding: '0 var(--wx-gutter)' }}>
-            Nothing to show yet. Cue needs its movie info key: the owner can add it in Settings.
-          </p>
-        )}
+        <SpotlightContext.Provider value={tv ? setSpot : null}>{children}</SpotlightContext.Provider>
       </div>
     </div>
   )
@@ -126,10 +124,10 @@ function Banner({ card, featured }: { card: WatchCard; featured: boolean }) {
   useTint(ex?.colour)
   // Its own preview clip (cut from the title on the server); when there
   // can't be one, real frames from the title itself, moving gently.
-  const preview = usePreview(card, `${card.kind}-${card.tmdbId}-${card.season ?? 0}-${card.episode ?? 0}`)
+  const { ref: previewRef, ...preview } = usePreview(card, `${card.kind}-${card.tmdbId}-${card.season ?? 0}-${card.episode ?? 0}`)
   const frames = useFrames(card, preview.none)
   return (
-    <header className={`wx-hero${tvRemote() ? '' : ' full'}${preview.playing && !preview.over ? ' playing' : ''}${frames.length > 1 ? ' framing' : ''}`}>
+    <header ref={previewRef} className={`wx-hero${tvRemote() ? '' : ' full'}${preview.playing && !preview.over ? ' playing' : ''}${frames.length > 1 ? ' framing' : ''}`}>
       {card.backdropUrl && <div className="wx-hero-pic drift" key={card.backdropUrl} style={{ backgroundImage: `url(${card.backdropUrl})` }} />}
       {preview.src && <PreviewVideo key={preview.src} src={preview.src} onPlaying={preview.onPlaying} onEnded={preview.onEnded} playing={preview.playing} over={preview.over} />}
       {frames.length > 1 && <Frames urls={frames} />}

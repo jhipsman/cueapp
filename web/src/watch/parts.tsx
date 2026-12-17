@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useRef, useState, type PointerEve
 import { useNavigate } from 'react-router-dom'
 import { api, type WatchCard, type WatchExtras, type WatchRatings } from '../api'
 import Icon from '../components/Icon'
-import { CardPreview, trailersAllowed } from './living'
+import { ArtworkCache, tvArtwork } from './artwork'
+import { CardPreview } from './living'
+import { trailersAllowed } from './previewPolicy'
 import { tvRemote } from './tv'
 
 // Building blocks shared by the Watch pages.
@@ -38,13 +40,14 @@ const warmed = new Set<string>()
 
 // warm looks a Continue Watching card's stream up when it's pointed at
 // (hovered, or the TV's highlight lands on it), so Play starts at once.
-function warm(card: WatchCard) {
+export function warm(card: WatchCard) {
   const plays = card.progress !== undefined || !!card.episode
   if (!plays) return
   const key = `${card.kind}:${card.tmdbId}:${card.season ?? 0}:${card.episode ?? 0}`
   if (warmed.has(key)) return
+  if (warmed.size >= 256) warmed.delete(warmed.values().next().value!)
   warmed.add(key)
-  void api.prefetchPlay(card.kind, card.tmdbId, card.season ?? 0, card.episode ?? 0).catch(() => undefined)
+  void api.prefetchPlay(card.kind, card.tmdbId, card.season ?? 0, card.episode ?? 0)
 }
 
 // warmClip starts making a title's preview clip once the pointer or the
@@ -55,8 +58,9 @@ function warmClip(card: WatchCard) {
   if (!trailersAllowed()) return
   const key = `${card.kind}:${card.tmdbId}:${card.season ?? 0}:${card.episode ?? 0}`
   if (clipWarmed.has(key)) return
+  if (clipWarmed.size >= 256) clipWarmed.delete(clipWarmed.values().next().value!)
   clipWarmed.add(key)
-  void api.watchPreview(card.kind, card.tmdbId, card.season, card.episode).catch(() => undefined)
+  void api.watchPreview(card.kind, card.tmdbId, card.season, card.episode).catch(() => clipWarmed.delete(key))
 }
 
 export function epCode(season?: number, episode?: number): string {
@@ -74,9 +78,10 @@ export const SpotlightContext = createContext<((c: WatchCard) => void) | null>(n
 export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
   const navigate = useNavigate()
   const spotlight = useContext(SpotlightContext)
+  const tv = tvRemote()
   let img = wide ? card.backdropUrl || card.posterUrl : card.posterUrl
   // A TV's posters are small: a smaller picture loads and draws faster.
-  if (img && tvRemote()) img = img.replace('/t/p/w500/', '/t/p/w342/').replace('/t/p/w1280/', '/t/p/w780/')
+  if (img && tv) img = tvArtwork(img)
   // A card opens its page, Continue Watching and new episodes too: Resume
   // (or Play) is there, with the episodes, so nothing starts by surprise.
   const open = () => navigate(titleHref(card))
@@ -86,12 +91,37 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
   const [hot, setHot] = useState(false)
   const [resting, setResting] = useState(false)
   const restTimer = useRef(0)
-  const ex = useExtras(hot ? card : null)
   useEffect(() => () => window.clearTimeout(restTimer.current), [])
+  // The card owns the timer so moving to the menu or a button also cancels
+  // pending artwork, banner and stream work. Only wide cards need logos.
+  const highlight = (mouse: boolean) => {
+    window.clearTimeout(restTimer.current)
+    if (!wide && !tv) setHot(true)
+    const settle = tv ? 180 : 100
+    restTimer.current = window.setTimeout(() => {
+      if (!mouse) spotlight?.(card)
+      warm(card)
+      if (wide) setHot(true)
+      if (!tv && trailersAllowed()) {
+        restTimer.current = window.setTimeout(() => {
+          if (!trailersAllowed()) return
+          if (wide && mouse) setResting(true)
+          warmClip(card)
+        }, 1000 - settle)
+      }
+    }, settle)
+  }
+  const leave = () => {
+    window.clearTimeout(restTimer.current)
+    if (wide) {
+      setHot(false)
+      setResting(false)
+    }
+  }
   // The picture tilts toward the pointer, its glare following it (a mouse
   // only: touch screens have no pointer resting on a card).
   const tilt = (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.pointerType !== 'mouse') return
+    if (e.pointerType !== 'mouse' || tv || document.documentElement.classList.contains('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const r = e.currentTarget.querySelector('.wx-card-art')?.getBoundingClientRect()
     if (!r) return
     const x = (e.clientX - r.left) / r.width - 0.5
@@ -102,37 +132,24 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
   return (
     <button
       className={`wx-card${wide ? ' wide' : ''}`}
+      data-tv-focus={titleHref(card)}
       onClick={open}
       title={card.title}
-      onMouseEnter={() => {
-        warm(card)
-        setHot(true)
-        window.clearTimeout(restTimer.current)
-        restTimer.current = window.setTimeout(() => {
-          setResting(true)
-          warmClip(card)
-        }, 1000)
-      }}
+      onMouseEnter={() => { if (!tv) highlight(true) }}
       onPointerMove={tilt}
       onPointerLeave={(e) => {
+        if (tv) return
         e.currentTarget.style.removeProperty('--px')
         e.currentTarget.style.removeProperty('--py')
-        window.clearTimeout(restTimer.current)
-        setResting(false)
+        leave()
       }}
-      onFocus={() => {
-        warm(card)
-        setHot(true)
-        spotlight?.(card)
-        window.clearTimeout(restTimer.current)
-        restTimer.current = window.setTimeout(() => warmClip(card), 1000)
-      }}
-      onBlur={() => window.clearTimeout(restTimer.current)}
+      onFocus={() => highlight(false)}
+      onBlur={leave}
     >
       <span className="wx-card-art">
-        {img ? <img src={img} alt="" loading="lazy" /> : <span className="wx-card-fallback">{card.title}</span>}
+        {img ? <img src={img} alt="" loading="lazy" decoding="async" /> : <span className="wx-card-fallback">{card.title}</span>}
         {resting && wide && <CardPreview of={card} />}
-        {wide && ex?.logo && <img className="wx-card-logo" src={ex.logo} alt="" />}
+        {wide && hot && <CardLogo card={card} />}
         {wide && code && <span className="wx-chip">{code}</span>}
         {card.new && <span className="wx-card-new">New episode</span>}
         {card.outNow && <span className="wx-card-new">Out now</span>}
@@ -146,7 +163,7 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
             <span style={{ width: `${Math.round(card.progress * 100)}%` }} />
           </span>
         )}
-        {hot && !wide && !tvRemote() && <QuickActions card={card} />}
+        {hot && !wide && !tv && <QuickActions card={card} />}
       </span>
       <span className="wx-card-name">{card.title}</span>
       {wide && card.episodeTitle && <span className="wx-card-sub">{card.episodeTitle}</span>}
@@ -157,6 +174,11 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
       )}
     </button>
   )
+}
+
+function CardLogo({ card }: { card: WatchCard }) {
+  const logo = useLogo(card)
+  return logo ? <img className="wx-card-logo" src={logo} alt="" decoding="async" /> : null
 }
 
 // QuickActions: pointed at with a mouse, a poster shows Play, My List, a
@@ -237,6 +259,7 @@ function QuickActions({ card }: { card: WatchCard }) {
 // page takes on its colours (as Apple's TV app does). It cross-fades when
 // the picture changes.
 export function Ambient({ url }: { url: string }) {
+  if (document.documentElement.classList.contains('lite')) return null
   const small = url.replace(/\/t\/p\/w\d+\//, '/t/p/w300/')
   return (
     <div className="wx-ambient" aria-hidden="true">
@@ -247,40 +270,21 @@ export function Ambient({ url }: { url: string }) {
 
 // A title's logo, colour and trailer (WatchExtras), looked up once per title
 // and shared by every page.
-const extrasCache = new Map<string, WatchExtras | null>()
-const extrasWaiting = new Map<string, Promise<WatchExtras | null>>()
+const extrasCache = new ArtworkCache()
 
-function loadExtras(kind: WatchCard['kind'], tmdbId: number): Promise<WatchExtras | null> {
-  const key = `${kind}-${tmdbId}`
-  const had = extrasWaiting.get(key)
-  if (had) return had
-  const p = api
-    .watchExtras(kind, tmdbId)
-    .then((x) => x)
-    .catch(() => null)
-    .then((x) => {
-      extrasCache.set(key, x)
-      return x
-    })
-  extrasWaiting.set(key, p)
-  return p
-}
-
-// useExtras gives a title's extras once they're known (undefined until
-// then, null when they couldn't be had). Pass null to ask for nothing.
+// Show only the current title's artwork. Keep a mounted view's result even
+// after a long browsing session evicts the cache entry.
 export function useExtras(card: { kind: WatchCard['kind']; tmdbId: number } | null | undefined): WatchExtras | null | undefined {
-  const key = card ? `${card.kind}-${card.tmdbId}` : ''
-  const [, bump] = useState(0)
+  const kind = card?.kind
+  const id = card?.tmdbId
+  const key = `${kind}-${id}`
+  const [result, setResult] = useState<{ key: string; value: WatchExtras | null }>()
   useEffect(() => {
-    if (!card || extrasCache.has(key)) return
-    let live = true
-    void loadExtras(card.kind, card.tmdbId).then(() => live && bump((n) => n + 1))
-    return () => {
-      live = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return card ? extrasCache.get(key) : undefined
+    if (!kind || id === undefined) return
+    return extrasCache.subscribe(key, (signal) => api.watchExtras(kind, id, signal), (value) => setResult({ key, value }))
+  }, [key, kind, id])
+  if (!card) return undefined
+  return result?.key === key ? result.value : extrasCache.peek(key)
 }
 
 export function useLogo(card: { kind: WatchCard['kind']; tmdbId: number; logoUrl?: string } | null | undefined): string | undefined {
@@ -315,11 +319,12 @@ export function Row({ title, items, wide, rowKey }: { title: string; items: Watc
   const strip = useRef<HTMLDivElement>(null)
   const scroll = (dir: number) => {
     const el = strip.current
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' })
+    const instant = document.documentElement.classList.contains('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: instant ? 'auto' : 'smooth' })
   }
   if (items.length === 0) return null
   return (
-    <section className="wx-row" data-row={rowKey}>
+    <section className="wx-row" data-row={rowKey} data-tv-row={rowKey || title}>
       <h2>{title}</h2>
       <div className="wx-row-strip">
         <button className="wx-row-arrow left" onClick={() => scroll(-1)} aria-label={`Scroll ${title} left`}>

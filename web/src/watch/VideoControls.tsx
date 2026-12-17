@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Icon from '../components/Icon'
+import { controlVideo, playbackKey } from './vodPlayback'
 
 // The player's controls, Netflix style, over a <video>: a back arrow, the
 // time bar with what's loaded, play, 10 seconds back and forward, volume,
@@ -26,6 +27,7 @@ interface Props {
   subtitle?: string
   onBack: () => void
   live?: boolean
+  interrupted?: boolean
   // Live TV the server keeps a while: it can pause, go back and catch up
   // (the bar is what's kept, and LIVE goes back to now).
   dvr?: boolean
@@ -86,7 +88,7 @@ function Skip({ back }: { back?: boolean }) {
   )
 }
 
-export default function VideoControls({ video, title, subtitle, onBack, live, dvr, note, actions, menu, timeline, captions, thumbs }: Props) {
+export default function VideoControls({ video, title, subtitle, onBack, live, dvr, note, actions, menu, timeline, captions, thumbs, interrupted }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -95,7 +97,8 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
   const [loaded, setLoaded] = useState(0)
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
-  const [waiting, setWaiting] = useState(true)
+  const [buffering, setWaiting] = useState(true)
+  const waiting = buffering && !interrupted
   const [full, setFull] = useState(false)
   const [idle, setIdle] = useState(false)
   const [open, setOpen] = useState<'menu' | 'speed' | 'cc' | null>(null)
@@ -158,8 +161,12 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
       let end = 0
       for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 1) end = Math.max(end, b.end(i))
       setLoaded(end)
-      const sk = v.seekable
-      setWin(sk.length > 0 ? { start: sk.start(0), end: sk.end(sk.length - 1) } : { start: 0, end: 0 })
+      if (live && dvr) {
+        const sk = v.seekable
+        const start = sk.length ? sk.start(0) : 0
+        const end = sk.length ? sk.end(sk.length - 1) : 0
+        setWin((old) => old.start === start && old.end === end ? old : { start, end })
+      }
     }
     const wait = () => setWaiting(true)
     const go = () => {
@@ -171,6 +178,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
     v.addEventListener('waiting', wait)
     v.addEventListener('playing', go)
     v.addEventListener('canplay', go)
+    v.addEventListener('error', go)
     sync()
     // A video that was already playing (Live TV's window going full
     // screen) sends no "playing" again.
@@ -180,8 +188,9 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
       v.removeEventListener('waiting', wait)
       v.removeEventListener('playing', go)
       v.removeEventListener('canplay', go)
+      v.removeEventListener('error', go)
     }
-  }, [video])
+  }, [video, live, dvr])
 
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement !== null)
@@ -199,23 +208,25 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
     wake()
     return () => clearTimeout(idleTimer.current)
   }, [wake])
-  const hidden = idle && playing && open === null && !dragging
+  const hidden = idle && playing && open === null && !dragging && !interrupted
 
-  const toggle = useCallback(() => {
+  const command = useCallback((action: 'play' | 'pause' | 'toggle') => {
     if (!video) return
-    if (video.paused) void video.play().catch(() => undefined)
-    else video.pause()
-    setFlash((f) => ({ kind: video.paused ? 'pause' : 'play', n: (f?.n ?? 0) + 1 }))
+    const kind = controlVideo(video, action)
+    if (kind) setFlash((f) => ({ kind, n: (f?.n ?? 0) + 1 }))
   }, [video])
+  const toggle = () => command('toggle')
 
   const skip = useCallback(
     (sec: number) => {
       if (!video || (live && !shifting)) return
-      jump(Math.max(0, Math.min(offset + video.currentTime + sec, (timeline ? timeline.duration : video.duration || 0) - 1)))
+      // jump() takes a position relative to the start of the DVR window.
+      if (shifting) jump(video.currentTime - win.start + sec)
+      else jump(Math.max(0, Math.min(offset + video.currentTime + sec, (timeline ? timeline.duration : video.duration || 0) - 1)))
       setFlash((f) => ({ kind: sec < 0 ? 'back' : 'fwd', n: (f?.n ?? 0) + 1 }))
       wake()
     },
-    [video, live, shifting, wake, jump, offset, timeline],
+    [video, live, shifting, win.start, wake, jump, offset, timeline],
   )
 
   const fullscreen = useCallback(() => {
@@ -240,18 +251,61 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
     [video],
   )
 
+  const closeMenu = useCallback(() => {
+    root.current?.querySelector<HTMLButtonElement>('.vx-pop-wrap > button[aria-expanded="true"]')?.focus()
+    setOpen(null)
+  }, [])
+
+  // The menu gets Escape before either the live or VOD page leaves playback.
+  useEffect(() => {
+    if (!open) return
+    const menu = root.current?.querySelector('.vx-pop')
+    const active = menu?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)')
+    const first = menu?.querySelector<HTMLElement>('button:not(:disabled), a[href]')
+    ;(active ?? first)?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!menu?.contains(document.activeElement)) return
+        const items = Array.from(menu.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'))
+        const i = items.findIndex((it) => it === document.activeElement)
+        if (i === -1) return
+        e.preventDefault()
+        e.stopPropagation()
+        items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus()
+        return
+      }
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      closeMenu()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, closeMenu])
+
   // Keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!video || e.ctrlKey || e.metaKey || e.altKey) return
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (!video || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      if (tag === 'INPUT' && (target as HTMLInputElement).type !== 'range') return
+      const key = playbackKey(e.key, e.keyCode)
+      if (key) {
+        e.preventDefault()
+        if (!e.repeat) command(key)
+        wake()
+        return
+      }
+      if (tag === 'INPUT' || open || (e.key === ' ' && tag === 'BUTTON')) return
       let handled = true
       switch (e.key) {
         case ' ':
         case 'k':
         case 'K':
-          toggle()
+          if (!e.repeat) command('toggle')
           break
         case 'ArrowLeft':
           if (live && !shifting) handled = false
@@ -287,7 +341,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [video, live, shifting, toggle, skip, setVol, fullscreen, wake])
+  }, [video, live, shifting, open, command, skip, setVol, fullscreen, wake])
 
   // The time bar: click or drag to jump.
   const fraction = (clientX: number) => {
@@ -354,6 +408,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
   return (
     <div
       ref={root}
+      onFocusCapture={wake}
       className={`vx${hidden ? ' vx-hidden' : ''}`}
       onPointerMove={(e) => {
         if (e.pointerType !== 'touch') wake()
@@ -396,6 +451,10 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
               onPointerDown={onBarDown}
               onPointerMove={onBarMove}
               onPointerUp={onBarUp}
+              onPointerCancel={() => {
+                setDragging(false)
+                setHover(null)
+              }}
               onPointerLeave={() => !dragging && setHover(null)}
               role="slider"
               aria-label="Time"
@@ -500,7 +559,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
                         className={it.checked ? 'on' : ''}
                         disabled={it.disabled}
                         onClick={() => {
-                          setOpen(null)
+                          closeMenu()
                           it.onClick?.()
                         }}
                       >
@@ -526,7 +585,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
                           key={it.label}
                           role="menuitem"
                           href={it.href}
-                          onClick={() => setOpen(null)}
+                          onClick={closeMenu}
                           {...(it.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer', download: '' } : {})}
                         >
                           {it.label}
@@ -538,7 +597,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
                           role="menuitem"
                           disabled={it.disabled}
                           onClick={() => {
-                            setOpen(null)
+                            closeMenu()
                             it.onClick?.()
                           }}
                         >
@@ -567,7 +626,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
                         className={speed === s ? 'on' : ''}
                         onClick={() => {
                           if (video) media.speed(video, s)
-                          setOpen(null)
+                          closeMenu()
                         }}
                       >
                         {s === 1 ? '1x (normal)' : `${s}x`}

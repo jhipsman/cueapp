@@ -4,7 +4,7 @@
 
 import { noteBusy, noteFine, startRead } from './busyState'
 import { outsideService, slowServiceMessage } from './outsideService'
-import { signalFor } from './requestSignal'
+import { releaseSignal, signalFor } from './requestSignal'
 import type { Diagnostics } from './supportReport'
 import type { ProblemCounts, ProblemList } from './problemsView'
 import type { Crash, CrashList } from './crashReport'
@@ -65,13 +65,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const endRead = isRead && !service ? startRead() : undefined
   let res: Response
   let text: string
+  const signal = signalFor(init?.signal, isRead ? READ_TIMEOUT_MS : undefined)
   try {
     res = await fetch(BASE + path, {
       credentials: 'include',
       cache: 'no-store',
       ...init,
       headers: requestHeaders(!!init?.body),
-      signal: signalFor(init?.signal, isRead ? READ_TIMEOUT_MS : undefined),
+      signal,
     })
     text = await res.text()
   } catch (e) {
@@ -86,6 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (e instanceof TypeError) throw new ApiError(0, NO_ANSWER_MESSAGE)
     throw e
   } finally {
+    releaseSignal(signal)
     endRead?.()
   }
   let data: { error?: string; busy?: boolean } | null = null
@@ -2602,9 +2604,10 @@ export const api = {
   // web: a browser is playing it (not the TV app), so versions with sound a
   // browser can play come first.
   // party: in a watch party, its code (everyone gets the party's version).
-  playTMDB: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, option = 1, fresh = false, web = false, party = '') =>
-    get<PlayAnswer>(
+  playTMDB: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, option = 1, fresh = false, web = false, party = '', signal?: AbortSignal) =>
+    request<PlayAnswer>(
       `/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?option=${option}${fresh ? '&fresh=1' : ''}${web ? `&client=web${safari() ? '&safari=1' : ''}` : ''}${party ? `&party=${encodeURIComponent(party)}` : ''}`,
+      { signal },
     ),
   // Get it ready: a new release not in Premiumize's cloud yet, fetched there
   // (POST starts it; GET says how it's going).
@@ -2632,10 +2635,11 @@ export const api = {
     post<void>('/watch/skips/learn', b),
   watchNext: (tmdbId: number, season: number, episode: number) =>
     get<WatchEpisode>(`/watch/tv/${tmdbId}/next?season=${season}&episode=${episode}`),
-  watchProgress: (kind: WatchKind, tmdbId: number, season = 0, episode = 0) =>
-    get<{ position: number; duration: number; finished: boolean }>(`/watch/progress/${kind}/${tmdbId}?season=${season}&episode=${episode}`),
+  watchProgress: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, signal?: AbortSignal) =>
+    request<{ position: number; duration: number; finished: boolean }>(`/watch/progress/${kind}/${tmdbId}?season=${season}&episode=${episode}`, { signal }),
   saveWatchProgress: (body: { kind: WatchKind; tmdbId: number; season?: number; episode?: number; position: number; duration: number }) =>
-    put<null>('/watch/progress', body),
+    // A checkpoint may be the last request before a page is discarded.
+    request<null>('/watch/progress', { method: 'PUT', body: JSON.stringify(body), keepalive: true }),
   forgetWatchProgress: (kind: WatchKind, tmdbId: number) => del<null>(`/watch/progress/${kind}/${tmdbId}`),
   // One episode marked watched (saved as played to its end) or not watched again.
   setEpisodeWatched: (tmdbId: number, season: number, episode: number, runtimeMin: number | undefined, on: boolean) => {
@@ -2743,12 +2747,12 @@ export const api = {
   liveSearch: (q: string) => get<{ hits: LiveHit[]; guideReady?: boolean }>(`/live/search?q=${encodeURIComponent(q)}`),
   // The server's copy of a live channel, for pausing and going back
   // (viewer: this player's own id, so changing channel stops the old copy).
-  liveTimeshift: (path: string, viewer: string) =>
-    get<{ url: string; minutes: number }>(`${path.replace(/^\/api/, '')}?v=${encodeURIComponent(viewer)}`),
+  liveTimeshift: (path: string, viewer: string, signal?: AbortSignal) =>
+    request<{ url: string; minutes: number }>(`${path.replace(/^\/api/, '')}?v=${encodeURIComponent(viewer)}`, { signal }),
   leaveTimeshift: (viewer: string) => del<null>(`/live/timeshift?v=${encodeURIComponent(viewer)}`),
   saveTimeshift: (minutes: number) => put<{ minutes: number; available: boolean }>('/settings/iptv/timeshift', { minutes }),
-  liveCatchup: (id: string, start: number, stop: number) =>
-    get<LivePlay>(`/live/catchup/${encodeURIComponent(id)}?start=${Math.floor(start / 1000)}&stop=${Math.floor(stop / 1000)}`),
+  liveCatchup: (id: string, start: number, stop: number, signal?: AbortSignal) =>
+    request<LivePlay>(`/live/catchup/${encodeURIComponent(id)}?start=${Math.floor(start / 1000)}&stop=${Math.floor(stop / 1000)}`, { signal }),
   liveReminders: () => get<LiveReminder[]>('/live/reminders'),
   liveRecordings: () => get<LiveRecording[]>('/live/recordings'),
   addLiveRecording: (r: { channelId: string; start: string; stop: string; title: string; earlyMin?: number; lateMin?: number }) =>
@@ -2769,7 +2773,7 @@ export const api = {
   addLiveReminder: (r: { channelId: string; start: string; stop: string; title: string; switch?: boolean }) => put<null>('/live/reminders', r),
   removeLiveReminder: (channelId: string, start: string) =>
     del<null>(`/live/reminders?channel=${encodeURIComponent(channelId)}&start=${encodeURIComponent(new Date(start).toISOString().replace(/\.\d{3}Z$/, 'Z'))}`),
-  livePlay: (id: string) => get<LivePlay>(`/live/play/${encodeURIComponent(id)}`),
+  livePlay: (id: string, signal?: AbortSignal) => request<LivePlay>(`/live/play/${encodeURIComponent(id)}`, { signal }),
   getIPTV: () => get<IPTVSettings>('/settings/iptv'),
   // Live TV, this profile's own: lists, names, the front's picks.
   livePicks: () => get<{ tonight: LiveHit[]; forYou: LiveHit[] }>(`/live/picks?tz=${-new Date().getTimezoneOffset()}`),
@@ -2788,13 +2792,13 @@ export const api = {
   // Where a conversion asked to start at t really begins (a copied picture
   // starts at the keyframe before t, the sound with it). stream is the
   // conversion's address (stream or HLS).
-  convertStart: (stream: string, t: number) => {
+  convertStart: (stream: string, t: number, signal?: AbortSignal) => {
     const q = stream.includes('?') ? stream.slice(stream.indexOf('?') + 1) : ''
     const hls = stream.includes('/convert/hls') ? '&hls=1' : ''
-    return get<{ start: number }>(`/play/convert/start?${q}&t=${t.toFixed(2)}${hls}`).then((r) => r.start)
+    return request<{ start: number }>(`/play/convert/start?${q}&t=${t.toFixed(2)}${hls}`, { signal }).then((r) => r.start)
   },
-  convertProbe: (token: string) =>
-    get<{ duration: number; copyVideo: boolean; stream: string; hls: string; hevc?: boolean }>(`/play/convert?u=${encodeURIComponent(token)}`)
+  convertProbe: (token: string, signal?: AbortSignal) =>
+    request<{ duration: number; copyVideo: boolean; stream: string; hls: string; hevc?: boolean }>(`/play/convert?u=${encodeURIComponent(token)}`, { signal })
       // Safari plays a stream being made only as HLS, and plays HEVC itself
       // (so that picture is copied, not remade).
       .then((p) => (safari() ? { ...p, stream: p.hls, copyVideo: p.copyVideo || !!p.hevc } : p)),
@@ -2804,13 +2808,14 @@ export const api = {
   getYouTube: () => get<{ set: boolean }>('/settings/youtube'),
   putYouTube: (apiKey: string) => put<{ set: boolean }>('/settings/youtube', { apiKey }),
   watchLogo: (kind: 'movie' | 'tv', tmdbId: number) => get<{ url: string }>(`/watch/logo/${kind}/${tmdbId}`),
-  watchExtras: (kind: 'movie' | 'tv', tmdbId: number) => get<WatchExtras>(`/watch/extras/${kind}/${tmdbId}`),
+  watchExtras: (kind: 'movie' | 'tv', tmdbId: number, signal?: AbortSignal) => request<WatchExtras>(`/watch/extras/${kind}/${tmdbId}`, { signal }),
   watchYear: (year?: number) => get<WatchYear>(`/watch/year${year ? `?year=${year}` : ''}`),
   // A title's preview clip: its address once made, or pending (ask again
   // shortly), or none. ready=true only looks (nothing is made).
-  watchPreview: (kind: WatchKind, tmdbId: number, season?: number, episode?: number, ready?: boolean) =>
-    get<{ url?: string; pending?: boolean; none?: boolean }>(
+  watchPreview: (kind: WatchKind, tmdbId: number, season?: number, episode?: number, ready?: boolean, signal?: AbortSignal) =>
+    request<{ url?: string; pending?: boolean; none?: boolean }>(
       `/watch/preview/${kind}/${tmdbId}?${new URLSearchParams({ season: String(season ?? 1), episode: String(episode ?? 1), ...(ready ? { ready: '1' } : {}) })}`,
+      { signal },
     ),
   // Searching on the TV from a phone (the TV's Search shows the code).
   // A TV's sign-in code, confirmed from this (signed-in) phone: the TV is signed in as this account.

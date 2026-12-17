@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { api, type WatchCard } from '../api'
 import { epCode, TitleMark, useExtras, useTint } from './parts'
+import { useSuspendPreviews } from './previewPolicy'
 
 // Screensaver: left alone on Watch for a few minutes, Cue drifts through the
 // household's own titles full screen, each picture slowly moving, with its
@@ -70,13 +71,13 @@ function playerPage(path: string): boolean {
   return /\/(play|recording)\//.test(path) || path.includes('/live/play/')
 }
 function videoPlaying(): boolean {
-  const v = document.querySelector('video')
-  return !!v && !v.paused && !v.ended
+  return Array.from(document.querySelectorAll('video')).some((v) => !v.paused && !v.ended)
 }
 
 export default function Screensaver() {
   const { pathname } = useLocation()
   const [on, setOn] = useState(false)
+  useSuspendPreviews(on)
   const [slides, setSlides] = useState<Slide[]>([])
   const [index, setIndex] = useState(0)
   // Where it shows: over the page, or inside the full-screen player (nothing
@@ -87,17 +88,23 @@ export default function Screensaver() {
   // Watching for the household to leave the screen alone.
   useEffect(() => {
     if (!allowedHere()) return
-    const player = playerPage(pathname)
+    const player = playerPage(pathname) || pathname === '/watch/live'
+    let generation = 0
+    const busy = () => !!document.fullscreenElement && !player ||
+      player && (videoPlaying() || !document.querySelector('video'))
     const arm = () => {
+      const requested = ++generation
       window.clearTimeout(timer.current)
+      if (document.hidden) return
       timer.current = window.setTimeout(() => {
-        if (document.hidden) return arm()
-        // A player: only while its video is paused. Elsewhere, not over
-        // something full screen.
-        if (player ? videoPlaying() || !document.querySelector('video') : document.fullscreenElement) return arm()
+        if (busy()) return arm()
         api
           .watchHome()
           .then((h) => {
+            // A keypress, resumed playback or a route change while the
+            // catalog was loading makes this idle check obsolete.
+            if (requested !== generation || document.hidden) return
+            if (busy()) return arm()
             const s = slidesFrom(h.rows)
             if (s.length < 2) return
             setSlides(s)
@@ -109,9 +116,16 @@ export default function Screensaver() {
       }, IDLE_MS)
     }
     const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const
+    const reset = () => {
+      setOn(false)
+      arm()
+    }
     events.forEach((e) => window.addEventListener(e, arm, { passive: true }))
-    arm()
+    document.addEventListener('visibilitychange', reset)
+    reset()
     return () => {
+      generation++
+      document.removeEventListener('visibilitychange', reset)
       window.clearTimeout(timer.current)
       events.forEach((e) => window.removeEventListener(e, arm))
     }

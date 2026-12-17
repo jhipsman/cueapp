@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api'
-import { setPreviewsOn } from './living'
+import { setPreviewsOn } from './previewPolicy'
 
 // The account's own settings (Settings > Playback and the tour), kept on
 // the server so they follow it to every device. A copy in this browser

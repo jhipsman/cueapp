@@ -33,33 +33,65 @@ import { useAuth } from '../AuthContext'
 import AllMenu from './AllMenu'
 import BrowsePage, { BrowseListPage, BrowseServicePage } from './BrowsePage'
 import { SportsPage } from './SportsHub'
-import AskPage from './AskPage'
+import AskPage, { AskSession } from './AskPage'
 import TopPage from './TopPage'
 import PersonPage from './PersonPage'
 import ReportsPage, { useOpenReports } from './reports'
 import { api, isAdmin } from '../api'
-import { installTVNavigation, onTV, refocusSoon, tvRemote } from './tv'
+import { backKey, installTVNavigation, onTV, reducedMotion, refocusSoon, tvRemote } from './tv'
+import { useWatchMenu } from './useWatchMenu'
+import { useSuspendPreviews } from './previewPolicy'
 import './watch.css'
 
 // Watch: the streaming side of Cue. Browse anything TMDB knows, press
 // Play, and it streams from Premiumize. It has no Cue sidebar: the
 // library manager is one click away ("Manage").
 export default function WatchApp() {
+  const lastRoute = useRef<string | null>(null)
   useEffect(() => {
     document.documentElement.classList.add('watch-mode')
     applyTheme(savedTheme()) // the colors last used here, until the profile loads
     const stopTV = installTVNavigation() // the remote's arrows, in the TV app
     return () => {
       document.documentElement.classList.remove('watch-mode')
+      lastRoute.current = null
       stopTV()
     }
   }, [])
   const location = useLocation()
-  useEffect(() => refocusSoon(), [location.pathname])
+  const navigate = useNavigate()
+  const how = useNavigationType()
+  const route = location.pathname + location.search
+  useEffect(() => {
+    // Opening or closing a menu keeps this route. Let its own focus handoff
+    // finish without running the page restoration again.
+    if (lastRoute.current !== route) refocusSoon(how === 'POP')
+    lastRoute.current = route
+  }, [route, how])
+  useEffect(() => {
+    if (!tvRemote()) return
+    function onKey(e: KeyboardEvent) {
+      if (!backKey(e) || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
+      // Player, dialog and editing keys are owned by those surfaces. Keep
+      // browser Back native outside the TV shell, including keyboard shortcuts.
+      if (!document.querySelector('.wx-view') || document.fullscreenElement ||
+          document.querySelector('[role="dialog"], dialog[open], .wx-live-preview.is-full, .vx-pop')) return
+      if (document.activeElement?.matches('textarea, input, select, [contenteditable="true"]')) return
+      const path = location.pathname
+      if (path === '/watch' || path === '/watch/') return
+      e.preventDefault()
+      if (e.repeat) return
+      if (window.history.state?.idx > 0) navigate(-1)
+      else navigate(path.startsWith('/watch/browse/') ? '/watch/browse' : path === '/watch/ask' ? '/watch/search' : '/watch', { replace: true })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [location.pathname, navigate])
 
   return (
     <div className="wx">
       <ProfilesProvider>
+        <AskSession>
         <AccountPrefsProvider>
         <RemindersProvider>
         <ProfileGate />
@@ -116,13 +148,11 @@ export default function WatchApp() {
         </Routes>
         </RemindersProvider>
         </AccountPrefsProvider>
+        </AskSession>
       </ProfilesProvider>
     </div>
   )
 }
-
-// The page's first showing (a fresh load counts as going "back" otherwise).
-const freshLoad = { current: true }
 
 // SectionView plays a short fade-and-rise each time the section changes
 // (Home, Shows, Movies, Live TV, a title...), as the TV apps do, without
@@ -131,15 +161,17 @@ function SectionView({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const how = useNavigationType()
   const box = useRef<HTMLDivElement>(null)
+  const previous = useRef<string | null>(null)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
-    const back = how === 'POP' && !freshLoad.current // a fresh load is a "POP" too
-    freshLoad.current = false
+    if (!el || previous.current === pathname) return
+    const back = how === 'POP' && previous.current !== null // a fresh load is a "POP" too
+    previous.current = pathname
     // Back: the page you came from slides back in from the left. Opening a
     // title: it grows into place. Another section: a soft rise.
     const anim = back ? 'wx-view-back' : /\/(movie|tv)\/\d+/.test(pathname) ? 'wx-view-open' : 'wx-view-in'
     el.classList.remove('wx-view-in', 'wx-view-back', 'wx-view-open')
+    if (reducedMotion()) return
     void el.offsetWidth // restart the animation
     el.classList.add(anim)
   }, [pathname, how])
@@ -170,27 +202,9 @@ function ProfileMenu() {
   const admin = isAdmin(user) // a family member's own account sees only its own name and password
   const { streamingOnly } = useModules()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-  const wrap = useRef<HTMLDivElement>(null)
+  const { open, trigger, panel, toggle, go } = useWatchMenu('profile')
+  useSuspendPreviews(open)
   const waiting = useOpenReports(!!active?.main && admin)
-  // Closes on Escape (focus back on the avatar) or a click anywhere else.
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setOpen(false)
-      wrap.current?.querySelector<HTMLButtonElement>('.wx-menu-button')?.focus()
-    }
-    const onDown = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('pointerdown', onDown)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onDown)
-    }
-  }, [open])
   // Signs this browser out of the account (back to the front page).
   const signOut = async () => {
     try {
@@ -205,25 +219,25 @@ function ProfileMenu() {
   const owner = active.main
   const multi = (data?.profiles.length ?? 0) > 1
   return (
-    <div className="wx-menu" ref={wrap}>
-      <button className="wx-menu-button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Profile: ${active.name}`}>
+    <div className="wx-menu">
+      <button className="wx-menu-button" ref={trigger} onClick={toggle} aria-haspopup="dialog" aria-expanded={open} aria-label={`Profile: ${active.name}`}>
         <Avatar profile={active} size={34} />
         {waiting > 0 && <span className="wx-menu-badge" aria-label={`${waiting} reports waiting`}>{waiting}</span>}
       </button>
       {open && (
-        <div className="wx-menu-list">
+        <div className="wx-menu-list" ref={panel} data-tv-menu role="dialog" aria-label="Profile">
           <div className="wx-menu-who">
             <Avatar profile={active} size={28} /> {active.name}
           </div>
-          {multi && <button onClick={() => navigate('/watch/who')}>Switch profile</button>}
-          {!tvRemote() && <button onClick={() => navigate('/watch/tv-remote')}>TV remote</button>}
-          <button onClick={() => navigate('/watch/settings')}>Settings</button>
-          {owner && <button onClick={() => navigate('/watch/profiles')}>Manage profiles</button>}
-          <button onClick={() => navigate('/watch/reports')}>
+          {multi && <button onClick={() => go('/watch/who')}>Switch profile</button>}
+          {!tvRemote() && <button onClick={() => go('/watch/tv-remote')}>TV remote</button>}
+          <button onClick={() => go('/watch/settings')}>Settings</button>
+          {owner && <button onClick={() => go('/watch/profiles')}>Manage profiles</button>}
+          <button onClick={() => go('/watch/reports')}>
             Reports{waiting > 0 ? ` (${waiting})` : ''}
           </button>
           {onTV() && <button onClick={() => window.CueTV?.changeServer()}>Change server</button>}
-          {owner && admin && <button onClick={() => navigate(streamingOnly ? '/settings/streaming' : '/')}>{streamingOnly ? 'Server settings' : 'Server and library'}</button>}
+          {owner && admin && <button onClick={() => go(streamingOnly ? '/settings/streaming' : '/')}>{streamingOnly ? 'Server settings' : 'Server and library'}</button>}
           <button onClick={() => void signOut()}>Sign out</button>
         </div>
       )}
@@ -235,10 +249,10 @@ function ProfileMenu() {
 // (the top bar keeps only the logo, search and the profile).
 function PhoneTabs() {
   const liveTV = useProfiles().data?.liveTV ?? false
-  const [more, setMore] = useState(false)
+  const { open, trigger, panel, toggle, go } = useWatchMenu('sheet')
   return (
     <>
-    {more && <AllMenu sheet onClose={() => setMore(false)} />}
+    {open && <AllMenu sheet panel={panel} go={go} />}
     <nav className="wx-tabs glass" aria-label="Sections">
       <NavLink to="/watch" end>
         <Icon name="grid" size={20} />
@@ -262,7 +276,7 @@ function PhoneTabs() {
         <Icon name="compass" size={20} />
         Browse
       </NavLink>
-      <button className={more ? 'active' : ''} onClick={() => setMore((m) => !m)} aria-expanded={more}>
+      <button className={open ? 'active' : ''} ref={trigger} onClick={toggle} aria-haspopup="dialog" aria-expanded={open}>
         <Icon name="menu" size={20} />
         More
       </button>
@@ -277,8 +291,12 @@ function TopBar() {
   const [params] = useSearchParams()
   const [solid, setSolid] = useState(false)
   const liveTV = useProfiles().data?.liveTV ?? false
-  const [q, setQ] = useState(location.pathname.endsWith('/search') ? (params.get('q') ?? '') : '')
-  const [more, setMore] = useState(false)
+  const onSearch = location.pathname.endsWith('/search')
+  const term = onSearch ? (params.get('q') ?? '') : ''
+  const [draft, setDraft] = useState<{ key: string; value: string } | null>(null)
+  if (draft && draft.key !== location.key) setDraft(null)
+  const q = draft?.value ?? term
+  const { open, trigger, panel, toggle, go } = useWatchMenu('more')
 
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > 40)
@@ -287,26 +305,19 @@ function TopBar() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // Search as you type, after a short pause. Emptied, the box goes back to
-  // the genres (Search with nothing typed).
-  const typed = useRef(false)
-  useEffect(() => {
-    const term = q.trim()
-    const onSearch = location.pathname.endsWith('/search')
-    if (!term) {
-      if (onSearch && typed.current) navigate('/watch/search', { replace: true })
-      return
-    }
-    typed.current = true
-    const t = setTimeout(() => navigate(`/watch/search?q=${encodeURIComponent(term)}`, { replace: onSearch }), 350)
-    return () => clearTimeout(t)
-    // Only the typed text should start a search.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q])
+  // A pending query must never reopen Search after Back or an Ask selection.
+  // The URL is authoritative when returning to a previous set of results.
+  const pending = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(pending.current), [location.key])
+  function search(value: string) {
+    window.clearTimeout(pending.current)
+    const query = value.trim()
+    navigate(query ? `/watch/search?q=${encodeURIComponent(query)}` : '/watch/search', { replace: onSearch })
+  }
 
   return (
     <nav className={`wx-nav${solid ? ' solid glass' : ''}`}>
-      <Link to="/watch" className="wx-brand" aria-label="Cue home">
+      <Link to="/watch" className="wx-brand" data-tv-focus="brand" aria-label="Cue home">
         <CueWordmark />
       </Link>
       <div className="wx-links">
@@ -319,10 +330,10 @@ function TopBar() {
         {liveTV && <NavLink to="/watch/live">Live TV</NavLink>}
         <NavLink to="/watch/browse">Browse</NavLink>
         <span className="wx-more-wrap">
-          <button className="wx-more" onClick={() => setMore((m) => !m)} aria-expanded={more}>
+          <button className="wx-more" ref={trigger} onClick={toggle} aria-haspopup="dialog" aria-expanded={open}>
             More <Icon name="chevron-down" size={14} />
           </button>
-          {more && <AllMenu onClose={() => setMore(false)} />}
+          {open && <AllMenu panel={panel} go={go} />}
         </span>
       </div>
       <div className="wx-nav-right">
@@ -333,8 +344,17 @@ function TopBar() {
           <Icon name="search" size={16} />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onFocus={() => !location.pathname.endsWith('/search') && navigate('/watch/search')}
+            onChange={(e) => {
+              const value = e.target.value
+              setDraft({ key: location.key, value })
+              window.clearTimeout(pending.current)
+              pending.current = window.setTimeout(() => search(value), 350)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) search(q)
+            }}
+            onFocus={() => !onSearch && !tvRemote() && navigate('/watch/search')}
+            onClick={() => !onSearch && tvRemote() && navigate('/watch/search')}
             placeholder="Titles, people, genres"
             aria-label="Search"
           />

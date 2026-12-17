@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type LiveChannel, type LivePlay } from '../api'
+import { liteOn } from '../lite'
+import { visibleTiles } from './liveSession'
 import Icon from '../components/Icon'
 import ChannelLogo from './ChannelLogo'
 import { useLiveStream } from './liveStream'
+import { backKey } from './tv'
 
 // Multiview: two or four channels at once, filling the screen. One has the
 // sound (marked, with its border lit); clicking another gives it the sound.
@@ -31,23 +34,17 @@ function Tile({
   const [problem, setProblem] = useState('')
   const id = channel?.id ?? ''
   useEffect(() => {
-    setPlay(null)
-    setProblem('')
     if (!id) return
-    let current = true
+    const controller = new AbortController()
+    const { signal } = controller
     api
-      .livePlay(id)
-      .then((p) => current && setPlay(p))
-      .catch((e) => current && setProblem(e instanceof Error ? e.message : String(e)))
-    return () => {
-      current = false
-    }
+      .livePlay(id, signal)
+      .then((p) => !signal.aborted && setPlay(p))
+      .catch((e) => !signal.aborted && setProblem(e instanceof Error ? e.message : String(e)))
+    return () => controller.abort()
   }, [id])
   const sources = useMemo(() => (play ? (play.alts?.length ? play.alts : [{ kind: 'hls' as const, url: play.url }]) : null), [play])
-  useLiveStream(video, sources, setProblem)
-  useEffect(() => {
-    if (video) video.muted = !heard
-  }, [video, heard])
+  useLiveStream(video, problem ? null : sources, setProblem, true)
 
   if (!channel) {
     return (
@@ -58,7 +55,18 @@ function Tile({
     )
   }
   return (
-    <div className={`wx-mv-tile${heard ? ' heard' : ''}`} onClick={onHear} role="button" tabIndex={0} aria-label={`${channel.name}${heard ? ', sound on' : ': sound here'}`}>
+    <div
+      className={`wx-mv-tile${heard ? ' heard' : ''}`}
+      onClick={onHear}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+        e.preventDefault()
+        onHear()
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`${channel.name}${heard ? ', sound on' : ': sound here'}`}
+    >
       <video ref={setVideo} autoPlay playsInline muted={!heard} />
       {!play && !problem && <div className="wx-mv-note">Tuning in…</div>}
       {problem && <div className="wx-mv-note problem">{problem}</div>}
@@ -106,61 +114,96 @@ export default function Multiview({
   onClose: () => void
   onWatch: (id: string) => void
 }) {
-  const [size, setSize] = useState<2 | 4>(first.length > 2 ? 4 : 2)
+  const [lite] = useState(liteOn)
+  const [selected, setSize] = useState<2 | 4>(first.length > 2 ? 4 : 2)
   const [slots, setSlots] = useState<string[]>(() => [...first, '', '', '', ''].slice(0, 4))
   const [heard, setHeard] = useState(0)
   const [picking, setPicking] = useState<number | null>(null)
   const [q, setQ] = useState('')
-  const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
+  const byId = useMemo(() => new Map(channels.filter((c) => !c.divider).map((c) => [c.id, c])), [channels])
+  const { size, visible, audible } = useMemo(
+    () => visibleTiles(slots.map((id) => byId.has(id) ? id : ''), selected, lite, heard),
+    [slots, byId, selected, lite, heard],
+  )
+  const grid = useRef<HTMLDivElement>(null)
+  const returnFocus = useRef<number | null>(null)
+  useEffect(() => {
+    if (picking !== null || returnFocus.current === null) return
+    const tile = grid.current?.children[returnFocus.current] as HTMLElement | undefined
+    returnFocus.current = null
+    tile?.focus()
+  }, [picking, slots])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (backKey(e)) {
+        e.preventDefault()
+        if (e.repeat) return
         if (picking !== null) setPicking(null)
         else onClose()
       }
       // 1–4 give that tile the sound.
       const n = Number(e.key)
-      if (picking === null && n >= 1 && n <= size) setHeard(n - 1)
+      if (picking === null && visible[n - 1]) {
+        e.preventDefault()
+        setHeard(n - 1)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [picking, size, onClose])
+  }, [picking, visible, onClose])
 
-  const setSlot = (i: number, id: string) => setSlots((s) => s.map((x, j) => (j === i ? id : x)))
+  const setSlot = (i: number, id: string) => {
+    returnFocus.current = i
+    // A channel picked while in two-tile mode might still have a hidden slot.
+    setSlots((s) => s.map((x, j) => (j === i ? id : x === id ? '' : x)))
+  }
   const options = useMemo(() => {
+    if (picking === null) return []
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    return channels
-      .filter((c) => !c.divider && !slots.includes(c.id))
-      .filter((c) => words.every((w) => `${c.num} ${c.name} ${c.now?.title ?? ''}`.toLowerCase().includes(w)))
-      .slice(0, 60)
-  }, [channels, q, slots])
+    const matches: LiveChannel[] = []
+    for (const c of channels) {
+      if (c.divider || visible.includes(c.id)) continue
+      if (words.length) {
+        const text = `${c.num} ${c.name} ${c.now?.title ?? ''}`.toLowerCase()
+        if (!words.every((word) => text.includes(word))) continue
+      }
+      matches.push(c)
+      if (matches.length === 60) break
+    }
+    return matches
+  }, [channels, q, visible, picking])
 
   return (
-    <div className="wx-mv" role="dialog" aria-label="Multiview">
+    <div className="wx-mv" role="dialog" aria-modal="true" aria-label="Multiview">
       <div className="wx-mv-bar">
-        <button className="wx-btn small" onClick={onClose}>
+        <button className="wx-btn small" onClick={onClose} autoFocus>
           <Icon name="arrow-left" size={16} /> Back
         </button>
         <b>Multiview</b>
         <div className="wx-mv-sizes" role="group" aria-label="How many">
-          <button className="wx-btn small" aria-pressed={size === 2} onClick={() => (setSize(2), setHeard((h) => Math.min(h, 1)))}>
+          <button className="wx-btn small" aria-pressed={size === 2} onClick={() => setSize(2)}>
             2
           </button>
-          <button className="wx-btn small" aria-pressed={size === 4} onClick={() => setSize(4)}>
+          <button className="wx-btn small" aria-pressed={size === 4} disabled={lite} onClick={() => setSize(4)}>
             4
           </button>
         </div>
-        <small className="wx-dim">Click a channel for its sound. Each one is a connection to your provider.</small>
+        <small className="wx-dim">Click a channel for its sound. {lite ? 'Light mode supports two channels.' : 'Each one is a connection to your provider.'}</small>
       </div>
-      <div className={`wx-mv-grid n${size}`}>
-        {slots.slice(0, size).map((id, i) => (
+      <div ref={grid} className={`wx-mv-grid n${size}`}>
+        {visible.map((id, i) => (
           <Tile
-            key={i}
+            key={`${i}:${id}`}
             channel={id ? byId.get(id) : undefined}
-            heard={heard === i}
+            heard={audible === i}
             onHear={() => setHeard(i)}
-            onPick={() => (setQ(''), setPicking(i))}
+            onPick={() => {
+              returnFocus.current = i
+              setQ('')
+              setPicking(i)
+            }}
             onRemove={() => setSlot(i, '')}
             onWatch={() => onWatch(id)}
           />
@@ -168,7 +211,7 @@ export default function Multiview({
       </div>
       {picking !== null && (
         <div className="wx-mv-picker" onClick={() => setPicking(null)}>
-          <div className="wx-mv-picker-box" onClick={(e) => e.stopPropagation()}>
+          <div className="wx-mv-picker-box" role="dialog" aria-modal="true" aria-label="Choose channel" onClick={(e) => e.stopPropagation()}>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a channel or show" autoFocus aria-label="Find a channel" />
             <div className="wx-mv-options">
               {options.map((c) => (

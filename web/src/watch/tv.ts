@@ -46,12 +46,22 @@ export function tvRemote(): boolean {
   return onTV() || onLG()
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const OVERLAY = 'dialog[open], [aria-modal="true"], [data-tv-menu], .vx-pop'
+const ROW = '.wx-row-scroll, .wx-chips, .wx-ask-ideas, .wx-network-row'
+
+export function reducedMotion(): boolean {
+  return document.documentElement.classList.contains('lite') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+export function backKey(e: KeyboardEvent): boolean {
+  return e.key === 'Escape' || (tvRemote() && (e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 461))
+}
 
 // Keep D-pad movement inside the front dialog, including when a portal
 // mounts over a page that still has its own focusable cards.
 function scope(): ParentNode {
-  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [aria-modal="true"]'))
+  const dialogs = Array.from(document.querySelectorAll<HTMLElement>(OVERLAY))
   return dialogs.reverse().find(visible) ?? document
 }
 
@@ -60,7 +70,7 @@ function visible(el: HTMLElement): boolean {
 }
 
 function usable(el: HTMLElement, r: DOMRect): boolean {
-  if (el.matches(':disabled') || el.closest('[hidden], [inert], [aria-disabled="true"]')) return false
+  if (el.matches(':disabled, [tabindex="-1"], .wx-skeleton') || el.closest('[hidden], [inert], [aria-disabled="true"]')) return false
   if (r.width === 0 || r.height === 0) return false
   const st = getComputedStyle(el)
   return st.visibility !== 'hidden' && st.display !== 'none' && el.closest('[aria-hidden="true"]') === null
@@ -114,23 +124,29 @@ function best(from: HTMLElement, dir: Dir, root: ParentNode): HTMLElement | null
   return pick
 }
 
-function firstFocusable(root: ParentNode = scope()): HTMLElement | null {
+function firstFocusable(root: ParentNode = scope(), fallback = true): HTMLElement | null {
   // The main thing on the page, in this order: Play, a profile, the channel
   // playing (or the first) in the TV guide, a poster, an episode, a button.
-  const order = ['.wx-hero .wx-btn.play', '.wx-who-tile', '.wx-guide-row.playing .wx-guide-chan-play', '.wx-guide-chan-play', '.wx-card', '.wx-ep', '.wx-btn']
-  let main: HTMLElement | null = null
+  const order = ['.wx-hero .wx-btn.play', '.wx-who-tile', '.wx-guide-row.playing .wx-guide-chan-play', '.wx-guide-chan-play', '.wx-browse-quick-tile', '.wx-card', '.wx-ask-ideas button', '.wx-ep', '.wx-set-nav a.on', '.wx-set-nav a', '.wx-btn']
   for (const sel of order) {
-    main = Array.from(root.querySelectorAll<HTMLElement>(sel)).find(visible) ?? null
-    if (main) break
+    const main = Array.from(root.querySelectorAll<HTMLElement>(sel)).find((el) => el.matches(FOCUSABLE) && visible(el))
+    if (main) return main
   }
-  if (main && visible(main)) return main
+  // Avoid jumping to the permanent navigation bar while a slow page loads.
+  if (root === document) {
+    const view = document.querySelector('.wx-view')
+    if (view) {
+      const content = Array.from(view.querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible)
+      if (content || !fallback) return content ?? null
+    }
+  }
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible) ?? null
 }
 
 // scrollBoxes brings el into view inside the boxes around it that scroll
 // up and down by themselves (Live TV's group menu, the guide), and says
 // whether there were any.
-function scrollBoxes(el: HTMLElement): boolean {
+function scrollBoxes(el: HTMLElement, behavior: ScrollBehavior): boolean {
   let any = false
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
     if (!/(auto|scroll)/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight + 1) continue
@@ -138,62 +154,72 @@ function scrollBoxes(el: HTMLElement): boolean {
     const pr = p.getBoundingClientRect()
     const er = el.getBoundingClientRect()
     const pad = 24
-    if (er.top < pr.top + pad) p.scrollBy({ top: er.top - pr.top - pad, behavior: 'smooth' })
-    else if (er.bottom > pr.bottom - pad) p.scrollBy({ top: er.bottom - pr.bottom + pad, behavior: 'smooth' })
+    if (er.top < pr.top + pad) p.scrollBy({ top: er.top - pr.top - pad, behavior })
+    else if (er.bottom > pr.bottom - pad) p.scrollBy({ top: er.bottom - pr.bottom + pad, behavior })
   }
   return any
 }
 
 // Where the highlight was on each page, to put it back there when coming
 // back (Back from a title to the row it was opened from).
-const lastFocus = new Map<string, string>()
+const lastFocus = new Map<string, { id: string; row: string | null }>()
 function rememberFocus(el: HTMLElement) {
-  if (el.closest('[aria-modal="true"],dialog[open]')) return
+  if (el.closest(OVERLAY) || el.matches('input[type="password"]')) return
+  // A browser focuses the persistent search box before its onFocus route
+  // change. Remembering it on Home would navigate straight back to Search.
+  if (el.matches('.wx-search input') && !window.location.pathname.endsWith('/search')) return
   const page = here()
   const description = describe(el)
   if (!description) return
   lastFocus.delete(page)
-  lastFocus.set(page, description)
+  lastFocus.set(page, { id: description, row: rowKey(el) })
   if (lastFocus.size > 80) lastFocus.delete(lastFocus.keys().next().value!)
 }
 let restoreTimer: number | undefined
-const here = () => window.location.pathname + window.location.search
+let keyboard = false
+const here = () => window.history.state?.key ?? window.location.pathname + window.location.search
+const rowKey = (el: Element) => el.closest('[data-tv-row]')?.getAttribute('data-tv-row') ?? null
 
 function describe(el: Element): string {
-  return el.getAttribute('title') || el.getAttribute('aria-label') || (el.textContent ?? '').trim().slice(0, 80)
+  return el.getAttribute('data-tv-focus') || el.getAttribute('href') || el.getAttribute('title') || el.getAttribute('aria-label') || (el.textContent ?? '').trim().slice(0, 80)
 }
 
 function remembered(): HTMLElement | null {
   const want = lastFocus.get(here())
   if (!want) return null
-  return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => describe(el) === want && visible(el)) ?? null
+  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => describe(el) === want.id && rowKey(el) === want.row && visible(el)) ?? null
 }
 
 function focus(el: HTMLElement) {
   el.focus({ preventScroll: true })
   if (document.activeElement !== el) return
+  const behavior = reducedMotion() ? 'instant' : 'smooth'
+  if (el.closest(OVERLAY)) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior })
+    return
+  }
   // Inside the TV guide (its own scroll box): just bring the show into view.
   if (el.closest('.wx-guide')) {
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior })
     return
   }
   // Inside another box that scrolls by itself, like Live TV's group menu.
-  if (!el.closest('.wx-row-scroll, .wx-chips') && scrollBoxes(el)) return
+  if (!el.closest(ROW) && scrollBoxes(el, behavior)) return
   // In a row of posters: the row slides so the focused one sits near the
   // left, the way TV apps do, rather than jumping to the middle.
-  const row = el.closest<HTMLElement>('.wx-row-scroll, .wx-chips')
+  const row = el.closest<HTMLElement>(ROW)
   if (row) {
     const rr = row.getBoundingClientRect()
     const er = el.getBoundingClientRect()
     const pad = 48
     if (er.left < rr.left + pad || er.right > rr.right - pad) {
-      row.scrollBy({ left: er.left - rr.left - pad, behavior: 'smooth' })
+      row.scrollBy({ left: er.left - rr.left - pad, behavior })
     }
   }
   // The page: the top bar and the banner show the top.
   const r = el.getBoundingClientRect()
   if (el.closest('.wx-nav, .wx-hero')) {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior })
     return
   }
   // Home on a TV: the highlighted row comes up right under the banner,
@@ -202,31 +228,35 @@ function focus(el: HTMLElement) {
   const section = el.closest<HTMLElement>('.wx-row, .wx-setup')
   if (banner && section) {
     const top = section.getBoundingClientRect().top - banner.getBoundingClientRect().bottom
-    if (Math.abs(top) > 2) window.scrollBy({ top, behavior: 'smooth' })
+    if (Math.abs(top) > 2) window.scrollBy({ top, behavior })
     return
   }
   // Anything else sits a third of the way down the screen.
   if (r.top < 60 || r.bottom > window.innerHeight - 40) {
-    window.scrollBy({ top: r.top - window.innerHeight * 0.32, behavior: 'smooth' })
+    window.scrollBy({ top: r.top - window.innerHeight * 0.32, behavior })
   }
 }
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
-// installTVNavigation turns the remote's arrows into focus moves. It does
-// nothing outside the TV apps.
+// Only the TV gets spatial navigation. In a browser the keyboard keeps its
+// native behavior and Back restores the card from which a title was opened.
 export function installTVNavigation(): () => void {
-  if (!tvRemote()) return () => undefined
-  document.documentElement.classList.add('tv-mode')
+  const tv = tvRemote()
   // TVs give a web view a 960-pixel-wide page, which makes everything huge.
   // Laid out 1280 wide (a 720p screen) and scaled to fit, Cue looks the
   // size a TV app should.
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+  const meta = tv ? document.querySelector<HTMLMetaElement>('meta[name="viewport"]') : null
+  const oldViewport = meta?.content
+  if (tv) document.documentElement.classList.add('tv-mode')
   if (meta) meta.content = 'width=1280, user-scalable=no'
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing) return
-    // The LG remote's play, pause and stop buttons work the video on the page.
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
+    keyboard = true
+    if (!tv) return
+    // VideoControls handles LG playback keys itself when mounted.
     if (e.keyCode === 415 || e.keyCode === 19 || e.keyCode === 413) {
+      if (document.querySelector('.vx')) return
       const v = document.querySelector('video')
       if (v) {
         e.preventDefault()
@@ -239,6 +269,7 @@ export function installTVNavigation(): () => void {
     if (!dir) return
     const active = document.activeElement as HTMLElement | null
     const root = scope()
+    if (root === document && (dir === 'up' || dir === 'down') && document.querySelector('.wx-live-preview.is-full')) return
     if (!active || active === document.body || !root.contains(active) || !visible(active)) {
       e.preventDefault()
       const first = firstFocusable(root)
@@ -246,59 +277,75 @@ export function installTVNavigation(): () => void {
       return
     }
     // Typing in a box: left and right move the cursor, up and down leave it.
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) return
-    if (active && active.tagName === 'SELECT') return
+    if (active.isContentEditable || active.tagName === 'SELECT') return
+    if (dir === 'left' || dir === 'right') {
+      if (active.matches('.vx-bar, textarea, input') && !(active.matches('.wx-search input') && !(active as HTMLInputElement).value)) return
+    }
     e.preventDefault()
     // The common case is holding Left/Right along one carousel. Only
     // search the page at a row boundary, or when moving between rows.
-    const row = dir === 'left' || dir === 'right' ? active.closest<HTMLElement>('.wx-row-scroll, .wx-chips') : null
+    const row = dir === 'left' || dir === 'right' ? active.closest<HTMLElement>(ROW) : null
     const within = row && root.contains(row) ? best(active, dir, row) : null
     const next = within ?? best(active, dir, root)
     if (next) focus(next)
   }
-  window.addEventListener('keydown', onKey, true)
+  // Let controls and dialogs that handle a key themselves go first.
+  window.addEventListener('keydown', onKey)
   const onFocusIn = (e: FocusEvent) => {
-    if (e.target instanceof HTMLElement && e.target !== document.body) rememberFocus(e.target)
+    window.clearTimeout(restoreTimer)
+    if ((tv || keyboard) && e.target instanceof HTMLElement && e.target !== document.body) rememberFocus(e.target)
+  }
+  const onPointer = () => {
+    keyboard = false
+    window.clearTimeout(restoreTimer)
   }
   document.addEventListener('focusin', onFocusIn)
-  // Focus something to start from once the page has drawn.
-  const t = window.setTimeout(() => {
-    if (!document.activeElement || document.activeElement === document.body) {
-      const first = firstFocusable()
-      if (first) focus(first)
-    }
-  }, 600)
+  document.addEventListener('pointerdown', onPointer, true)
   return () => {
-    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('keydown', onKey)
     document.removeEventListener('focusin', onFocusIn)
-    window.clearTimeout(t)
+    document.removeEventListener('pointerdown', onPointer, true)
     window.clearTimeout(restoreTimer)
+    lastFocus.clear()
+    keyboard = false
+    if (tv) document.documentElement.classList.remove('tv-mode')
+    if (meta) meta.content = oldViewport ?? ''
   }
 }
 
 // refocusSoon puts the focus on the page's main button after a page change,
 // when nothing on the new page has it.
-export function refocusSoon() {
-  if (!tvRemote()) return
+export function refocusSoon(back = false) {
   window.clearTimeout(restoreTimer)
+  const tv = tvRemote()
   const page = here()
+  if (!tv && !(back && keyboard && lastFocus.has(page))) return
+  // Activating one of the persistent navigation links must enter its page.
+  // A subsequent key or pointer movement cancels this handoff via focusin.
+  const source = document.activeElement
+  const fromBar = source?.closest('.wx-nav') && !source.matches('input')
   // The page may still be loading its rows: tried a few times.
   let tries = 0
   const attempt = () => {
-    if (here() !== page) return
+    if (here() !== page || scope() !== document) return
     tries++
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !document.body.contains(a) || !visible(a)
-    if (!lost) return
-    const back = remembered()
-    if (back) {
-      focus(back)
+    if (!lost && !(fromBar && a === source)) return
+    const previous = remembered()
+    if (previous) {
+      if (tv) focus(previous)
+      else {
+        previous.focus({ preventScroll: true })
+        previous.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' })
+      }
       return
     }
-    const waitForPrevious = tries < 4 && lastFocus.has(page)
-    const first = waitForPrevious ? null : firstFocusable()
+    const pending = document.querySelector('.wx-view [data-tv-pending], .wx-view .wx-skeleton')
+    const wait = tries < 20 && (pending || (tries < 5 && lastFocus.has(page)))
+    const first = tv && !wait ? firstFocusable(document, tries >= 20) : null
     if (first) focus(first)
-    else if (tries < 6) restoreTimer = window.setTimeout(attempt, 170)
+    else if (tries < 20) restoreTimer = window.setTimeout(attempt, 150)
   }
   restoreTimer = window.setTimeout(attempt, 80)
 }

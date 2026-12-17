@@ -1,16 +1,34 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, type WatchCard } from '../api'
 import Icon from '../components/Icon'
 import { useDocumentTitle } from '../documentTitle'
 import { Card, playHref, titleHref } from './parts'
 import { useProfiles } from './profiles'
+import { reducedMotion, refocusSoon } from './tv'
 
 // Ask Cue: say what you're in the mood for, or ask about a film, a show or
 // a person. The answer comes with posters you can play; "play Dune" plays it.
 
 type Turn = { role: 'user' | 'assistant'; text: string; heading?: string; cards?: WatchCard[] }
+
+// Back from a recommendation should return to its answer. Retain only the
+// most recent thread in this Watch session. Never write questions to the
+// URL, browser history, persistent storage or another profile's session.
+const Thread = createContext<{ read(key: string): Turn[]; save(key: string, turns: Turn[]): void } | null>(null)
+export function AskSession({ children }: { children: ReactNode }) {
+  const id = useProfiles().active?.id
+  const thread = useMemo(() => {
+    if (id == null) return null
+    let latest: { key: string; turns: Turn[] } | undefined
+    return {
+      read: (key: string) => latest?.key === key ? latest.turns : [],
+      save: (key: string, turns: Turn[]) => { latest = { key, turns } },
+    }
+  }, [id])
+  return <Thread.Provider value={thread}>{children}</Thread.Provider>
+}
 
 const IDEAS = ['Something funny for tonight', 'A film under 90 minutes', 'Best sci-fi of the 90s', 'What should I watch next?', 'Something the whole family will like', 'Who directed Dune?']
 
@@ -22,11 +40,18 @@ function speech(): (new () => Recog) | null {
 }
 
 export default function AskPage() {
+  const { active } = useProfiles()
+  return <Conversation key={active?.id} name={active?.name} />
+}
+
+function Conversation({ name }: { name?: string }) {
   useDocumentTitle('Ask Cue')
   const navigate = useNavigate()
-  const name = useProfiles().active?.name
+  const location = useLocation()
+  const entry = location.state?.opener ?? location.key
+  const thread = useContext(Thread)
   const [ready, setReady] = useState<boolean | null>(null)
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [turns, setTurns] = useState<Turn[]>(() => thread?.read(entry) ?? [])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   // The bar at the bottom is drawn at Watch's root, outside the page: the
@@ -40,19 +65,34 @@ export default function AskPage() {
   const [listening, setListening] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const recog = useRef<Recog | null>(null)
+  const mounted = useRef(false)
   useEffect(() => {
+    mounted.current = true
     api
       .askStatus()
       .then((s) => setReady(s.ready))
       .catch(() => setReady(false))
+    return () => {
+      mounted.current = false
+      const r = recog.current
+      if (r) {
+        r.onresult = null
+        r.onend = null
+        r.stop()
+      }
+    }
   }, [])
+  const started = useRef(false)
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (!started.current) return
+    end.current?.scrollIntoView({ behavior: reducedMotion() ? 'instant' : 'smooth', block: 'end' })
+    if (!busy && document.activeElement === document.body) refocusSoon()
   }, [turns, busy])
 
   const send = async (q: string) => {
     const ask = q.trim()
     if (!ask || busy) return
+    started.current = true
     const next: Turn[] = [...turns, { role: 'user', text: ask }]
     setTurns(next)
     setText('')
@@ -60,7 +100,10 @@ export default function AskPage() {
     setError('')
     try {
       const a = await api.ask(next.map((t) => ({ role: t.role, text: t.text })))
-      setTurns([...next, { role: 'assistant', text: a.reply, heading: a.heading, cards: a.cards }])
+      if (!mounted.current) return
+      const answered: Turn[] = [...next, { role: 'assistant', text: a.reply, heading: a.heading, cards: a.cards }]
+      thread?.save(entry, answered)
+      setTurns(answered)
       if (a.play) navigate(playHref(a.play.kind, a.play.tmdbId, a.play.season || undefined, a.play.episode || undefined))
       else if (a.open) navigate(titleHref(a.open))
     } catch (e) {
@@ -93,7 +136,7 @@ export default function AskPage() {
   }
 
   return (
-    <div className="wx-page wx-ask" ref={page}>
+    <div className="wx-page wx-ask" ref={page} data-tv-pending={ready === null || undefined}>
       <div className="wx-ask-head">
         <span className="wx-ask-orb" aria-hidden="true">
           <Icon name="sparkles" size={22} />
@@ -116,7 +159,7 @@ export default function AskPage() {
           <div key={i} className={`wx-ask-turn ${t.role}`}>
             <div className={`wx-ask-bubble${t.role === 'assistant' ? ' glass' : ''}`}>{t.text}</div>
             {t.cards && t.cards.length > 0 && (
-              <div className="wx-ask-results">
+              <div className="wx-ask-results" data-tv-row={`answer-${i}`}>
                 {t.heading && <h3>{t.heading}</h3>}
                 <div className="wx-grid">
                   {t.cards.map((c) => (

@@ -20,6 +20,8 @@ jobs:
       - run: node --experimental-strip-types checks/remote.mjs
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:watch
   server:
     runs-on: ubuntu-latest
     steps:
