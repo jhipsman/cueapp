@@ -175,23 +175,28 @@ function TvSmoothness() {
           </button>
         )}
       </div>
+      {data.devices.length > 0 && (
+        <p className="muted">
+          Last {data.days} days by TV model, app and build. Each percentile is an average across reports, weighted by frame count.
+        </p>
+      )}
       {data.devices.length === 0 ? (
         <p className="muted">
           Nothing yet. Cue TV and Cue Home report how smoothly each screen draws while you use them (updated builds only), and the last {data.days} days show here.
         </p>
       ) : (
         data.devices.map((d) => (
-          <div key={d.device} className="pl-smooth-device">
+          <div key={JSON.stringify([d.device, d.app, d.version])} className="pl-smooth-device">
             <p className="muted">
-              {d.device} · Cue {d.app === 'home' ? 'Home' : 'TV'} {d.version} · last report {agoText(d.lastAt)}
+              {d.device} · Cue {d.app === 'home' ? 'Home' : d.app === 'tv' ? 'TV' : d.app} {d.version} · last report {agoText(d.lastAt)}
             </p>
             <table className="pl-smooth-table">
               <thead>
                 <tr>
                   <th>Screen</th>
                   <th>Late frames</th>
-                  <th>Typical frame</th>
-                  <th>Slow frames (90th / 99th)</th>
+                  <th>Typical (p50)</th>
+                  <th>Slow (p90 / p99)</th>
                 </tr>
               </thead>
               <tbody>

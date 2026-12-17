@@ -32,7 +32,7 @@ func TestReportsAddUpPerScreen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(s.Record(Report{App: "home", Version: "2.1.9 (350)", Device: stick, Screens: []Screen{
+	must(s.Record(Report{App: "home", Version: "2.1.9 (351)", Device: stick, Screens: []Screen{
 		{Screen: "home", Frames: 1000, Janky: 100, P50ms: 10, P90ms: 30, P99ms: 80},
 		{Screen: "title", Frames: 200, Janky: 60, P50ms: 14, P90ms: 50, P99ms: 120},
 		{Screen: "bad", Frames: 5, Janky: 9}, // more janky than frames: left out
@@ -40,7 +40,7 @@ func TestReportsAddUpPerScreen(t *testing.T) {
 	}}))
 	now = now.Add(time.Hour)
 	must(s.Record(Report{App: "home", Version: "2.1.9 (351)", Device: stick, Screens: []Screen{
-		{Screen: "home", Frames: 1000, Janky: 300, P50ms: 20, P90ms: 50, P99ms: 100},
+		{Screen: "home", Frames: 3000, Janky: 900, P50ms: 22, P90ms: 50, P99ms: 100},
 	}}))
 
 	devs, err := s.Since(now.Add(-7 * 24 * time.Hour))
@@ -52,8 +52,8 @@ func TestReportsAddUpPerScreen(t *testing.T) {
 	if title.Screen != "title" || title.JankyPct != 30 {
 		t.Fatalf("roughest first: got %+v", devs[0].Screens)
 	}
-	if home.Frames != 2000 || home.JankyPct != 20 || home.P50ms != 15 || home.P90ms != 40 || home.P99ms != 90 {
-		t.Fatalf("home = %+v; want 2000 frames, 20%%, p50 15, p90 40, p99 90", home)
+	if home.Frames != 4000 || home.JankyPct != 25 || home.P50ms != 19 || home.P90ms != 45 || home.P99ms != 95 {
+		t.Fatalf("home = %+v; want 4000 frames, 25%%, p50 19, p90 45, p99 95", home)
 	}
 	if txt := Text(devs, 7, "2.1.9"); !strings.Contains(txt, "title") || !strings.Contains(txt, "30.0% janky") {
 		t.Fatalf("text:\n%s", txt)
@@ -66,5 +66,52 @@ func TestReportsAddUpPerScreen(t *testing.T) {
 	must(err)
 	if len(devs) != 1 || len(devs[0].Screens) != 1 || devs[0].Screens[0].Screen != "search" {
 		t.Fatalf("after a month = %+v", devs)
+	}
+}
+
+func TestSeparateModelsAppsAndBuilds(t *testing.T) {
+	s := open(t)
+	start := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	now := start
+	s.SetClock(func() time.Time { return now })
+	const tcl = "TCL · Android 12"
+	record := func(device, app, version string, late int) {
+		t.Helper()
+		err := s.Record(Report{Device: device, App: app, Version: version, Screens: []Screen{
+			{Screen: "home", Frames: 100, Janky: late},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(tcl, "tv", "421", 50)
+	now = start.Add(time.Hour)
+	record(tcl, "tv", "422", 10)
+	record(tcl, "home", "422", 30)
+	record("Amazon · Android 9", "tv", "422", 20)
+
+	got, err := s.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		model, app, version string
+		at                  time.Time
+		late                float64
+	}{
+		{"Amazon · Android 9", "tv", "422", now, 20},
+		{tcl, "home", "422", now, 30},
+		{tcl, "tv", "422", now, 10},
+		{tcl, "tv", "421", start, 50},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("want %d groups, got %+v", len(want), got)
+	}
+	for i, w := range want {
+		d := got[i]
+		if d.Device != w.model || d.App != w.app || d.Version != w.version || !d.LastAt.Equal(w.at) ||
+			len(d.Screens) != 1 || d.Screens[0].Frames != 100 || d.Screens[0].JankyPct != w.late {
+			t.Errorf("group %d = %+v, want %+v", i, d, w)
+		}
 	}
 }
