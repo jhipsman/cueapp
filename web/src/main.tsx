@@ -4,14 +4,12 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './design.css'
 import './setup.css'
-import { demoEnabled, installDemo } from './demo'
+import { demoEnabled } from './demoMode'
 import App from './App.tsx'
 import { applyLite } from './lite'
-import { reloadForUpdate } from './stale'
+import { pieceOrWait, reloadForUpdate } from './stale'
 import { ToastProvider } from './components/Toast'
 import { ConfirmProvider } from './components/ConfirmProvider'
-
-if (demoEnabled()) installDemo()
 
 // A page loaded before Cue was updated still points at the last version's
 // pieces (Watch, Books), which the update replaced: opening one then fails.
@@ -19,6 +17,14 @@ if (demoEnabled()) installDemo()
 window.addEventListener('vite:preloadError', (e) => {
   if (reloadForUpdate()) e.preventDefault()
 })
+
+// Only demo browsers need the sample catalog. Install the interceptor
+// synchronously so no request falls through while its code is downloading.
+if (demoEnabled()) {
+  const real = window.fetch.bind(window)
+  const demo = import('./demo').then(pieceOrWait).then(({ demoFetch }) => demoFetch(real))
+  window.fetch = async (input, init) => (await demo)(input, init)
+}
 
 // Applied before first paint so a stored theme override (ThemeToggle.tsx)
 // takes effect immediately instead of flashing the OS default first.

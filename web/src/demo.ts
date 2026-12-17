@@ -20,26 +20,6 @@ import type {
 
 import { demoAuthorWorks, demoBookCounts, demoBookList, demoBooks, demoBookSearch, demoProgress, demoTracks, demoWork } from './demoBooks'
 
-const KEY = 'cue-demo'
-
-export function demoEnabled(): boolean {
-  try {
-    return localStorage.getItem(KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function setDemo(on: boolean) {
-  try {
-    if (on) localStorage.setItem(KEY, '1')
-    else localStorage.removeItem(KEY)
-  } catch {
-    // ignore
-  }
-  window.location.reload()
-}
-
 // An SVG as a data: address. Brackets are escaped too: encodeURIComponent
 // leaves ( and ), which would end an unquoted CSS url(...) (the banner's
 // background) part-way through.
@@ -342,9 +322,8 @@ function titleSearch(q: string): TitleResult[] {
 
 // Installs the demo layer over fetch. Anything it does not know is passed
 // through untouched (login, settings, etc. stay real).
-export function installDemo() {
-  const real = window.fetch.bind(window)
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+export function demoFetch(real: typeof window.fetch) {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
     const method = (init?.method ?? 'GET').toUpperCase()
     const u = new URL(url, window.location.origin)

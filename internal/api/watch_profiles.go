@@ -92,16 +92,22 @@ func (s *Server) mainProfileActive(r *http.Request) bool {
 // watchProfile is the profile a Watch request is for, or a 409 asking the
 // device to pick one.
 func (s *Server) watchProfile(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	p, ok := s.requireWatchProfile(w, r)
+	return p.ID, ok
+}
+
+// Resolve the token and the profile's viewing limits together, once per request.
+func (s *Server) requireWatchProfile(w http.ResponseWriter, r *http.Request) (watch.Profile, bool) {
 	if auth.UserFromContext(r.Context()) == nil {
 		writeError(w, http.StatusUnauthorized, "You need to sign in first.")
-		return 0, false
+		return watch.Profile{}, false
 	}
 	p, ok := s.activeProfile(r)
 	if !ok {
 		writeError(w, http.StatusConflict, pickProfileMessage)
-		return 0, false
+		return watch.Profile{}, false
 	}
-	return p.ID, true
+	return p, true
 }
 
 type profileView struct {

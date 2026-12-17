@@ -27,7 +27,7 @@ const data = {
 }
 const errors = []
 const browser = await chromium.launch()
-async function open(path, options = {}) {
+async function open(path, options = {}, { stream = false, overrides = {} } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
@@ -40,6 +40,35 @@ async function open(path, options = {}) {
     await page.addInitScript(() => localStorage.setItem('cue-lite', 'off'))
   }
   const previews = []
+  if (stream) {
+    // Playwright route.fulfill buffers a complete response. Hold the second
+    // record here so the test can interact with Home before it arrives.
+    await page.addInitScript(({ home }) => {
+      const real = window.fetch.bind(window)
+      window.homeRequests = 0
+      window.fetch = async (input, init) => {
+        if (input !== '/api/watch/home?progressive=1') return real(input, init)
+        window.homeRequests++
+        window.homeSignal = init.signal
+        const encode = value => new TextEncoder().encode(JSON.stringify(value) + '\n')
+        return new Response(new ReadableStream({
+          start(controller) {
+            const row = home.rows[0]
+            const resume = { key: 'continue', title: 'Continue watching', items: [{ ...row.items[1], progress: 0.5, quiet: true }] }
+            controller.enqueue(encode({ partial: true, rows: [resume] }))
+            window.addShelf = () => controller.enqueue(encode({
+              partial: true, hero: home.hero, rows: [resume, { ...row, items: row.items.slice(0, 6) }],
+            }))
+            window.finishHome = () => {
+              controller.enqueue(encode({ ...home, rows: [resume, ...home.rows] }))
+              controller.close()
+            }
+            window.dropHome = () => controller.error(new TypeError('connection closed'))
+          },
+        }), { headers: { 'Content-Type': 'application/x-ndjson' } })
+      }
+    }, { home: data['/api/watch/home'] })
+  }
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     const p = url.pathname
@@ -49,7 +78,8 @@ async function open(path, options = {}) {
     }
     if (p === '/sample.webm') return route.fulfill({ path: sample, contentType: 'video/webm' })
     if (p.startsWith('/api/')) {
-      let json = data[p] ?? []
+      if (p === '/api/auth/me' && overrides[p] === null) return route.fulfill({ status: 401, json: { error: 'Sign in required' } })
+      let json = overrides[p] ?? data[p] ?? []
       if (p === '/api/watch/ask' && route.request().method() === 'POST') json = { reply: 'Try these', cards: cards.slice(0, 3) }
       if (p.startsWith('/api/watch/providers/')) json = { free: [], subscription: [] }
       if (p.startsWith('/api/watch/movie/')) {
@@ -74,6 +104,63 @@ async function open(path, options = {}) {
 
 async function focused(page, selector) {
   await page.locator(selector + ':focus').waitFor()
+}
+
+async function checkEntryRoutes() {
+  const loadedManager = page => page.evaluate(() =>
+    performance.getEntriesByType('resource').some(e => e.name.includes('/assets/ManagerRoutes-')))
+  const { page: guest } = await open('/', {}, { overrides: { '/api/auth/me': null } })
+  await guest.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await guest.locator('form.auth-card input[autocomplete="username"]').waitFor()
+  assert.equal(guest.url(), origin + '/login')
+  assert.equal(await loadedManager(guest), false)
+  await guest.context().close()
+
+  const manager = {
+    '/api/onboarding/status': { firstRunNeeded: false, streamingOnly: false },
+    '/api/auth/me': { id: 1, username: 'Viewer', role: 'admin' },
+    '/api/modules': { streamingOnly: false },
+    '/api/settings': { onboardingDone: true },
+    '/api/library/import/active': { jobs: [], batches: [] },
+    '/api/system/stats': { app: {}, disks: [] },
+    '/api/system/problems': { counts: { unreadErrors24h: 0 } },
+    '/api/dashboard': {
+      library: {
+        movies: { total: 0, downloaded: 0, missing: 0, downloading: 0 },
+        series: { total: 0, episodes: 0, episodesDownloaded: 0, episodesMissing: 0 },
+        wanted: { movies: 0, episodes: 0 }, sizeBytes: 0, qualities: [],
+      },
+      folders: [], active: [], recentlyAdded: [], recentDownloads: [], upcoming: [], health: [],
+      setup: { indexers: 0, usenetServers: 0, vpnConnected: false, torrentsReady: false, mediaServers: 0 },
+    },
+  }
+  const { page: dashboard } = await open('/', {}, { overrides: manager })
+  await dashboard.locator('.app-shell .dashboard h1').filter({ hasText: 'Viewer' }).waitFor()
+  assert.equal(dashboard.url(), origin + '/')
+  assert.equal(await loadedManager(dashboard), true)
+  await dashboard.context().close()
+
+  const { page: member } = await open('/settings/system')
+  const username = member.locator('.profile-cols input[autocomplete="username"]')
+  await username.waitFor()
+  assert.equal(await username.inputValue(), 'Viewer')
+  assert.equal(member.url(), origin + '/settings/profile')
+  assert.equal(await member.locator('a[href="/settings/system"]').count(), 0)
+  await member.context().close()
+
+  // Even an administrator must be on the main profile to open the manager.
+  const { page: other } = await open('/settings/system', {}, { overrides: {
+    ...manager,
+    '/api/profiles': {
+      profiles: [...data['/api/profiles'].profiles, { id: 2, name: 'Guest', main: false, avatar: 'blue' }],
+      active: 2,
+    },
+  } })
+  await other.locator('.wx-hero .wx-btn.play').waitFor()
+  assert.equal(other.url(), origin + '/watch')
+  assert.equal(await loadedManager(other), false)
+  await other.context().close()
+  console.log('Signed-out entry, manager dashboard, member redirect and main profile guard passed')
 }
 
 async function returnToCard(page, tv) {
@@ -103,6 +190,43 @@ async function returnToCard(page, tv) {
 }
 
 try {
+  const { page: home } = await open('/login', {}, { stream: true })
+  const resumeCard = '[data-tv-row="continue"] .wx-card'
+  await home.locator(resumeCard).focus()
+  assert.equal(await home.locator('.wx-hero .wx-btn.play').count(), 0)
+  await home.evaluate(() => window.addShelf())
+  await home.locator('.wx-hero .wx-btn.play').waitFor()
+  await focused(home, resumeCard)
+  const firstRow = '[data-tv-row="popular"] .wx-card'
+  const moreRows = '[data-tv-row="originals"] .wx-card'
+  assert.equal(await home.locator(firstRow).count(), 6)
+  assert.equal(await home.locator(moreRows).count(), 0)
+  await home.locator(firstRow).first().focus()
+  await home.evaluate(() => window.finishHome())
+  await home.locator(moreRows).first().waitFor()
+  await focused(home, firstRow)
+  assert.equal(await home.locator(firstRow).count(), cards.length)
+  assert.equal(await home.evaluate(() => window.homeRequests), 1)
+  assert(!await home.evaluate(() => performance.getEntriesByType('resource').some(e => /assets\/(ManagerRoutes|demo)-/.test(e.name))))
+  await home.context().close()
+
+  const { page: interrupted } = await open('/', {}, { stream: true })
+  await interrupted.locator(resumeCard).waitFor()
+  await interrupted.evaluate(() => window.dropHome())
+  await interrupted.getByText(/Some rows couldn/).waitFor()
+  await interrupted.locator(resumeCard).click()
+  await interrupted.locator('.wx-titlepage .wx-btn.play').waitFor()
+  await interrupted.waitForFunction(() => window.homeSignal.aborted)
+  await interrupted.context().close()
+  const { page: leaving } = await open('/watch', {}, { stream: true })
+  await leaving.locator(resumeCard).click()
+  await leaving.waitForFunction(() => window.homeSignal.aborted)
+  await leaving.evaluate(() => window.finishHome())
+  await leaving.locator('.wx-titlepage .wx-btn.play').waitFor()
+  assert.equal(await leaving.locator(moreRows).count(), 0)
+  await leaving.context().close()
+  console.log('Early Home titles, delayed rows, focus, interrupted responses and navigation passed')
+
   const { page: tv, previews } = await open('/watch/browse?device=webos')
   await focused(tv, '.wx-browse-quick-tile.soon')
   await returnToCard(tv, true)
@@ -228,8 +352,11 @@ try {
   await phone.locator('.wx-browse').waitFor()
   assert.equal(await phone.locator('.wx-allmenu').count(), 0)
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  assert.deepEqual(errors, [])
+  await phone.context().close()
   console.log('Phone sheet, navigation and page width passed')
+
+  await checkEntryRoutes()
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }
