@@ -86,6 +86,10 @@ class ScreensTest {
     private fun press(code: Int, times: Int = 1) = repeat(times) {
         scenario.onActivity { a ->
             a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        }
+        // A real remote holds OK across frames, including the pressed state.
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER) compose.mainClock.advanceTimeBy(64)
+        scenario.onActivity { a ->
             a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
         compose.mainClock.advanceTimeBy(400)
@@ -149,8 +153,12 @@ class ScreensTest {
         press(KeyEvent.KEYCODE_BACK) // the keyboard
         // Ask Cue, from its button on Search.
         press(KeyEvent.KEYCODE_DPAD_RIGHT) // onto Ask Cue
+        // Wait for the rail to hand off focus before sending OK.
+        focusedOn("Ask Cue")
+        compose.mainClock.advanceTimeBy(160)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         see("Something funny for tonight")
+        focusedOn("Something funny for tonight")
         shot("ask-cue")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         see("easy laughs")
