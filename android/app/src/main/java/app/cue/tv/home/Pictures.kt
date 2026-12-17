@@ -26,7 +26,8 @@ object Pictures {
     fun install(ctx: Context) {
         if (installed) return
         installed = true
-        val light = LightMode.on(ctx)
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val light = LightMode.on(ctx) || am.isLowRamDevice
         Coil.setImageLoader(
             ImageLoader.Builder(ctx.applicationContext)
                 .components { add(TmdbWidth) }
@@ -47,6 +48,14 @@ object Pictures {
         val pick = WIDTHS.firstOrNull { it >= px } ?: return url
         if (pick >= asked) return url
         return url.replaceRange(m.groups[1]!!.range, "w$pick")
+    }
+
+    // Restrict larger artwork to full-size backdrops. A 4K ARGB bitmap alone
+    // needs about 32 MiB, before the outgoing and preview images are retired.
+    fun upgrade(url: String?, width: Int, heapMb: Int, low: Boolean): String? {
+        if (low || width <= 1280 || heapMb < (if (width > 1920) 384 else 256)) return null
+        if (url == null || TMDB.find(url)?.groupValues?.get(1) != "w1280") return null
+        return url.replaceFirst("/t/p/w1280/", "/t/p/original/")
     }
 
     private object TmdbWidth : Interceptor {

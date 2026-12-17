@@ -30,4 +30,15 @@ class PicturesTest {
         val own = "http://192.168.1.5:8264/api/thumb?u=x"
         assertEquals(own, Pictures.fit(own, 100))
     }
+
+    @Test fun onlyUpgradeLargeTrustedBackdropsWithRoomToDecode() {
+        val original = "https://image.tmdb.org/t/p/original/def.jpg"
+        assertEquals(original, Pictures.upgrade(backdrop, 1920, 256, false))
+        assertEquals(original, Pictures.upgrade(backdrop, 3840, 512, false))
+        assertEquals(null, Pictures.upgrade(backdrop, 1280, 512, false))
+        assertEquals(null, Pictures.upgrade(backdrop, 3840, 256, false))
+        assertEquals(null, Pictures.upgrade(backdrop, 3840, 512, true))
+        assertEquals(null, Pictures.upgrade(poster, 3840, 512, false))
+        assertEquals(null, Pictures.upgrade("https://other.test/t/p/w1280/a", 3840, 512, false))
+    }
 }

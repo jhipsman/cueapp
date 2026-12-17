@@ -126,8 +126,14 @@ class PlayerActivity : Activity() {
     private lateinit var pauseBadge: ImageView
     private var nextButton: TextView? = null
     private var otherButton: View? = null
-    // Times this version was picked up again after the stream dropped.
-    private var hiccups = 0
+    private val recovery = StreamRecovery()
+    private val tunes = TuneSequence()
+    private var stopped = false
+    private var retryTask: Runnable? = null
+    private fun cancelRetry() {
+        retryTask?.let { main.removeCallbacks(it) }
+        retryTask = null
+    }
     // The pinned game's score line, read every 45 s while one is pinned.
     private var pinView: TextView? = null
     private var pinMissing = 0
@@ -172,9 +178,6 @@ class PlayerActivity : Activity() {
             main.postDelayed(this, 45_000)
         }
     }
-    // Live TV: how often the stream dropped lately, and when it last did.
-    private var liveDrops = 0
-    private var liveDropAt = 0L
     private var subtitle: TextView? = null
     // Whether Watch has another version to try, and whether the sound was
     // checked yet (a version whose sound this TV can't play moves on).
@@ -288,7 +291,7 @@ class PlayerActivity : Activity() {
     private fun onRemote(c: JSONObject) {
         if (live) return
         when (c.optString("action")) {
-            "play" -> player.playWhenReady = true
+            "play" -> player.playWhenReady = !stopped
             "pause" -> player.playWhenReady = false
             "back" -> seekToPosition(maxOf(0L, position() - 10_000))
             "forward" -> seekToPosition(position() + 30_000)
@@ -562,6 +565,8 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                cancelRetry()
+                if (finished || stopped || isDestroyed) return
                 if (surround && (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)) {
                     // The TV or receiver said it takes this sound and then
@@ -570,52 +575,42 @@ class PlayerActivity : Activity() {
                     return
                 }
                 if (!started && alts.isNotEmpty()) {
+                    if (live && shift.on) useShift("")
                     player.setMediaItem(MediaItem.fromUri(alts.removeFirst()))
                     player.prepare()
-                    player.playWhenReady = true
+                    player.playWhenReady = !stopped
                     return
                 }
-                if (live && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                    player.seekToDefaultPosition() // fell behind: back to live
-                    player.prepare()
-                    return
-                }
-                if (started && !live) {
-                    // Once the picture has played, Cue never swaps the
-                    // version by itself: a dropped stream is picked up where
-                    // it was (twice), then the viewer chooses.
-                    if (hiccups < 2) {
-                        hiccups++
-                        val pos = player.currentPosition
-                        Toast.makeText(this@PlayerActivity, "Lost the stream for a moment, picking up where it was…", Toast.LENGTH_SHORT).show()
+                val http = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                val wait = recovery.delayMs(error.errorCode, http, live, SystemClock.elapsedRealtime())
+                if (wait != null && player.playWhenReady) {
+                    val failedPlayer = player
+                    val item = player.currentMediaItem
+                    val failurePosition = player.currentPosition.coerceAtLeast(0L)
+                    val behind = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+                    spinner.visibility = View.VISIBLE
+                    val task = Runnable {
+                        retryTask = null
+                        if (finished || stopped || isDestroyed || player !== failedPlayer ||
+                            player.currentMediaItem != item || player.playerError !== error) return@Runnable
+                        if (!player.playWhenReady) {
+                            spinner.visibility = View.GONE
+                            return@Runnable
+                        }
+                        if (live && (!shift.on || behind)) player.seekToDefaultPosition()
+                        if (!live && started) player.seekTo(failurePosition)
                         player.prepare()
-                        player.seekTo(pos)
-                        player.playWhenReady = true
-                        return
                     }
-                    val msg = if (hasOther) "This version keeps stopping. Choose Other version to try another, or play to try again." else "This version keeps stopping. Press play to try again."
+                    retryTask = task
+                    main.postDelayed(task, wait)
+                    return
+                }
+                spinner.visibility = View.GONE
+                if (started && !live) {
+                    val msg = if (hasOther) "Playback stopped. Choose Other version or press play to retry." else "Playback stopped. Press play to retry."
                     Toast.makeText(this@PlayerActivity, msg, Toast.LENGTH_LONG).show()
                     showControls(otherButton)
                     return
-                }
-                if (live && started && error.errorCode < PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) {
-                    // A live channel that was playing and dropped (the
-                    // provider or the network blinked): picked up again
-                    // quietly, three times in a minute, before saying so.
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - liveDropAt > 60_000) liveDrops = 0
-                    liveDropAt = now
-                    if (liveDrops < 3) {
-                        liveDrops++
-                        spinner.visibility = View.VISIBLE
-                        main.postDelayed({
-                            if (finished) return@postDelayed
-                            if (!shift.on) player.seekToDefaultPosition() // the provider's own stream: back to live
-                            player.prepare()
-                            player.playWhenReady = true
-                        }, 700L * liveDrops)
-                        return
-                    }
                 }
                 if (live && channelList().size > 1) {
                     // A channel that won't play: say why in plain words, and
@@ -630,12 +625,13 @@ class PlayerActivity : Activity() {
 
         val shiftPath = if (live) info.optString("timeshift") else ""
         if (shiftPath.isNotEmpty()) {
+            val ticket = tunes.advance()
             // The server's copy first (pausing, going back); the provider's
             // own address if it doesn't answer.
             Thread {
                 val got = shift.address(shiftPath)
                 runOnUiThread {
-                    if (finished) return@runOnUiThread
+                    if (finished || isDestroyed || !tunes.current(ticket)) return@runOnUiThread
                     if (got != null) {
                         alts.addFirst(info.optString("url"))
                         useShift(got)
@@ -644,7 +640,7 @@ class PlayerActivity : Activity() {
                         player.setMediaItem(mediaItem(info.optString("subtitleUrl")))
                     }
                     player.prepare()
-                    player.playWhenReady = true
+                    player.playWhenReady = !stopped
                 }
             }.start()
         } else {
@@ -652,7 +648,7 @@ class PlayerActivity : Activity() {
             val start = (info.optDouble("startSec", 0.0) * 1000).toLong()
             if (start > 0 && !live) player.seekTo(start)
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = !stopped
         }
         if (!live && !catchup) main.postDelayed(saver, SAVE_EVERY_MS)
         main.post(ticker)
@@ -1270,8 +1266,11 @@ class PlayerActivity : Activity() {
         }
         menu(why, buildList {
             add("Try again" to {
+                cancelRetry()
+                recovery.reset()
+                if (live && !shift.on) player.seekToDefaultPosition()
                 player.prepare()
-                player.playWhenReady = true
+                player.playWhenReady = !stopped
             })
             channelList().firstOrNull { it.optString("id") == lastChannelId && lastChannelId != info.optString("id") }?.let { c ->
                 add("Back to ${c.optString("name")}" to { zapBack() })
@@ -1733,9 +1732,10 @@ class PlayerActivity : Activity() {
         // After the stream dropped for good the player is idle: try again
         // from where it was.
         if (player.playbackState == Player.STATE_IDLE) {
-            val pos = player.currentPosition
+            cancelRetry()
+            recovery.reset()
+            if (live && !shift.on) player.seekToDefaultPosition()
             player.prepare()
-            player.seekTo(pos)
         }
         player.play()
     }
@@ -1804,7 +1804,7 @@ class PlayerActivity : Activity() {
                 }
                 player.setMediaItem(MediaItem.fromUri(direct))
                 player.prepare()
-                player.playWhenReady = true
+                player.playWhenReady = !stopped
                 refreshTime()
             }
         }.start()
@@ -2200,7 +2200,7 @@ class PlayerActivity : Activity() {
             info = j
             nextReady = null
             nextAsked = false
-            hiccups = 0
+            recovery.reset()
             introStart = 0; introEnd = 0; recapStart = 0; recapEnd = 0; creditsStart = 0; creditsFromEnd = 0
             skipTo = 0
             skipsAsked = false
@@ -2215,7 +2215,7 @@ class PlayerActivity : Activity() {
             frameCache.evictAll()
             player.setMediaItem(mediaItem(""))
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = !stopped
             party?.let { l -> Thread { runCatching { l.sendEpisode(partyTitle()) } }.start() }
             reportScreen(force = true)
             hideControls()
@@ -2752,9 +2752,15 @@ class PlayerActivity : Activity() {
         if (lastChannelId.isNotEmpty() && channelList().any { it.optString("id") == lastChannelId }) zapTo(lastChannelId)
     }
 
+    private var cachedChannels: JSONArray? = null
+    private var rows: List<JSONObject> = emptyList()
     private fun channelList(): List<JSONObject> {
         val a = info.optJSONArray("channels") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+        if (a !== cachedChannels) {
+            rows = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            cachedChannels = a
+        }
+        return rows
     }
 
     private fun zap(delta: Int) {
@@ -2767,11 +2773,12 @@ class PlayerActivity : Activity() {
 
     private fun zapTo(id: String) {
         val c = channelList().firstOrNull { it.optString("id") == id } ?: return
+        tunes.advance()
         zapTarget = id
         hideControls()
         showZapBanner(c)
         main.removeCallbacks(zapTuner)
-        main.postDelayed(zapTuner, 450)
+        main.postDelayed(zapTuner, 275)
     }
 
     private fun showZapBanner(c: JSONObject) {
@@ -2823,17 +2830,19 @@ class PlayerActivity : Activity() {
     private fun tune(id: String) {
         if (id.isEmpty() || server.isEmpty()) return
         val c = channelList().firstOrNull { it.optString("id") == id } ?: return
+        val ticket = tunes.advance()
         val token = info.optString("token")
         Thread {
             val answer = CueHttp.json(server, "/api/live/play/${CueHttp.part(id)}", token)
             // The server's copy, for pausing (and its own address after it).
-            val shifted = answer?.optString("timeshift")?.takeIf { it.isNotEmpty() && id == zapTarget }?.let { shift.address(it) }
+            val shifted = answer?.optString("timeshift")?.takeIf { it.isNotEmpty() && tunes.current(ticket) }?.let { shift.address(it) }
             runOnUiThread {
-                if (finished || id != zapTarget) return@runOnUiThread
+                if (finished || isDestroyed || !tunes.current(ticket) || id != zapTarget) return@runOnUiThread
                 val direct = answer?.optString("direct").orEmpty()
                 val own = direct.ifEmpty { answer?.optString("url")?.takeIf { it.isNotEmpty() }?.let { server + it }.orEmpty() }
                 val url = shifted ?: own
                 if (url.isEmpty()) {
+                    zapTarget = info.optString("id")
                     Toast.makeText(this, "${c.optString("name")} won't play right now.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
@@ -2847,16 +2856,18 @@ class PlayerActivity : Activity() {
                 titleText?.text = info.optString("title")
                 liveNowText?.text = info.optString("subtitle")
                 started = false
-                hiccups = 0
+                recovery.reset()
                 alts.clear()
                 answer?.optJSONArray("directAlts")?.let { list ->
                     for (i in 0 until list.length()) list.optString(i).takeIf { it.isNotEmpty() }?.let { alts.addLast(it) }
                 }
                 if (shifted != null && own.isNotEmpty()) alts.addFirst(own)
+                cancelRetry()
+                info.put("url", own.ifEmpty { url })
                 useShift(shifted ?: "")
                 player.setMediaItem(MediaItem.fromUri(url))
                 player.prepare()
-                player.playWhenReady = true
+                player.playWhenReady = !stopped
             }
         }.start()
     }
@@ -3237,6 +3248,11 @@ class PlayerActivity : Activity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    override fun onStart() {
+        super.onStart()
+        stopped = false
+    }
+
     override fun onResume() {
         super.onResume()
         app.cue.tv.home.FrameStats.screen = if (live) "player-live" else "player"
@@ -3250,14 +3266,19 @@ class PlayerActivity : Activity() {
     }
 
     override fun onStop() {
+        stopped = true
+        cancelRetry()
+        main.removeCallbacks(zapTuner)
+        main.removeCallbacks(typedTuner)
         super.onStop()
-        if (!finished) {
+        if (!finished && ::player.isInitialized) {
             saveProgress()
             player.pause()
         }
     }
 
     override fun onDestroy() {
+        tunes.advance()
         app.cue.tv.home.FrameStats.untrack(this)
         if (!finished) leaveShift()
         ScreenLink.onControl = null
@@ -3267,7 +3288,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         upNextRun?.let { upNextRun = null; it.cancel() }
         videoSize?.cancel()
-        player.release()
+        if (::player.isInitialized) player.release()
         super.onDestroy()
     }
 

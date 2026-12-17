@@ -1085,6 +1085,44 @@ fun Banner(api: CueApi, c: Tile) {
     }
 }
 
+// Keep the fast first image on screen even if the upgrade fails. A focus
+// change cancels the old composition and its delayed high-resolution request.
+@Composable
+private fun HeroPicture(url: String?, modifier: Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val metrics = ctx.resources.displayMetrics
+    val width = metrics.widthPixels
+    val height = metrics.heightPixels
+    val light = lightMode()
+    val upgrade = remember(ctx, url, width, height, light) {
+        val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        Pictures.upgrade(url, width, am.memoryClass, light || am.isLowRamDevice)?.let {
+            ImageRequest.Builder(ctx).data(it).size(width.coerceAtMost(3840), height.coerceAtMost(2160))
+                .crossfade(180).build()
+        }
+    }
+    if (upgrade == null) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        return
+    }
+    key(upgrade) {
+        var ready by remember { mutableStateOf(false) }
+        var fetch by remember { mutableStateOf(false) }
+        var full by remember { mutableStateOf(false) }
+        var fadeDone by remember { mutableStateOf(false) }
+        LaunchedEffect(ready) {
+            if (ready) { delay(600); fetch = true }
+        }
+        Box(modifier) {
+            if (!fadeDone) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(), onSuccess = { ready = true }, onError = { ready = true })
+            LaunchedEffect(full) { if (full) { delay(200); fadeDone = true } }
+            if (fetch) AsyncImage(model = upgrade, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(), onSuccess = { full = true })
+        }
+    }
+}
+
 // HomeBackdrop: the highlighted title's picture across the top and right of
 // the screen, behind the tabs and the rows, fading into the page to the left
 // and below (no blur, which is costly on a TV). Rest on a title and its
@@ -1114,7 +1152,7 @@ fun HomeBackdrop(api: CueApi, c: Tile?, allowPreview: Boolean = true) {
     Box(Modifier.fillMaxSize().background(Background)) {
         val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).fillMaxHeight(0.8f)
         Crossfade(targetState = c?.backdrop, animationSpec = if (lightMode()) snap() else tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
-            if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (u != null) HeroPicture(u, Modifier.fillMaxSize())
         }
         if (allowPreview && c != null) key(c.key) { BannerPreview(api, c, area) }
         // Fades: into the page on the left (where the words are), below
@@ -1184,8 +1222,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
             ClipLayer(api, c.copy(season = t.resumeSeason, episode = t.resumeEpisode, progress = null), Modifier.fillMaxSize(), sound = true) { live = it }
         }
         // The picture fills the screen; the words sit on its darker left.
-        AsyncImage(model = c.backdrop, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = still }.settleIn(settled = previewed))
+        HeroPicture(c.backdrop, Modifier.fillMaxSize().graphicsLayer { alpha = still }.settleIn(settled = previewed))
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade(0.95f), 0.42f to shade(0.65f), 0.75f to shade(0.10f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to shade(0.95f))))
         CompositionLocalProvider(LocalBringIntoViewSpec provides GentleSpec) {
@@ -1377,8 +1414,7 @@ private fun TitlePreview(card: Tile, playFocus: FocusRequester) {
         runCatching { playFocus.requestFocus() }
     }
     Box(Modifier.fillMaxSize().background(Background)) {
-        AsyncImage(model = card.backdrop, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().settleIn())
+        HeroPicture(card.backdrop, Modifier.fillMaxSize().settleIn())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade(0.95f), 0.42f to shade(0.65f), 0.75f to shade(0.10f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to shade(0.95f))))
         Column(Modifier.padding(start = Gutter, top = 150.dp, bottom = 20.dp).width(520.dp)) {
