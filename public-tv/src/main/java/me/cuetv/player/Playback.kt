@@ -13,18 +13,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.*
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 
 /** Keep a single decoder and surface through channel changes. A listener and
  * its retry task belong only to the current media item. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun Playback(channel: Channel, active: (ExoPlayer?) -> Unit,
+internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?) -> Unit,
                       switch: (Int) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("display", 0) }
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember {
+        ExoPlayer.Builder(context).apply {
+            if (bufferTarget != null) {
+                // Keep Media3's time thresholds, but allow high-bitrate streams
+                // to start once the smaller allocator target has been reached.
+                setLoadControl(DefaultLoadControl.Builder()
+                    .setTargetBufferBytes(bufferTarget)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build())
+            }
+        }.build()
+    }
     val scope = rememberCoroutineScope()
     val recovery = remember(channel) { StreamRecovery() }
     var failure by remember(channel) { mutableStateOf<String?>(null) }

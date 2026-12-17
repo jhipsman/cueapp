@@ -105,14 +105,14 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     var demoOrigin by remember { mutableStateOf(Page.Welcome) }
     var committing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val lowMemory = remember(ctx) {
+    val bufferTarget = remember(ctx) {
         val manager = ctx.getSystemService(android.app.ActivityManager::class.java)
-        manager.isLowRamDevice || manager.memoryClass <= 128
+        constrainedBufferBytes(manager.memoryClass, manager.isLowRamDevice)
     }
+    val lowMemory = bufferTarget != null
     val prefs = remember(ctx) { ctx.getSharedPreferences("display", 0) }
     var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
     var query by remember(library) { mutableStateOf("") }
-    var subsetIndex by remember { mutableIntStateOf(0) }
     var optionsFrom by remember { mutableStateOf(Page.Browse) }
     var option by remember(library) { mutableStateOf<Channel?>(null) }
     var savedKeys by remember(library) {
@@ -240,8 +240,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                                 go(if (favorites) Page.Browse else Page.Search)
                             }
                         }
-                        else -> MenuRows(matches.size, subsetIndex, { matches[it].name }, { matches[it].group },
-                            { subsetIndex = it }, onRight = { options(matches[it]) }) { subsetIndex = it; playing = matches[it] }
+                        else -> MenuRows(matches.size, position.subsetIndex, { matches[it].name }, { matches[it].group },
+                            { position.subsetIndex = it }, onRight = { options(matches[it]) }) { playing = matches[it] }
                     }
                 } else if (page == Page.Groups) {
                     Heading("Choose a group")
@@ -250,25 +250,39 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         { menu.groups[it] ?: "All channels" },
                         { menu.rows(menu.groups[it]).size.toString() },
                         { position.cursor = it }) { i ->
+                        position.returnAction = null
                         group = menu.groups[i]
                         go(Page.Browse)
                     }
                 } else if (page == Page.Browse) {
+                    val restore = remember(group) { position.takeAction() }
+                    val search = remember { FocusRequester() }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (demo) "Playback test" else group ?: "Channels",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, fontWeight = FontWeight.SemiBold)
-                        Action("Search", Modifier.width(106.dp)) { go(Page.Search) }
+                        Action("Search", Modifier.width(106.dp).focusRequester(search), first = restore == BrowserAction.Search) {
+                            position.returnAction = BrowserAction.Search
+                            go(Page.Search)
+                        }
                         Spacer(Modifier.width(10.dp))
-                        Action("Favorites", Modifier.width(122.dp)) { subset = null; subsetIndex = 0; go(Page.Favorites) }
+                        Action("Favorites", Modifier.width(122.dp), first = restore == BrowserAction.Favorites) {
+                            position.returnAction = BrowserAction.Favorites
+                            subset = null
+                            position.subsetIndex = 0
+                            go(Page.Favorites)
+                        }
                         Spacer(Modifier.width(10.dp))
                         if (!demo && menu.groups.size > 2) {
-                            Action("Groups", Modifier.width(136.dp)) { openGroups() }
+                            Action("Groups", Modifier.width(136.dp), first = restore == BrowserAction.Groups) {
+                                position.returnAction = BrowserAction.Groups
+                                openGroups()
+                            }
                             Spacer(Modifier.width(10.dp))
                         }
-                        Action(if (demo) "Exit demo" else "Remove source", Modifier.width(180.dp)) {
+                        Action(if (demo) "Exit demo" else "Remove source", Modifier.width(180.dp), first = restore == BrowserAction.Remove) {
                             if (demo) { demo = false; library = Library(emptyList()); go(demoOrigin) }
-                            else { beforeForget = page; go(Page.Forget) }
+                            else { position.returnAction = BrowserAction.Remove; beforeForget = page; go(Page.Forget) }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -279,7 +293,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         MenuRows(rows.size, position.selected(group), { rows[it].name }, { rows[it].group },
                             { position.moved(group, it) },
                             onLeft = if (menu.groups.size > 2) ({ openGroups() }) else null,
-                            onRight = { options(rows[it]) }) { playing = rows[it] }
+                            onRight = { options(rows[it]) }, focusList = restore == null, firstUp = search) { playing = rows[it] }
                     }
                 } else Column(Modifier.fillMaxSize().then(if (lowMemory) Modifier else Modifier.graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -287,7 +301,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                         Page.Search -> {
                             Heading("Search channels")
                             Field("Channel or group", query, first = true, keyboard = KeyboardType.Text) { query = it.take(80) }
-                            Action("Show results") { subset = null; subsetIndex = 0; go(Page.Results) }
+                            Action("Show results") { subset = null; position.subsetIndex = 0; go(Page.Results) }
                         }
                         Page.Options -> option?.let { channel ->
                             val id = remember(channel) { channel.favoriteKey() }
@@ -298,12 +312,16 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Action(if (saved) "Remove from favorites" else "Add to favorites", first = true) {
                                 savedKeys = if (saved) savedKeys - id else savedKeys + id
                                 if (!demo) prefs.edit().putStringSet("favorites", savedKeys).apply()
-                                if (optionsFrom == Page.Favorites) subset = null
+                                if (optionsFrom == Page.Favorites) {
+                                    // The current subset is already in playlist order. Avoid a full
+                                    // SHA-256 scan of every provider URL on each removal.
+                                    subset = subset?.let { position.removeFavorite(it, channel) }
+                                }
                                 go(optionsFrom)
                             }
                             if (optionsFrom == Page.Browse) {
                                 Action("Search channels") { go(Page.Search) }
-                                Action("Favorites") { subset = null; subsetIndex = 0; go(Page.Favorites) }
+                                Action("Favorites") { subset = null; position.subsetIndex = 0; go(Page.Favorites) }
                             }
                             Action("Cancel") { go(optionsFrom) }
                         }
@@ -355,10 +373,15 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             Action("View channels", first = true) { go(Page.Browse) }
                         }
                         Page.Retry -> {
+                            val restore = remember { position.takeAction() }
                             Heading("Playlist unavailable")
                             Copy(error.ifEmpty { "Reconnect or remove the saved playlist." })
-                            Action("Try again", first = true) { connect(true) }
-                            Action("Remove source") { beforeForget = page; go(Page.Forget) }
+                            Action("Try again", first = restore == null) { connect(true) }
+                            Action("Remove source", first = restore == BrowserAction.Remove) {
+                                position.returnAction = BrowserAction.Remove
+                                beforeForget = page
+                                go(Page.Forget)
+                            }
                         }
                         Page.Forget -> {
                             Heading("Remove this playlist?")
@@ -398,12 +421,12 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             }
         }
         playing?.let { channel ->
-            Playback(channel, active, switch = { step ->
+            Playback(channel, bufferTarget, active, switch = { step ->
                 val filtered = page == Page.Results || page == Page.Favorites
                 val rows = if (filtered) subset.orEmpty() else menu.rows(group)
-                val index = if (filtered) subsetIndex else position.selected(group)
+                val index = if (filtered) position.subsetIndex else position.selected(group)
                 nextChannel(index, rows.size, step)?.let { next ->
-                    if (filtered) subsetIndex = next else position.moved(group, next)
+                    if (filtered) position.subsetIndex = next else position.moved(group, next)
                     playing = rows[next]
                 }
             }) { playing = null }

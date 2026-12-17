@@ -2,6 +2,13 @@ package me.cuetv.player
 
 import androidx.media3.common.PlaybackException
 
+// On constrained TVs, leave most of the heap for the catalog, UI and decoder.
+// This is a Media3 allocator target, not an upper bound on process memory.
+internal fun constrainedBufferBytes(heapMb: Int, lowRam: Boolean): Int? {
+    if (!lowRam && heapMb > 128) return null
+    return (heapMb / 6).coerceIn(8, 24) * 1024 * 1024
+}
+
 /** Bound automatic retries. A manual retry or different stream gets a fresh budget. */
 internal class StreamRecovery {
     private var attempts = 0

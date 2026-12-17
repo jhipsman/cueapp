@@ -13,9 +13,29 @@ internal class ChannelMenu(library: Library) {
 internal class MenuPosition {
     private val positions = mutableMapOf<String?, Int>()
     var cursor = 0
+    var subsetIndex = 0
+    var returnAction: BrowserAction? = null
     fun selected(group: String?) = positions[group] ?: 0
     fun moved(group: String?, row: Int) { positions[group] = row }
+
+    // Restoring a toolbar button should only override list focus on the return trip.
+    fun takeAction(): BrowserAction? = returnAction.also { returnAction = null }
+
+    // Removing a favorite can also remove other provider entries with the
+    // same stream. Keep the next surviving neighbor, or the previous at end.
+    fun removeFavorite(rows: List<Channel>, channel: Channel): List<Channel> {
+        var preceding = 0
+        val kept = rows.filterIndexed { i, row ->
+            val keep = row.url != channel.url
+            if (keep && i < subsetIndex) preceding++
+            keep
+        }
+        subsetIndex = preceding.coerceAtMost(kept.lastIndex).coerceAtLeast(0)
+        return kept
+    }
 }
+
+internal enum class BrowserAction { Search, Favorites, Groups, Remove }
 
 // Store opaque digests only. Stream URLs can contain login details.
 internal fun Channel.favoriteKey(): String {

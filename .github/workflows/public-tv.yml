@@ -2,10 +2,21 @@ name: Cue Public debug
 on:
   push:
     branches: [codex/cue-public-tv]
-    paths: ['public-tv/**', '.github/workflows/public-tv.yml']
+    paths: ['public-tv/**', 'public-site/**', '.github/workflows/public-tv.yml']
 permissions:
   contents: read
 jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node public-site/check.mjs
+      - run: python3 public-tv/checks/isolation.py
   public-tv:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -15,7 +26,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash android/gradlew -p public-tv --no-daemon testDebugUnitTest assembleDebug
+      - run: bash android/gradlew -p public-tv --no-daemon testDebugUnitTest assembleDebug lintDebug
       - name: Verify standalone package and test report
         run: |
           apk=$(find public-tv/build/outputs/apk/debug -name '*.apk' -print -quit)
@@ -24,6 +35,7 @@ jobs:
           grep -F "package: name='me.cuetv.player'" "$RUNNER_TEMP/public-badging"
           unzip -t "$apk" assets/test.mp4 assets/sjcl.js assets/phone.html
           node public-tv/checks/phone.cjs
+          python3 public-tv/checks/isolation.py "$apk"
           grep '<testsuite ' public-tv/build/test-results/testDebugUnitTest/*.xml
       - uses: actions/upload-artifact@v4
         with:

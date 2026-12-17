@@ -22,9 +22,19 @@ class PerformanceRegressionTest {
         assertEquals(20000,library.channels.size)
         assertEquals(21,library.menu.groups.size)
         assertEquals(1000,library.menu.rows("Local, 19").size)
+        assertSame(library.channels[19].group, library.channels.last().group)
         assertEquals("TV, 19999",library.channels.last().name)
         assertEquals("https://test.invalid/list/19999.m3u8",library.channels.last().url)
         assertSame(library.menu,library.menu)
+    }
+
+    @Test fun playerUsesSmallerAllocatorTargetsOnlyOnConstrainedTvs() {
+        val mb = 1024 * 1024
+        assertNull(constrainedBufferBytes(256, false))
+        assertEquals(24 * mb, constrainedBufferBytes(256, true))
+        assertEquals(21 * mb, constrainedBufferBytes(128, false))
+        assertEquals(16 * mb, constrainedBufferBytes(96, true))
+        assertEquals(8 * mb, constrainedBufferBytes(32, true))
     }
 
     @Test fun cancelledReadStopsBeforeEnd() {

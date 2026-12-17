@@ -11,12 +11,13 @@ import androidx.compose.ui.unit.dp
 /** Attach the request to the actual composed row, even on a long playlist. */
 @Composable
 internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: (Int) -> String,
-                      rememberIndex: (Int) -> Unit, onLeft: (() -> Unit)? = null, onRight: ((Int) -> Unit)? = null, choose: (Int) -> Unit) {
+                      rememberIndex: (Int) -> Unit, onLeft: (() -> Unit)? = null, onRight: ((Int) -> Unit)? = null,
+                      focusList: Boolean = true, firstUp: FocusRequester = FocusRequester.Default, choose: (Int) -> Unit) {
     if (count == 0) return
     val start = remember { initial.coerceIn(0, count - 1) }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
     val cursor = remember { mutableIntStateOf(start) }
-    var restored by remember { mutableStateOf(false) }
+    var restored by remember { mutableStateOf(!focusList) }
     LazyColumn(modifier = Modifier.onPreviewKeyEvent { event ->
         if (onLeft != null && event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
             onLeft()
@@ -28,7 +29,9 @@ internal fun MenuRows(count: Int, initial: Int, label: (Int) -> String, detail: 
     }, state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(count) { i ->
             val requester = remember { FocusRequester() }
-            Action(label(i), Modifier.focusRequester(requester).onFocusChanged {
+            // A full-width row's nearest toolbar button varies with screen size.
+            val rowFocus = if (i == 0) Modifier.focusProperties { up = firstUp } else Modifier
+            Action(label(i), rowFocus.focusRequester(requester).onFocusChanged {
                 if (it.isFocused) {
                     restored = true
                     cursor.intValue = i

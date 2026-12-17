@@ -13,13 +13,14 @@ export const server=createServer(async (req,res)=>{
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('X-Frame-Options','DENY')
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
   function reply(status=200,value={ok:true}){
     res.writeHead(status,{'Content-Type':'application/json'})
     res.end(JSON.stringify(value))
   }
   const path=req.url.split('?')[0]
   if(req.method==='GET'){
-    const page=path==='/'?home:path==='/preview'||/^\/phone\/[a-f0-9]{40}$/.test(path)?demo:null
+    const page=path==='/'?home:path==='/preview'||path==='/phone'?demo:null
     if(!page)return reply(404,{})
     res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'})
     return res.end(page)
@@ -34,8 +35,12 @@ export const server=createServer(async (req,res)=>{
       if(size>1024)return reply(413,{})
       chunks.push(chunk)
     }
-    const {id,action,profile,source}=JSON.parse(Buffer.concat(chunks).toString())
+    const body=JSON.parse(Buffer.concat(chunks).toString())
+    const {id,action,profile,source}=body
     if(typeof id!=='string'||!/^[a-f0-9]{40}$/.test(id))return reply(400,{})
+    // The browser demo never accepts the provider fields used in the TV's local setup.
+    const fields=action==='send'?['id','action','profile','source']:['id','action']
+    if(Object.keys(body).some(key=>!fields.includes(key)))return reply(400,{})
     if(action==='start'){
       if(sessions.size>=500)return reply(429,{})
       if(sessions.has(id))return reply(409,{})
@@ -45,6 +50,7 @@ export const server=createServer(async (req,res)=>{
     const session=sessions.get(id)
     if(!session||session.until<=clock())return reply(410,{})
     if(action==='cancel'){sessions.delete(id);return reply()}
+    if(action==='check'&&session.data)return reply(410,{})
     if(action==='send'){
       if(session.data)return reply(410,{})
       if(typeof profile!=='string'||!profile.trim()||profile.length>24||

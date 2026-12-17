@@ -55,6 +55,8 @@ fun parsePlaylist(base: URI, body: String) = parseLines(base, body.lineSequence(
 
 private fun parseLines(base: URI, lines: Sequence<String>, checkActive: () -> Unit): Library {
     val result = mutableListOf<Channel>()
+    // Retain one copy per group across a large playlist, local to this import.
+    val groups = mutableMapOf<String, String>()
     var title = ""
     var category = ""
     var skipped = 0
@@ -83,8 +85,11 @@ private fun parseLines(base: URI, lines: Sequence<String>, checkActive: () -> Un
                 }
                 val uri = runCatching { base.resolve(line) }.getOrNull()
                 if (uri == null || !uri.allowed()) skipped++
-                else result.add(Channel(title.take(160).ifEmpty { "Channel " + (result.size + 1) },
-                    category.take(80).ifEmpty { "Other" }, uri.toASCIIString()))
+                else {
+                    val group = category.take(80).ifEmpty { "Other" }
+                    result.add(Channel(title.take(160).ifEmpty { "Channel " + (result.size + 1) },
+                        groups.getOrPut(group) { group }, uri.toASCIIString()))
+                }
                 title = ""
                 category = ""
             }
