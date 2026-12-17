@@ -28,27 +28,50 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Pick Xcode (the oldest 15 or later, nearest what a 2017 Mac runs)
+      - name: Match Xcode to an installed tvOS simulator
         run: |
-          ls -d /Applications/Xcode_*.app || true
-          pick=$(ls -d /Applications/Xcode_1[5-9]*.app /Applications/Xcode_2*.app 2>/dev/null | sort -V | head -1)
-          if [ -n "$pick" ]; then sudo xcode-select -s "$pick"; fi
-          xcodebuild -version
+          # xcodebuild test needs a compatible destination. The oldest
+          # installed Xcode may have an SDK but no corresponding runtime.
+          xcrun simctl list runtimes tvOS
+          xcrun simctl list runtimes tvOS -j > "$RUNNER_TEMP/tvos.json"
+          python3 - "$RUNNER_TEMP/tvos.json" <<'PY' >> "$GITHUB_ENV"
+          import json, os, pathlib, subprocess, sys
+          with open(sys.argv[1]) as f:
+              installed = {r["version"]: r["identifier"] for r in json.load(f)["runtimes"] if r["isAvailable"]}
+          choices = [pathlib.Path("/Applications/Xcode.app"), *sorted(pathlib.Path("/Applications").glob("Xcode_*.app"), reverse=True)]
+          seen = set()
+          for xc in choices:
+              dev = xc.resolve() / "Contents/Developer"
+              if not dev.is_dir() or dev in seen:
+                  continue
+              seen.add(dev)
+              sdk = subprocess.run(["xcrun", "--sdk", "appletvsimulator", "--show-sdk-version"],
+                                   env={**os.environ, "DEVELOPER_DIR": str(dev)}, text=True, capture_output=True)
+              version = sdk.stdout.strip()
+              runtime = next((v for k,v in installed.items() if k.split(".")[:2] == version.split(".")[:2]), None)
+              if runtime:
+                  print(f"DEVELOPER_DIR={dev}")
+                  print(f"CUE_TVOS_RUNTIME={runtime}")
+                  break
+          else:
+              raise SystemExit("No installed Xcode and tvOS runtime pair found")
+          PY
 
       - name: Check catalog, progress, profile and fixture behavior
-        run: sh tools/appletv/check.sh
+        run: |
+          xcodebuild -version
+          sh tools/appletv/check.sh
 
       - name: Create a disposable Apple TV 4K simulator
         run: |
-          runtime=$(xcrun simctl list runtimes tvOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
           device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if "Apple TV 4K" in x["name"]]; print(d[-1]["identifier"])')
-          udid=$(xcrun simctl create shots "$device" "$runtime")
+          udid=$(xcrun simctl create shots "$device" "$CUE_TVOS_RUNTIME")
           echo "CUE_SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
 
       - name: Build Cue and the remote tests for the simulator
         run: |
-          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -configuration Debug \
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
             -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
             build-for-testing > build.log 2>&1 || {
             grep -E "error:|warning: .*(will be an error)" build.log | sort -u | head -60
@@ -87,7 +110,7 @@ jobs:
       - name: Navigate with the Siri Remote in the simulator
         timeout-minutes: 5
         run: |
-          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -configuration Debug \
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
             -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
             -parallel-testing-enabled NO test-without-building
 
