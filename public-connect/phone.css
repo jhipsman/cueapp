@@ -1,0 +1,224 @@
+:root {
+  color-scheme: dark;
+  --ink: #091824;
+  --mint: #77f0cd;
+  --text: #f6f9ff;
+  --subtle: #b8c8d8;
+  --error: #ffb4a7;
+  --field: #162839;
+  --line: #304253;
+  font: 100%/1.45 Inter, system-ui, sans-serif;
+  background: var(--ink);
+  color: var(--text);
+  accent-color: var(--mint);
+  caret-color: var(--mint);
+  scrollbar-color: #61798e var(--ink);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+::selection { color: var(--ink); background: var(--mint) }
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px }
+body, h1, h2, p, fieldset, input { margin: 0 }
+body {
+  min-height: 100svh;
+  background: linear-gradient(135deg, var(--ink), #10172a);
+}
+main { margin: auto; max-width: 31rem; padding: 1.5rem 6% 2rem; box-sizing: content-box }
+header {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  margin: 0 0 1.5rem -.2rem;
+  font-weight: 700;
+  font-size: 1.625rem;
+  letter-spacing: -.04em;
+}
+.mark { fill: var(--mint) }
+svg:not(.mark) {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.04em }
+h2 { margin: 1.625rem 0 .25rem; font-size: 1.25rem; letter-spacing: -.025em }
+p, small { color: var(--subtle); font-size: .9375rem }
+.match {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1.25rem 0 2rem;
+}
+.match p { flex: 1 1 9rem; text-wrap: pretty }
+#code {
+  position: relative;
+  padding: .45rem .55rem .45rem .67rem;
+  border: 2px solid #7ba4ae;
+  border-radius: .5rem;
+  color: var(--mint);
+  font: 600 1.375rem/1.25 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: .1em;
+}
+#code::after {
+  content: "";
+  position: absolute;
+  inset: auto 30% -.45rem;
+  height: 2px;
+  border-radius: 2px;
+  background: #7ba4ae;
+}
+
+fieldset { min-width: 0; padding: 0; border: none }
+label { display: block; font-weight: 600; font-size: .9375rem }
+input, button { font: inherit; color: inherit }
+input:not([type=checkbox], [type=radio]) {
+  width: 100%;
+  height: 3.125rem;
+  border: 1px solid #60758a;
+  border-radius: .75rem;
+  padding: 0 .875rem;
+  background: var(--field);
+}
+label + input, .secret { margin-top: .45rem }
+input + label:not(.methods label) { margin-top: 1rem }
+input::placeholder { color: #a4b4c7; opacity: 1 }
+input[aria-invalid] { outline-color: var(--error); border-color: var(--error) !important }
+.hint { margin-bottom: 1.125rem }
+.service { border-top: 1px solid var(--line) }
+.service:last-of-type { border-bottom: 1px solid var(--line) }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  padding: 1rem 0;
+  font-size: 1.0625rem;
+  cursor: pointer;
+}
+small { display: block; font-size: .875rem; font-weight: 400 }
+input[role=switch] {
+  appearance: none;
+  flex: none;
+  margin-left: auto;
+  width: 3rem;
+  height: 1.75rem;
+  border: 1px solid #8298ae;
+  border-radius: 1rem;
+  background: #374c60;
+  padding: 3px;
+  cursor: pointer;
+}
+input[role=switch]::before {
+  content: "";
+  display: block;
+  width: calc(1.75rem - 8px);
+  height: 100%;
+  border-radius: 50%;
+  background: var(--text);
+}
+input[role=switch]:checked { background: var(--mint); border-color: var(--mint) }
+input[role=switch]:checked::before { background: var(--ink); transform: translateX(1.25rem) }
+.details { padding: .25rem 0 1.5rem }
+.methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: .875rem;
+  padding: .25rem;
+  background: var(--field);
+  margin-bottom: 1rem;
+}
+legend, [type=radio] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.methods label {
+  text-align: center;
+  color: var(--subtle);
+  border-radius: .625rem;
+  padding: .75rem .25rem;
+  cursor: pointer;
+}
+[type=radio]:focus-visible + label { outline: 3px solid var(--mint); outline-offset: 2px }
+[type=radio]:checked + label { color: var(--text); background: #385065 }
+.secret { position: relative }
+.secret input[type] { padding-right: 4.5rem }
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+.secret button {
+  position: absolute;
+  inset: .2rem .2rem .2rem auto;
+  width: 4rem;
+  color: var(--mint);
+  font-size: .875rem;
+  border-radius: .625rem;
+}
+#token-help { font-size: .875rem }
+a {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--mint);
+  font-weight: 550;
+  min-height: 2.75rem;
+  text-underline-offset: .18em;
+}
+a svg:not(.mark) { width: .875rem; height: .875rem }
+#error { color: var(--error); font-weight: 500 }
+#error:not(:empty) { margin-top: 1rem }
+#send {
+  width: 100%;
+  min-height: 3.375rem;
+  display: flex;
+  gap: .625rem;
+  align-items: center;
+  justify-content: center;
+  margin: 1.625rem 0 .875rem;
+  background: var(--mint);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  border-radius: 2rem;
+}
+#send:disabled { color: #b2c4d3; background: #304357; cursor: default }
+#send:active:enabled { background: #58d6b3 }
+.privacy { display: flex; align-items: baseline; justify-content: center; gap: .5rem; font-size: .8125rem }
+.privacy svg:not(.mark) { width: 1rem; height: 1rem; align-self: flex-start }
+#result { margin-top: 14svh; text-align: center }
+#result h1 { outline: none }
+#result p { margin: .875rem auto; font-size: 1.0625rem; max-width: 24rem; text-wrap: balance }
+#result svg:not(.mark) { width: 4.5rem; height: 4.5rem; margin-bottom: 1.25rem; color: var(--mint) }
+
+@media (min-width: 54rem) {
+  main { padding-top: 8vh; max-width: 56rem }
+  header { margin-bottom: 2.5rem }
+  #setup { display: grid; grid-template-columns: 4fr 5fr; gap: 8%; align-items: start }
+  .pair { position: sticky; top: 2rem }
+  h1 { font-size: 2.5rem }
+  .match { display: grid; gap: 1.5rem; justify-items: start; max-width: 18rem }
+  .match p { font-size: 1.0625rem }
+  #code { font-size: 2rem; padding: .625rem 1rem .625rem 1.2rem }
+}
+@media (hover: hover) {
+  #send:hover:enabled { background: #a4f9e0 }
+  .choice:hover, a:hover { color: var(--mint) }
+  .secret button:hover, .methods label:hover { color: white }
+}
+@media (prefers-reduced-motion: no-preference) {
+  input[role=switch]::before { transition: transform 160ms ease-out }
+}
+@media (forced-colors: active) {
+  input[role=switch] { appearance: auto }
+  input[role=switch]::before { display: none }
+  [type=radio]:checked + label, button { outline: 1px solid ButtonText }
+}

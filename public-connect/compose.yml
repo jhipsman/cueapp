@@ -1,0 +1,20 @@
+name: cue-public-connect
+services:
+  connect:
+    build:
+      context: .
+    environment:
+      CONNECT_ORIGIN: ${CONNECT_ORIGIN:?Set the dedicated HTTPS origin}
+    ports:
+      - "127.0.0.1:8788:8788"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 192m
+    restart: unless-stopped
+    logging:
+      driver: none
+networks:
+  default:
+    internal: true

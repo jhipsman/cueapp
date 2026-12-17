@@ -2,7 +2,7 @@ name: Cue Public debug
 on:
   push:
     branches: [codex/cue-public-tv]
-    paths: ['public-tv/**', 'public-site/**', '.github/workflows/public-tv.yml']
+    paths: ['public-tv/**', 'public-site/**', 'public-connect/**', '.github/workflows/public-tv.yml']
 permissions:
   contents: read
 jobs:
@@ -16,9 +16,33 @@ jobs:
         with:
           node-version: 22
       - run: node public-site/check.mjs
+      - run: node public-connect/check.mjs
+      - name: Validate the isolated Connect image
+        env:
+          CONNECT_ORIGIN: https://connect.example.org
+        run: |
+          docker compose --env-file /dev/null -f public-connect/compose.yml config --quiet
+          docker build --tag cue-connect-test public-connect
+          docker run --rm --network none --read-only --cap-drop ALL --env CONNECT_ORIGIN cue-connect-test node --input-type=module -e '
+            import {createRelay} from "./server.mjs"
+            import {once} from "node:events"
+            const relay = createRelay({origin: process.env.CONNECT_ORIGIN})
+            relay.listen(0, "127.0.0.1")
+            await once(relay, "listening")
+            relay.close()
+          '
+      - name: Exercise demo and encrypted phone setup in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cue-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/cue-browser/node_modules"
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          node public-site/check-browser.cjs
+          node public-connect/check-browser.cjs
       - run: python3 public-tv/checks/isolation.py
   public-tv:
     runs-on: ubuntu-latest
+    env:
+      CUE_CONNECT_ORIGIN: ${{ vars.CUE_CONNECT_ORIGIN }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +57,7 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/public-badging"
           grep -F "package: name='me.cuetv.player'" "$RUNNER_TEMP/public-badging"
-          unzip -t "$apk" assets/test.mp4 assets/sjcl.js assets/phone.html
+          unzip -t "$apk" assets/test.mp4 assets/bloom.mp4 assets/flare.mp4 assets/lagoon.mp4 assets/ribbon.mp4 assets/sjcl.js assets/phone.html
           node public-tv/checks/phone.cjs
           python3 public-tv/checks/isolation.py "$apk"
           grep '<testsuite ' public-tv/build/test-results/testDebugUnitTest/*.xml
@@ -67,7 +91,7 @@ jobs:
             bash android/gradlew -p public-tv --no-daemon connectedDebugAndroidTest
             mkdir -p public-tv/build/previews
             adb pull /data/local/tmp/cue-public/. public-tv/build/previews/
-            test -s public-tv/build/previews/welcome.png && test -s public-tv/build/previews/channels.png
+            test -s public-tv/build/previews/welcome.png && test -s public-tv/build/previews/home.png && test -s public-tv/build/previews/channels.png && test -s public-tv/build/previews/paired.png
       - uses: actions/upload-artifact@v4
         with:
           name: public-previews

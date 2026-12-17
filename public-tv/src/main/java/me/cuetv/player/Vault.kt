@@ -9,9 +9,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class Vault(context: Context) {
-    private val file = context.noBackupFilesDir.resolve("source.bin")
-    private val alias = "me.cuetv.player.source"
+internal class Vault(context: Context, name: String = "source") {
+    private val file = context.noBackupFilesDir.resolve("$name.bin")
+    private val alias = "me.cuetv.player.$name"
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return store.getKey(alias, null) as? SecretKey ?: KeyGenerator
@@ -21,13 +21,13 @@ class Vault(context: Context) {
                     .setEncryptionPaddings("NoPadding").build())
             }.generateKey()
     }
-    fun write(url: String) {
+    fun write(record: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         check(cipher.iv.size == 12)
-        val temp = file.resolveSibling("source.tmp")
+        val temp = file.resolveSibling(file.nameWithoutExtension + ".tmp")
         try {
-            temp.writeBytes(cipher.iv + cipher.doFinal(url.toByteArray()))
+            temp.writeBytes(cipher.iv + cipher.doFinal(record.toByteArray()))
             check(temp.renameTo(file))
         } finally { temp.delete() }
     }
@@ -40,7 +40,7 @@ class Vault(context: Context) {
     }
     fun clear() {
         check(!file.exists() || file.delete())
-        file.resolveSibling("source.tmp").delete()
+        file.resolveSibling(file.nameWithoutExtension + ".tmp").delete()
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }
 }

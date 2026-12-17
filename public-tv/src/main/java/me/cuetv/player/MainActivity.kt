@@ -32,7 +32,7 @@ import kotlinx.coroutines.*
 
 private val ink = Color(0xff091824)
 private val muted = Color(0xffd4dae7)
-private enum class Page { Start, Search, Results, Favorites, Options, Welcome, Phone, Sources, M3U, Xtream, Loading, Ready, Groups, Browse, Forget, Retry }
+private enum class Page { Start, Search, Results, Favorites, Options, Welcome, Phone, Sources, M3U, Xtream, Loading, Home, Accounts, Confirm, Debrid, Groups, Browse, Forget, Retry }
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 @Composable
@@ -54,18 +54,29 @@ private fun cueTypography(): Typography {
     }
 }
 
+@Composable
+internal fun CueTheme(content: @Composable () -> Unit) {
+    MaterialTheme(typography = cueTypography(), colorScheme = darkColorScheme(primary = Color.White, onPrimary = ink),
+        content = content)
+}
+
 class MainActivity : ComponentActivity() {
     internal var player: ExoPlayer? = null
         private set
     internal var stopped = false
         private set
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Media3 can log malformed HLS lines containing signed URLs before
+        // dispatching the sanitized error to the playback UI.
+        androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(typography = cueTypography(), colorScheme = darkColorScheme(primary = Color.White, onPrimary = ink)) {
-                Cue(remember { Vault(applicationContext) }) { player = it }
+            CueTheme {
+                Cue(remember { Vault(applicationContext) }, remember { Sources() },
+                    remember { getSharedPreferences("display", 0) }) { player = it }
             }
         }
     }
@@ -83,123 +94,246 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
-    var page by remember { mutableStateOf(Page.Start) }
-    var library by remember { mutableStateOf(Library(emptyList())) }
-    var playing by remember { mutableStateOf<Channel?>(null) }
-    var demo by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var previous by remember { mutableStateOf(Page.Welcome) }
-    val scope = rememberCoroutineScope()
-    val menu = library.menu
-    var group by remember { mutableStateOf<String?>(null) }
-    val position = remember(library) { MenuPosition() }
-    var beforeForget by remember { mutableStateOf(Page.Browse) }
-    // Record where an action came from without recomposing the old menu.
-    val welcomeChoice = remember { mutableIntStateOf(0) }
-    val sourceChoice = remember { mutableIntStateOf(0) }
-    var demoOrigin by remember { mutableStateOf(Page.Welcome) }
-    var committing by remember { mutableStateOf(false) }
+internal fun Cue(
+    vault: Vault,
+    sources: Sources,
+    prefs: android.content.SharedPreferences,
+    phone: @Composable ((PhoneSubmission) -> Unit, () -> Unit) -> Unit = { ready, manual ->
+        PhoneSetup(ready, manual)
+    },
+    active: (ExoPlayer?) -> Unit
+) {
     val ctx = LocalContext.current
     val bufferTarget = remember(ctx) {
         val manager = ctx.getSystemService(android.app.ActivityManager::class.java)
         constrainedBufferBytes(manager.memoryClass, manager.isLowRamDevice)
     }
-    val lowMemory = bufferTarget != null
-    val prefs = remember(ctx) { ctx.getSharedPreferences("display", 0) }
-    var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
-    var query by remember(library) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf(Page.Start) }
+    var accounts by remember { mutableStateOf(Accounts()) }
+    var live by remember { mutableStateOf(Shelf()) }
+    var videos by remember { mutableStateOf(Shelf()) }
+    var demo by remember { mutableStateOf(false) }
+    var homePosition by remember { mutableStateOf(HomePosition()) }
+    var library by remember { mutableStateOf(Library(emptyList())) }
+    var browsingVideos by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf<Channel?>(null) }
+    var error by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var update by remember { mutableStateOf<Accounts?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var refresh by remember { mutableStateOf<Job?>(null) }
+    var committing by remember { mutableStateOf(false) }
+    var previous by remember { mutableStateOf(Page.Welcome) }
+    var forgetVideo by remember { mutableStateOf(false) }
+    var setupFrom by remember { mutableStateOf(Page.Welcome) }
     var optionsFrom by remember { mutableStateOf(Page.Browse) }
-    var option by remember(library) { mutableStateOf<Channel?>(null) }
-    var savedKeys by remember(library) {
-        mutableStateOf(if (demo) emptySet<String>() else prefs.getStringSet("favorites", null).orEmpty().toSet())
+    var searchFrom by remember { mutableStateOf(Page.Home) }
+    var option by remember { mutableStateOf<Channel?>(null) }
+    var query by remember { mutableStateOf("") }
+    var subset by remember { mutableStateOf<List<Channel>?>(null) }
+    var filterDirty by remember { mutableStateOf(false) }
+    var resume by remember(live, videos) { mutableStateOf<Channel?>(null) }
+    var savedKeys by remember { mutableStateOf(prefs.getStringSet("favorites", null).orEmpty().toSet()) }
+    var group by remember { mutableStateOf<String?>(null) }
+    val position = remember(library) { MenuPosition() }
+    val menu = library.menu
+    val welcomeChoice = remember { mutableIntStateOf(0) }
+    val sourceChoice = remember { mutableIntStateOf(0) }
+
+    fun go(next: Page) { error = ""; page = next }
+    fun clearForm() { address = ""; user = ""; password = ""; update = null }
+    fun resetMenus() {
+        library = Library(emptyList())
+        query = ""; subset = null; group = null; option = null
+        homePosition = HomePosition()
     }
-    var subset by remember(library) { mutableStateOf<List<Channel>?>(null) }
-    LaunchedEffect(page, library, savedKeys) {
-        if (subset == null && (page == Page.Results || page == Page.Favorites)) {
-            val favorites = page == Page.Favorites
-            val keys = savedKeys
-            val term = query
-            val source = library
-            subset = withContext(Dispatchers.Default) {
-                if (!favorites) source.findChannels(term) { ensureActive() }
-                else if (keys.isEmpty()) emptyList()
-                else source.channels.filter { ensureActive(); it.favoriteKey() in keys }
+    fun refreshHome() {
+        refresh?.cancel()
+        resetMenus()
+        val saved = accounts
+        live = Shelf(loading = saved.playlist != null)
+        videos = Shelf(loading = saved.debrid != null)
+        go(Page.Home)
+        refresh = scope.launch {
+            sources.refresh(saved) { video, shelf ->
+                if (video) videos = shelf else live = shelf
+                filterDirty = true
             }
         }
     }
-    fun showDemo() {
-        demoOrigin = page
-        group = null
-        demo = true
-        library = Library(listOf(Channel("Color and motion", "Local test clip", "asset:///test.mp4")))
-        page = Page.Browse
+    fun start() {
+        go(Page.Start)
+        job = scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    Accounts.decode(vault.read(), prefs.getString("profile", null) ?: "Home")
+                }
+                accounts = saved
+                if (saved.empty) go(Page.Welcome) else refreshHome()
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { go(Page.Retry) }
+        }
     }
-    fun clearForm() { address = ""; user = ""; password = "" }
-    fun go(next: Page) { error = ""; page = next }
+
+    // An omitted service keeps its own favorites and playback checkpoint.
+    // Changing an account must also remove any old in-memory media URLs.
+    suspend fun persist(next: Accounts) {
+        val old = accounts
+        val keys = savedKeys.filterTo(mutableSetOf()) { old.retains(it, next) }
+        committing = true
+        try {
+            withContext(Dispatchers.IO) {
+                if (next.empty) vault.clear() else vault.write(next.encode())
+                val edit = prefs.edit().remove("profile")
+                if (next.empty) edit.clear() else {
+                    edit.putStringSet("favorites", keys)
+                    val last = prefs.getString("lastVideo", null)
+                    if (last != null && !old.retains(last, next)) edit.remove("lastVideo").remove("lastPosition")
+                }
+                edit.apply()
+            }
+            savedKeys = keys
+            accounts = next
+            clearForm()
+            resetMenus()
+        } finally { committing = false }
+    }
+
+    fun importAccounts(change: Accounts) {
+        if (job?.isActive == true || committing) return
+        val next = accounts.merge(change)
+        previous = page
+        go(Page.Loading)
+        job = scope.launch {
+            try {
+                val (channels, files) = sources.verify(change)
+                ensureActive()
+                persist(next)
+                refresh?.cancel()
+                if (channels != null) live = Shelf(channels)
+                if (files != null) videos = Shelf(files)
+                if (live.loading || videos.loading) refreshHome() else go(Page.Home)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) {
+                ensureActive()
+                go(previous)
+                error = (e as? ImportError)?.message ?: "Couldn’t save these accounts. Check your connection and try again."
+            }
+        }
+    }
+    fun remove() {
+        if (committing) return
+        val reset = previous == Page.Retry
+        job = scope.launch {
+            try {
+                val next = if (reset) Accounts() else accounts.without(forgetVideo)
+                persist(next)
+                refresh?.cancel()
+                if (reset || forgetVideo) videos = Shelf()
+                if (reset || !forgetVideo) live = Shelf()
+                if (next.empty) {
+                    welcomeChoice.intValue = 0; sourceChoice.intValue = 0
+                    go(Page.Welcome)
+                } else if (live.loading || videos.loading) refreshHome() else go(Page.Home)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { error = "Couldn’t remove this account. Try again." }
+        }
+    }
+    fun manual() {
+        try {
+            importAccounts(if (page == Page.Debrid) Accounts(accounts.profile, debrid = DebridAccount("real-debrid", password.trim()))
+                else Accounts(accounts.profile, sourceUrl(address, if (page == Page.Xtream) user else null, password)))
+        } catch (e: ImportError) { error = e.message.orEmpty() }
+    }
+    fun received(data: PhoneSubmission) {
+        if (page != Page.Phone) return
+        try {
+            val debrid = data.provider?.let { DebridAccount(it, data.token.orEmpty()) }
+            update = Accounts(data.profile, data.playlist, debrid)
+            go(Page.Confirm)
+        } catch (_: ImportError) {
+            clearForm(); go(setupFrom); error = "Unsupported account. Scan a new code to try again."
+        }
+    }
+    fun showDemo() {
+        clearForm(); resetMenus()
+        demo = true
+        savedKeys = emptySet()
+        live = Shelf(Library(listOf(
+            Channel("Color and motion", "Sample channel", "asset:///test.mp4"),
+            Channel("Blue lagoon", "Sample channel", "asset:///lagoon.mp4"),
+            Channel("Night bloom", "Sample channel", "asset:///bloom.mp4")
+        )))
+        videos = Shelf(Library(listOf(
+            Channel("Test reel", "Sample video", "asset:///test.mp4", "sample:reel"),
+            Channel("Solar flare", "Sample video", "asset:///flare.mp4", "sample:flare"),
+            Channel("Silk ribbon", "Sample video", "asset:///ribbon.mp4", "sample:ribbon")
+        )))
+        go(Page.Home)
+    }
+    fun exitDemo() {
+        demo = false; savedKeys = prefs.getStringSet("favorites", null).orEmpty().toSet()
+        resetMenus(); live = Shelf(); videos = Shelf()
+        go(Page.Welcome)
+    }
+    fun browse(video: Boolean) {
+        browsingVideos = video
+        library = (if (video) videos else live).library ?: return
+        group = null
+        go(Page.Browse)
+    }
     fun openGroups() {
         position.cursor = menu.groups.indexOf(group).coerceAtLeast(0)
         go(Page.Groups)
     }
     fun options(channel: Channel) {
-        option = channel
-        optionsFrom = page
+        option = channel; optionsFrom = page
         go(Page.Options)
     }
-    fun connect(saved: Boolean) {
-        if (job?.isActive == true || committing) return
-        previous = if (saved) Page.Retry else page
-        go(Page.Loading)
-        job = scope.launch {
-            try {
-                val source = if (saved) withContext(Dispatchers.IO) { vault.read() }
-                    else sourceUrl(address, if (previous == Page.Xtream) user else null, password)
-                if (source == null) { go(Page.Welcome); return@launch }
-                val data = withContext(Dispatchers.IO) {
-                    download(source) { ensureActive() }
-                }
-                if (!saved) {
-                    committing = true
-                    val name = profile
-                    withContext(Dispatchers.IO) {
-                        vault.write(source)
-                        prefs.edit().putString("profile", name).apply()
-                    }
-                }
-                clearForm()
-                library = data
-                demo = false
-                group = null
-                go(if (saved) Page.Browse else Page.Ready)
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (e: Exception) {
-                ensureActive()
-                go(previous)
-                error = (e as? ImportError)?.message ?: "Couldn’t open this source. Check your connection and try again."
-            } finally {
-                if (isActive) committing = false
-            }
-        }
+    fun openFilter(favorites: Boolean, from: Page) {
+        searchFrom = from; subset = null; position.subsetIndex = 0
+        go(if (favorites) Page.Favorites else Page.Search)
     }
-    LaunchedEffect(Unit) { connect(true) }
-    BackHandler(playing != null || page !in listOf(Page.Welcome, Page.Retry, Page.Start) &&
-        (page != Page.Browse || demo || group != null)) {
+    LaunchedEffect(page, playing, live, videos, savedKeys) {
+        // A second service may finish loading while the viewer is already
+        // browsing the first. Keep playback and its queue stable until Back.
+        if (playing != null || page != Page.Results && page != Page.Favorites) return@LaunchedEffect
+        if (subset != null && !filterDirty) return@LaunchedEffect
+        val favorites = page == Page.Favorites
+        val keys = savedKeys
+        val term = query
+        val channels = live
+        val files = videos
+        val matches = withContext(Dispatchers.Default) {
+            val items = combined(channels, files)
+            if (!favorites) items.matching(term) { ensureActive() }
+            else if (keys.isEmpty()) emptyList()
+            else items.filter { ensureActive(); it.favoriteKey() in keys }
+        }
+        subset?.getOrNull(position.subsetIndex)?.let { selected ->
+            position.subsetIndex = matches.indexOf(selected).coerceAtLeast(0)
+        }
+        subset = matches
+        filterDirty = false
+    }
+    LaunchedEffect(Unit) { start() }
+    BackHandler(playing != null || page !in listOf(Page.Welcome, Page.Start, Page.Retry) && (page != Page.Home || demo)) {
         when {
             committing -> Unit
             playing != null -> playing = null
             page == Page.Loading -> { job?.cancel(); go(previous) }
-            page == Page.Groups || page == Page.Search || page == Page.Favorites -> go(Page.Browse)
+            page == Page.Groups -> go(Page.Browse)
+            page == Page.Search || page == Page.Favorites -> go(searchFrom)
             page == Page.Results -> go(Page.Search)
             page == Page.Options -> go(optionsFrom)
-            page == Page.Browse && demo -> { demo = false; library = Library(emptyList()); go(demoOrigin) }
-            page == Page.Browse -> group = null
-            page == Page.Ready -> go(Page.Browse)
-            page == Page.Forget -> go(beforeForget)
-            page == Page.Sources || page == Page.Phone -> { clearForm(); go(Page.Welcome) }
+            page == Page.Browse && group != null -> group = null
+            page == Page.Browse || page == Page.Accounts -> go(Page.Home)
+            page == Page.Home -> exitDemo()
+            page == Page.Forget -> go(previous)
+            page in listOf(Page.Sources, Page.Phone, Page.Confirm) -> { clearForm(); go(setupFrom) }
             else -> { clearForm(); go(Page.Sources) }
         }
     }
@@ -211,21 +345,34 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                 Text(" Cue", fontSize = 23.sp, letterSpacing = (-0.5).sp, color = Color.White, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Text(when (page) {
-                    Page.Sources -> "1  /  3"
-                    Page.Phone, Page.M3U, Page.Xtream -> "2  /  3"
-                    Page.Ready -> "3  /  3"
+                    Page.Sources -> "SETUP"
+                    Page.Phone, Page.M3U, Page.Xtream, Page.Debrid -> "CONNECT"
+                    Page.Confirm -> "REVIEW"
                     Page.Groups -> "CHANNEL GROUPS"
-                    Page.Browse -> if (demo) "OFFLINE DEMO" else profile.take(18) + "  •  MY PLAYLIST"
+                    Page.Home, Page.Browse -> if (demo) "OFFLINE DEMO" else accounts.profile.take(18)
                     else -> ""
                 }, color = muted, fontSize = 13.sp, letterSpacing = 0.8.sp)
             }
             Spacer(Modifier.height(14.dp))
             if (playing == null) key(page) {
+                val lowMemory = bufferTarget != null
                 val reveal = remember { androidx.compose.animation.core.Animatable(if (lowMemory) 1f else 0f) }
                 if (!lowMemory && page != Page.Groups && page != Page.Browse && page != Page.Results && page != Page.Favorites) {
                     LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(180)) }
                 }
-                if (page == Page.Results || page == Page.Favorites) {
+                if (page == Page.Home) {
+                    LaunchedEffect(live, videos) {
+                        val id = if (demo) null else prefs.getString("lastVideo", null)
+                        val items = if (id?.startsWith("v:") == true) videos.items else live.items
+                        resume = if (id == null) null else withContext(Dispatchers.Default) {
+                            items.resumeItem(id) { ensureActive() }
+                        }
+                    }
+                    HomeScreen(live, videos, demo || accounts.playlist != null, demo || accounts.debrid != null,
+                        resume, homePosition, demo, browse = ::browse, play = { playing = it },
+                        search = { openFilter(false, page) }, favorites = { openFilter(true, page) },
+                        accounts = { if (demo) exitDemo() else go(Page.Accounts) })
+                } else if (page == Page.Results || page == Page.Favorites) {
                     val favorites = page == Page.Favorites
                     Text(if (favorites) "Favorites" else "Search results", color = Color.White,
                         fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, fontWeight = FontWeight.Bold)
@@ -234,14 +381,21 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     when {
                         matches == null -> CircularProgressIndicator()
                         matches.isEmpty() -> {
-                            Copy(if (favorites) "Press Right on any channel to add it here." else "No matching channels. Try a different name or group.")
+                            Copy(if (favorites) "Press Right on a channel or video in the list to add it here." else "No matches. Try a different title, channel or group.")
                             Spacer(Modifier.height(16.dp))
-                            Action(if (favorites) "Back to channels" else "Edit search", first = true) {
-                                go(if (favorites) Page.Browse else Page.Search)
+                            Action(when {
+                                !favorites -> "Edit search"
+                                searchFrom == Page.Home -> "Back to Home"
+                                browsingVideos -> "Back to videos"
+                                else -> "Back to channels"
+                            }, first = true) {
+                                go(if (favorites) searchFrom else Page.Search)
                             }
                         }
-                        else -> MenuRows(matches.size, position.subsetIndex, { matches[it].name }, { matches[it].group },
-                            { position.subsetIndex = it }, onRight = { options(matches[it]) }) { playing = matches[it] }
+                        else -> key(matches) {
+                            MenuRows(matches.size, position.subsetIndex, { matches[it].name }, { matches[it].group },
+                                { position.subsetIndex = it }, onRight = { options(matches[it]) }) { playing = matches[it] }
+                        }
                     }
                 } else if (page == Page.Groups) {
                     Heading("Choose a group")
@@ -258,19 +412,17 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     val restore = remember(group) { position.takeAction() }
                     val search = remember { FocusRequester() }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (demo) "Playback test" else group ?: "Channels",
+                        Text(if (browsingVideos) "My videos" else group ?: "Channels",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.65).sp, fontWeight = FontWeight.SemiBold)
                         Action("Search", Modifier.width(106.dp).focusRequester(search), first = restore == BrowserAction.Search) {
                             position.returnAction = BrowserAction.Search
-                            go(Page.Search)
+                            openFilter(false, page)
                         }
                         Spacer(Modifier.width(10.dp))
                         Action("Favorites", Modifier.width(122.dp), first = restore == BrowserAction.Favorites) {
                             position.returnAction = BrowserAction.Favorites
-                            subset = null
-                            position.subsetIndex = 0
-                            go(Page.Favorites)
+                            openFilter(true, page)
                         }
                         Spacer(Modifier.width(10.dp))
                         if (!demo && menu.groups.size > 2) {
@@ -280,13 +432,14 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             }
                             Spacer(Modifier.width(10.dp))
                         }
-                        Action(if (demo) "Exit demo" else "Remove source", Modifier.width(180.dp), first = restore == BrowserAction.Remove) {
-                            if (demo) { demo = false; library = Library(emptyList()); go(demoOrigin) }
-                            else { position.returnAction = BrowserAction.Remove; beforeForget = page; go(Page.Forget) }
-                        }
+                        Action("Home", Modifier.width(105.dp)) { go(Page.Home) }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Copy(if (menu.groups.size > 2) "Left for groups    ·    Right for channel options" else "Press Right for channel options")
+                    Copy(when {
+                        browsingVideos -> "Press Right for video options"
+                        menu.groups.size > 2 -> "Left for groups    ·    Right for channel options"
+                        else -> "Press Right for channel options"
+                    })
                     Spacer(Modifier.height(10.dp))
                     val rows = menu.rows(group)
                     key(group) {
@@ -299,8 +452,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                     when (page) {
                         Page.Search -> {
-                            Heading("Search channels")
-                            Field("Channel or group", query, first = true, keyboard = KeyboardType.Text) { query = it.take(80) }
+                            Heading("Search")
+                            Field("Channel, group or video", query, first = true, keyboard = KeyboardType.Text) { query = it.take(80) }
                             Action("Show results") { subset = null; position.subsetIndex = 0; go(Page.Results) }
                         }
                         Page.Options -> option?.let { channel ->
@@ -320,98 +473,118 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                                 go(optionsFrom)
                             }
                             if (optionsFrom == Page.Browse) {
-                                Action("Search channels") { go(Page.Search) }
-                                Action("Favorites") { subset = null; position.subsetIndex = 0; go(Page.Favorites) }
+                                Action(if (browsingVideos) "Search videos" else "Search channels") { openFilter(false, optionsFrom) }
+                                Action("Favorites") { openFilter(true, optionsFrom) }
                             }
                             Action("Cancel") { go(optionsFrom) }
                         }
                         Page.Welcome -> {
-                            Text("Welcome to Cue", color = Color.White, fontSize = 40.sp, lineHeight = 48.sp, letterSpacing = (-0.95).sp, fontWeight = FontWeight.Bold)
-                            Copy("Connect your playlist to start watching.\nCue doesn’t include channels or subscriptions.")
-                            Spacer(Modifier.height(10.dp))
-                            Action("Set up with phone", icon = R.drawable.setup_phone, first = welcomeChoice.intValue == 0) { welcomeChoice.intValue = 0; go(Page.Phone) }
-                            Action("Set up on TV", icon = R.drawable.setup_tv, first = welcomeChoice.intValue == 1) { welcomeChoice.intValue = 1; go(Page.Sources) }
-                            Action("Try the offline demo", icon = R.drawable.setup_demo, first = welcomeChoice.intValue == 2) { welcomeChoice.intValue = 2; showDemo() }
+                            Heading("Welcome to Cue")
+                            Copy("Your IPTV and Real-Debrid videos, together.\nBring your own accounts. No content is included.")
+                            if (error.isNotEmpty()) Copy(error)
+                            Spacer(Modifier.height(6.dp))
+                            Action("Set up with phone", icon = R.drawable.setup_phone, first = welcomeChoice.intValue == 0) {
+                                welcomeChoice.intValue = 0; setupFrom = page; go(Page.Phone)
+                            }
+                            Action("Set up on TV", icon = R.drawable.setup_tv, first = welcomeChoice.intValue == 1) {
+                                welcomeChoice.intValue = 1; setupFrom = page; go(Page.Sources)
+                            }
+                            Action("Try the offline demo", icon = R.drawable.setup_demo, first = welcomeChoice.intValue == 2) {
+                                welcomeChoice.intValue = 2; showDemo()
+                            }
+                            if (BuildConfig.CONNECT_ORIGIN.isEmpty()) Copy("Preview build · Phone setup opens the offline demo only.")
                         }
                         Page.Phone -> {
-                            if (error.isNotEmpty()) Copy(error)
-                            PhoneSetup(onReady = { name, url ->
-                                profile = name
-                                if (url == null) showDemo() else {
-                                    address = url
-                                    connect(false)
+                            phone({ data ->
+                                if (page == Page.Phone) {
+                                    if (data.playlist == null && data.provider == null) showDemo()
+                                    else received(data)
                                 }
-                            }, manual = { clearForm(); go(Page.Sources) })
+                            }, { clearForm(); go(Page.Sources) })
+                        }
+                        Page.Confirm -> update?.let { incoming ->
+                            Heading("Connect to this TV?")
+                            Copy("Only accept if you just sent these details from your phone.")
+                            Copy("Profile  ·  " + incoming.profile)
+                            incoming.playlist?.let {
+                                val action = if (accounts.playlist == null) "Add IPTV" else "Replace IPTV"
+                                Copy(action + "  ·  " + java.net.URI(it).host)
+                            }
+                            if (incoming.debrid != null) Copy(if (accounts.debrid == null) "Add Real-Debrid" else "Replace Real-Debrid account")
+                            if (error.isNotEmpty()) Copy(error)
+                            Action("Connect accounts", first = true) { importAccounts(incoming) }
+                            Action("Discard") { clearForm(); go(setupFrom) }
+                        }
+                        Page.Accounts -> {
+                            Heading("Accounts")
+                            Copy("IPTV   ·   " + sourceStatus(live, accounts.playlist != null))
+                            Copy("Real-Debrid   ·   " + sourceStatus(videos, accounts.debrid != null))
+                            if (error.isNotEmpty()) Copy(error)
+                            val canPair = BuildConfig.CONNECT_ORIGIN.isNotEmpty()
+                            if (canPair) Action("Connect with phone", first = true, icon = R.drawable.setup_phone) {
+                                setupFrom = page; go(Page.Phone)
+                            }
+                            Action("Set up on TV", first = !canPair, icon = R.drawable.setup_tv) {
+                                setupFrom = page; go(Page.Sources)
+                            }
+                            Action("Refresh Home") { refreshHome() }
+                            if (accounts.playlist != null) Action("Remove IPTV") {
+                                previous = page; forgetVideo = false; go(Page.Forget)
+                            }
+                            if (accounts.debrid != null) Action("Remove Real-Debrid") {
+                                previous = page; forgetVideo = true; go(Page.Forget)
+                            }
                         }
                         Page.Sources -> {
-                            Heading("Add your playlist")
-                            Copy("Choose the details your provider gave you.")
-                            Action("Playlist URL", icon = R.drawable.setup_list, first = sourceChoice.intValue == 0) { sourceChoice.intValue = 0; go(Page.M3U) }
-                            Action("Xtream login", icon = R.drawable.setup_lock, first = sourceChoice.intValue == 1) { sourceChoice.intValue = 1; go(Page.Xtream) }
+                            Heading("Choose a service")
+                            Copy("Connect either service now. Add the other from Accounts.")
+                            Action("Playlist URL", icon = R.drawable.setup_list, first = sourceChoice.intValue == 0) {
+                                sourceChoice.intValue = 0; go(Page.M3U)
+                            }
+                            Action("Xtream login", icon = R.drawable.setup_lock, first = sourceChoice.intValue == 1) {
+                                sourceChoice.intValue = 1; go(Page.Xtream)
+                            }
+                            Action("Real-Debrid", icon = R.drawable.setup_demo, first = sourceChoice.intValue == 2) {
+                                sourceChoice.intValue = 2; go(Page.Debrid)
+                            }
+                        }
+                        Page.Debrid -> {
+                            Heading("Real-Debrid")
+                            Copy("Use your personal token from real-debrid.com/apitoken.\nCue reads playable videos in your 100 most recent downloads.")
+                            Field("API token", password, first = true, secret = true) { password = it.take(1024) }
+                            if (error.isNotEmpty()) Copy(error)
+                            Action(if (accounts.debrid == null) "Connect Real-Debrid" else "Replace Real-Debrid") { manual() }
                         }
                         Page.M3U, Page.Xtream -> {
                             val xtream = page == Page.Xtream
                             Heading(if (xtream) "Xtream login" else "Playlist URL")
-                            Copy("Use HTTPS. Your login stays on this TV.")
-                            Field(if (xtream) "Server address" else "Playlist link", address, true, !xtream) { address = it }
+                            Copy("Use your provider’s HTTPS address.")
+                            Field(if (xtream) "Server address" else "Playlist link", address, true, !xtream) { address = it.take(2048) }
                             if (xtream) {
-                                Field("Username", user) { user = it }
-                                Field("Password", password, secret = true) { password = it }
+                                Field("Username", user) { user = it.take(160) }
+                                Field("Password", password, secret = true) { password = it.take(256) }
                             }
                             if (error.isNotEmpty()) Copy(error)
-                            Action("Import playlist") { connect(false) }
+                            Action(if (accounts.playlist == null) "Import playlist" else "Replace IPTV playlist") { manual() }
                         }
                         Page.Loading, Page.Start -> {
                             CircularProgressIndicator()
-                            Heading("Opening your playlist…")
-                            Copy(if (committing) "Saving this playlist…" else "Press Back to cancel.")
-                        }
-                        Page.Ready -> {
-                            Heading("Welcome, " + profile)
-                            Copy(library.channels.size.toString() + " channels imported." +
-                                if (library.skipped > 0) " Skipped " + library.skipped + " unsupported entries." else "")
-                            Action("View channels", first = true) { go(Page.Browse) }
+                            Heading(if (page == Page.Start) "Opening Cue…" else "Checking your accounts…")
+                            Copy(when { committing -> "Saving on this TV…"; page == Page.Start -> ""; else -> "Press Back to cancel." })
                         }
                         Page.Retry -> {
-                            val restore = remember { position.takeAction() }
-                            Heading("Playlist unavailable")
-                            Copy(error.ifEmpty { "Reconnect or remove the saved playlist." })
-                            Action("Try again", first = restore == null) { connect(true) }
-                            Action("Remove source", first = restore == BrowserAction.Remove) {
-                                position.returnAction = BrowserAction.Remove
-                                beforeForget = page
-                                go(Page.Forget)
-                            }
+                            Heading("Couldn’t open saved accounts")
+                            Copy("Retry or erase this TV’s saved data to set up again.")
+                            Action("Try again", first = true) { start() }
+                            Action("Reset accounts") { previous = page; go(Page.Forget) }
                         }
                         Page.Forget -> {
-                            Heading("Remove this playlist?")
-                            Copy("The saved login will be erased from this TV.")
+                            val service = if (previous == Page.Retry) "all accounts" else if (forgetVideo) "Real-Debrid" else "IPTV"
+                            Heading("Remove $service?")
+                            Copy("This erases its saved login, favorites and progress from this TV.")
                             if (committing) CircularProgressIndicator() else {
-                                Action("Cancel", first = true) { go(beforeForget) }
-                                Action("Remove playlist") {
-                                    if (!committing) {
-                                        committing = true
-                                        scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) {
-                                                    vault.clear()
-                                                    prefs.edit().clear().apply()
-                                                }
-                                                welcomeChoice.intValue = 0
-                                                sourceChoice.intValue = 0
-                                                profile = "Home"
-                                                library = Library(emptyList())
-                                                group = null
-                                                clearForm()
-                                                go(Page.Welcome)
-                                            } catch (cancel: CancellationException) {
-                                                throw cancel
-                                            } catch (_: Exception) {
-                                                error = "Couldn’t remove the source. Try again."
-                                            } finally { committing = false }
-                                        }
-                                    }
-                                }
+                                Action("Cancel", first = true) { go(previous) }
+                                Action("Remove $service") { remove() }
                             }
                             if (error.isNotEmpty()) Copy(error)
                         }
@@ -421,17 +594,40 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             }
         }
         playing?.let { channel ->
-            Playback(channel, bufferTarget, active, switch = { step ->
+            Playback(channel, demo, bufferTarget, prefs, active, switch = { step ->
                 val filtered = page == Page.Results || page == Page.Favorites
-                val rows = if (filtered) subset.orEmpty() else menu.rows(group)
-                val index = if (filtered) position.subsetIndex else position.selected(group)
-                nextChannel(index, rows.size, step)?.let { next ->
-                    if (filtered) position.subsetIndex = next else position.moved(group, next)
+                val rows = when {
+                    page == Page.Home -> if (channel.videoId != null) videos.items else live.items
+                    filtered -> subset.orEmpty()
+                    else -> menu.rows(group)
+                }
+                val index = when {
+                    page == Page.Home -> rows.indexOf(channel)
+                    filtered -> position.subsetIndex
+                    else -> position.selected(group)
+                }
+                if (index >= 0) nextChannel(index, rows.size, step)?.let { next ->
+                    when {
+                        filtered -> position.subsetIndex = next
+                        page == Page.Home -> {
+                            val key = if (channel.videoId == null) "live" else "videos"
+                            homePosition.focus = if (next < 3) "$key.$next" else key
+                        }
+                        else -> position.moved(group, next)
+                    }
                     playing = rows[next]
                 }
             }) { playing = null }
         }
     }
+}
+
+private fun sourceStatus(shelf: Shelf, connected: Boolean) = when {
+    !connected -> "Not connected"
+    shelf.loading -> "Refreshing…"
+    shelf.issue != null -> shelf.issue
+    else -> "Connected  ·  " + shelf.items.size + " available" +
+        (shelf.library?.skipped?.takeIf { it > 0 }?.let { "  ·  $it skipped" } ?: "")
 }
 
 @Composable internal fun Heading(label: String) = Text(label, color = Color.White,

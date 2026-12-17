@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#091824">
+  <title>Set up your TV · Cue</title>
+  <script src="/phone.js"></script>
+  <link rel="stylesheet" href="/phone.css">
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="mark" aria-hidden="true" viewBox="0 0 32 32" width="36" height="36">
+        <path d="M25.96 7.64A13 13 0 1 0 25.96 24.36L22.51 21.46A8.5 8.5 0 1 1 22.51 10.54ZM13.5 11.2L21 16L13.5 20.8Z"/>
+      </svg>
+      Cue
+    </header>
+    <div id="setup" hidden>
+      <section class="pair">
+        <h1>Set up your TV</h1>
+        <div class="match">
+          <strong id="code"></strong>
+          <p>Match the code on your TV. Codes last 5 minutes.</p>
+        </div>
+      </section>
+      <form method="post" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" novalidate>
+        <fieldset id="controls" disabled>
+          <label for="profile">Profile name</label>
+          <input id="profile" required maxlength="24" placeholder="Your name" autocapitalize="words">
+
+          <h2>Services</h2>
+          <p class="hint">Choose one or both. Your TV updates only the services you select and keeps the rest.</p>
+
+          <div class="service">
+            <label class="choice" for="iptv">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="2" y="4" width="20" height="14" rx="2.5"/>
+                <path d="M8 21h8M10 9l4 2-4 2z"/>
+              </svg>
+              <span>IPTV<small>M3U playlist or Xtream</small></span>
+              <input id="iptv" type="checkbox" role="switch" aria-label="IPTV" aria-controls="iptv-fields">
+            </label>
+            <fieldset class="details" id="iptv-fields" hidden disabled>
+              <legend>IPTV connection method</legend>
+              <div class="methods">
+                <input id="m3u" type="radio" name="kind" checked>
+                <label for="m3u">M3U playlist</label>
+                <input id="xtream" type="radio" name="kind">
+                <label for="xtream">Xtream</label>
+              </div>
+              <fieldset id="m3u-fields">
+                <label for="url">Playlist URL</label>
+                <div class="secret">
+                  <input id="url" type="password" required maxlength="2048" inputmode="url" placeholder="https://">
+                  <button type="button" aria-controls="url" aria-label="Show playlist URL">Show</button>
+                </div>
+              </fieldset>
+              <fieldset id="xtream-fields" hidden disabled>
+                <label for="server">Server address</label>
+                <input id="server" required maxlength="2048" inputmode="url" placeholder="https://">
+                <label for="user">Username</label>
+                <input id="user" required maxlength="160">
+                <label for="pass">Password</label>
+                <div class="secret">
+                  <input id="pass" type="password" required maxlength="256">
+                  <button type="button" aria-controls="pass" aria-label="Show password">Show</button>
+                </div>
+              </fieldset>
+            </fieldset>
+          </div>
+
+          <div class="service">
+            <label class="choice" for="debrid">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M6.5 17a5 5 0 0 1-.6-9.8A6.6 6.6 0 0 1 18.5 9a4 4 0 0 1-1 8M12 12v9m-3-3 3 3 3-3"/>
+              </svg>
+              <span>Debrid<small>Real-Debrid</small></span>
+              <input id="debrid" type="checkbox" role="switch" aria-label="Debrid" aria-controls="debrid-fields">
+            </label>
+            <fieldset class="details" id="debrid-fields" hidden disabled>
+              <label for="token">Personal API token</label>
+              <div class="secret">
+                <input id="token" type="password" required maxlength="1024" placeholder="Paste your token" aria-describedby="token-help">
+                <button type="button" aria-controls="token" aria-label="Show token">Show</button>
+              </div>
+              <p id="token-help">
+                <a href="https://real-debrid.com/apitoken" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Get your Real-Debrid token<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 12.5 13 3m-8 0h8v8"/></svg></a>
+                Never enter your account password. Your TV will show your recent playable downloads.
+              </p>
+            </fieldset>
+          </div>
+          <p id="error" role="alert"></p>
+          <button id="send" type="submit" disabled>
+            <span>Send to TV</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+          </button>
+          <p class="privacy">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="4.5" y="10" width="15" height="11" rx="2.5"/>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+            </svg>
+            Your phone encrypts your details.
+          </p>
+        </fieldset>
+      </form>
+    </div>
+    <section id="result" hidden>
+      <svg aria-hidden="true" viewBox="0 0 48 48">
+        <rect x="3" y="6" width="42" height="31" rx="5"/>
+        <path d="M16 42h16"/>
+        <path id="check" d="m15 22 6 6L33 15"/>
+        <path id="alert" d="M24 14v9m0 5v1"/>
+      </svg>
+      <h1 tabindex="-1"></h1>
+      <p></p>
+    </section>
+    <noscript>Open the QR code in a browser with JavaScript enabled to set up your TV.</noscript>
+  </main>
+</body>
+</html>

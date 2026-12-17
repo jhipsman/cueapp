@@ -4,7 +4,9 @@ From this directory, run `node check.mjs` with Node 22 or later. Start
 with `node server.mjs` and open http://localhost:8787. The preview uses
 a synthetic test clip and a short-lived in-memory session. Each transfer
 contains a display name and a sample source choice. Use a fictional name.
-The demo rejects provider fields. Real playlist setup runs on the TV's LAN.
+The demo rejects provider fields. The Android TV app uses the separate
+[Cue Connect](../public-connect/README.md) HTTPS service for account setup
+by phone. Without that service, the TV's LAN code only opens an offline demo.
 
 The phone link puts the session ID after `/phone#` to keep it out of HTTP
 request URLs. Pairing requests send the ID in the JSON body without cookies.

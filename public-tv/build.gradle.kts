@@ -4,6 +4,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
 }
 
+// Credentials only travel via the separately hosted, authenticated phone client.
+// With no provisioned origin the local QR only offers a sample clip.
+val connectOrigin = providers.gradleProperty("cueConnectOrigin")
+    .orElse(providers.environmentVariable("CUE_CONNECT_ORIGIN")).getOrElse("").trimEnd('/')
+require(connectOrigin.isEmpty() ||
+    Regex("""https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?""").matches(connectOrigin)) {
+    "Set a dedicated HTTPS origin for Cue Connect, without a path or credentials."
+}
+
 android {
     namespace = "me.cuetv.player"
     compileSdk = 35
@@ -12,10 +21,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.1"
+        versionCode = 8
+        versionName = "0.5.0"
+        buildConfigField("String", "CONNECT_ORIGIN", "\"$connectOrigin\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -24,6 +34,8 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.foundation:foundation")

@@ -6,31 +6,48 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+internal const val MAX_ENVELOPE = 24_000
+internal const val PAIRING_MILLIS = 5 * 60 * 1000L
 
+@OptIn(ExperimentalStdlibApi::class)
+internal fun ByteArray.hex() = toHexString()
+
+@OptIn(ExperimentalStdlibApi::class)
 internal fun decryptSetup(key: ByteArray, data: String): String {
-    require(data.length in 58..24000 && data.length % 2 == 0)
-    val raw = ByteArray(data.length / 2) { data.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+    require(data.length in 58..MAX_ENVELOPE && data.length % 2 == 0)
+    val raw = data.hexToByteArray()
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, raw, 0, 12))
-    return String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
+    val plain = cipher.doFinal(raw, 12, raw.size - 12)
+    return try {
+        plain.decodeToString(throwOnInvalidSequence = true)
+    } finally {
+        plain.fill(0)
+    }
 }
 
-// One local session on the active private network. No persistent service.
+// LAN serves unauthenticated client code. Only the offline demo is allowed.
 internal class Pairing(private val html: ByteArray, private val js: ByteArray) {
     private val random = SecureRandom()
     private val key = ByteArray(32).also(random::nextBytes)
     private val path = "/" + ByteArray(20).also(random::nextBytes).hex() + "/"
     val code = path.substring(1, 7).uppercase()
 
-    fun receive(address: Inet4Address, alive: () -> Boolean, display: (String) -> Unit): String? {
+    suspend fun receive(address: Inet4Address, alive: () -> Boolean, display: suspend (String) -> Unit): PhoneSubmission? = try {
+        listen(address, alive, display)
+    } finally {
+        key.fill(0)
+    }
+
+    private suspend fun listen(address: Inet4Address, alive: () -> Boolean, display: suspend (String) -> Unit): PhoneSubmission? {
         require(address.isSiteLocalAddress)
         ServerSocket(0, 4, address).use { server ->
             server.soTimeout = 400
             val host = requireNotNull(address.hostAddress) + ":" + server.localPort
+            val started = System.nanoTime()
+            fun valid() = alive() && System.nanoTime() - started < PAIRING_MILLIS * 1_000_000L
+            if (!valid()) return null
             display("http://" + host + path + "#" + key.hex())
-            val limit = System.nanoTime() + 300_000_000_000L
-            fun valid() = alive() && System.nanoTime() < limit
             while (valid()) {
                 val client = try { server.accept() } catch (_: SocketTimeoutException) { continue }
                 client.use { socket ->
@@ -54,7 +71,7 @@ internal class Pairing(private val html: ByteArray, private val js: ByteArray) {
                             if (h.isEmpty()) break
                             headers[h.substringBefore(':').lowercase()] = h.substringAfter(':').trim()
                         }
-                        require(headers["host"] == host)
+                        require(valid() && headers["host"] == host)
                         fun respond(type: String, bytes: ByteArray) {
                             val head = "HTTP/1.1 200 OK\r\nContent-Type: " + type +
                                 "\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nConnection: close\r\nContent-Length: " +
@@ -67,7 +84,7 @@ internal class Pairing(private val html: ByteArray, private val js: ByteArray) {
                             "POST " + path -> {
                                 require(headers["origin"] == "http://" + host)
                                 val n = headers["content-length"]!!.toInt()
-                                require(n in 58..24000)
+                                require(n in 58..MAX_ENVELOPE)
                                 val body = ByteArray(n)
                                 var at = 0
                                 while (at < n && valid()) {
@@ -77,8 +94,10 @@ internal class Pairing(private val html: ByteArray, private val js: ByteArray) {
                                 }
                                 require(valid())
                                 val message = decryptSetup(key, String(body, Charsets.US_ASCII))
+                                val demo = parseSubmission(message, demoOnly = true)
+                                require(valid())
                                 respond("text/plain", "OK".toByteArray())
-                                return message
+                                return demo.takeIf { valid() }
                             }
                         }
                     } catch (_: Exception) { /* Ignore incomplete requests and invalid envelopes. */ }

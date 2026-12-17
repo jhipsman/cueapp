@@ -1,97 +1,85 @@
-# Cue Public for TV • development build
+# Cue Public for TV • 0.5.0 development build
 
-A separate Android TV, Google TV and Fire TV player. The Android package is
-`me.cuetv.player`. It does not sign into a Cue server, read the household
-database or import configuration from Cue TV or Cue Home. Leave those apps
-installed. Never point this build at personal infrastructure or supply
-household credentials for testing.
+Cue Public (version code 8, `me.cuetv.player`) is a standalone Android TV,
+Google TV and Fire TV player. Bring an IPTV playlist, a Real-Debrid account
+or both. Cue provides no channels, subscriptions or cloud account. Use only
+authorized test media and controlled test accounts during development.
+
+## Build and try it
 
 From the repository root with JDK 17 and Android SDK 35 installed, run
 
     bash android/gradlew -p public-tv testDebugUnitTest assembleDebug
 
-Only the Gradle launcher is reused. Open the separate public-tv directory
-in Android Studio. Use a separate signing key for any future production build.
-Do not publish under the existing TV or Home release tags.
+The debug APK is in `public-tv/build/outputs/apk/debug/`. Only the Gradle
+launcher is reused. Keep the TV and Home apps, their data, services,
+signing keys and release tags separate. To roll back a test installation,
+remove only `me.cuetv.player`.
 
-## Smoke test
+1. Launch offline and choose **Try the offline demo**. Home shows **Live TV**
+   and **My videos**. Try the shortcuts, **All channels** and **All videos**.
+   Six entries share five synthetic clips that play on repeat. Choose
+   **Exit demo** to discard changes.
+2. Choose **Set up on TV** to connect one service. Use **Accounts** on Home
+   to add the other, replace a login, refresh or remove a service.
+3. Reopen Cue. Each service refreshes independently. Test with one unavailable.
+   Removing one should leave the other usable. Removing the last should
+   return to the welcome screen.
 
-1. Check that Cue TV still launches independently. Install the public debug
-   APK alongside it. Start Cue Public offline and choose Try the offline demo.
-2. Select Color and motion. The three-second synthetic clip should loop.
-   Verify Back, exit demo, and return to setup.
-3. Use a test HTTPS M3U URL or a provider's HTTPS Xtream get.php login.
-   Verify channel names, groups, remote navigation and playback.
-4. Force stop and reopen. The app should refresh from the saved source.
-   Remove the playlist and reopen to verify the welcome screen.
-5. Verify the original app retains its sign-in and services. Remove only
-   me.cuetv.player to roll back this installation.
+## Sources and storage
 
-The provider URL is encrypted using Android Keystore and stored in the
-app's no-backup directory. Playlist contents stay in memory. The public
-player contacts user-selected providers and stream hosts directly.
-No analytics, public account service, billing or pairing backend is included.
-Use trusted test playlists only. This is a debug prototype. Audit provider
-traffic, media library logging and device compatibility before distribution.
+- **IPTV** accepts one HTTPS M3U playlist up to 8 MiB. An Xtream login
+  requests the provider’s `get.php` M3U export. Only HTTPS channels load.
+  Full Xtream catalogs and guide data are outside this build.
+- **Real-Debrid** takes a personal API token. The TV requests up to 100
+  recent downloads (1 MiB response limit) and lists supported video file
+  types with HTTPS links. The token goes only to the downloads API.
+  Playback depends on link validity and device codecs. Cue cannot add
+  downloads or search beyond that history.
 
-Only HTTPS sources and HTTPS channels are supported. Imports are capped at
-8 MiB. Xtream uses the M3U export, not the entire catalog API. No EPG,
-subscription checks, cloud activation or automatic updates yet.
+The TV contacts providers and media hosts directly. An Android Keystore
+key protects the profile and logins in an encrypted file outside backups.
+Earlier single-playlist records remain readable. Catalogs stay in memory.
+Preferences store favorite and resume identifiers as digests plus one
+playback offset. Changing or removing a login clears its favorites and
+progress. Rotating stream URLs can break matches. For Real-Debrid, Cue
+uses the download ID when available.
 
-The bundled test.mp4 was generated using FFmpeg testsrc2. The Cue mark is
+## Phone setup
+
+**Default build.** The QR page only launches the offline demo. Use a trusted
+private IPv4 network. The TV serves that page over unauthenticated HTTP.
+Never enter account details there. Manual TV setup works without a relay.
+The [browser preview](../public-site/README.md) is a separate simulation.
+
+**Configured build.** The HTTPS [Cue Connect service](../public-connect/README.md)
+has no public deployment. For an approved private test, match the service’s
+`CONNECT_ORIGIN` to the TV build’s `CUE_CONNECT_ORIGIN` environment variable
+or `-PcueConnectOrigin` Gradle property. Use the exact HTTPS origin, without
+a path or trailing slash. The Gradle property takes precedence.
+
+Scan a fresh code, verify the origin and compare the six characters on both
+screens. Choose one or both services and send. The phone encrypts the
+details with AES-GCM. The one-use session lasts up to five minutes. Leaving
+setup stops the TV from waiting. Review the proposed changes on TV and
+choose **Connect accounts** or **Discard**. Cue checks every submitted login
+before saving any and keeps services omitted from the submission.
+
+## Remote and playback checks
+
+Search and Favorites span both sources. In a list, Right opens options
+to add or remove a favorite. Left opens Groups when there are multiple
+channel groups. Back leaves a group, returns to Home or exits playback.
+Check that focus returns to the selected item.
+
+Channel Up/Down and Media Next/Previous move within the active list.
+**Continue watching** can resume one seekable, non-live video at least
+a minute long. Verify a cold restart with the item still listed. Test
+transient failures, denied access, and leaving the app during a retry.
+Playback should remain paused on return.
+
+See [verification commands](../AGENTS.md#verification) and the
+[device and rollout plan](../docs/DEVELOPMENT_ROADMAP.md). No billing,
+subscription checks, automatic updates or production distribution are
+included. The bundled `test.mp4` uses FFmpeg testsrc2. The Cue mark is
 adapted from branding/cue-lockup-dark.svg. Repository license applies.
-
-## Phone pairing in 0.2
-
-Select Set up with phone on a trusted private LAN. Open the QR address in
-a browser on that network. Match the six characters, set a display name,
-and select a test HTTPS playlist, Xtream export or the offline demo.
-No mobile installation is needed. Guest isolation or a VPN may prevent
-local access. Manual TV setup remains available.
-
-The TV serves a temporary HTTP form bound to its private IPv4 interface.
-The QR fragment supplies a one-use AES-GCM key. Only the encrypted message
-is posted back. The listener expires after five minutes or one valid
-submission. The display code identifies the session, not the server's
-identity. The HTTP page itself can be modified by an active network attacker.
-Use test accounts only. Require authenticated delivery of the phone client
-before production. The hosted browser demo uses sample data and a separate
-temporary relay, and never needs access to the household deployment.
-
-Run the JVM tests and checks/phone.cjs after building. The fixed AES-GCM
-test vector must pass in both runtimes. Also test on a physical TV before
-release, including leaving setup, rescanning and rejecting old codes.
-
-### Navigation and performance checks (0.3.1)
-
-With multiple groups, Left on a channel opens Groups. Back cancels the
-picker and returns to the same list. Back from a filtered channel list
-returns to All channels. Playback and group changes remember row positions
-until the source changes. Verify pressing Back while importing, quickly
-retrying, and cancelling Remove source on the target TV.
-
-The import regression fixture streams 20,000 rows, verifies group order
-and checks cancellation and the byte limit. JVM timings are diagnostic,
-not a physical TV benchmark.
-
-### 0.4.0 TV controls
-
-Use Search to match words across channel and group names. Press Right on
-a channel to add or remove a favorite. Favorites are local to this TV.
-They use a digest of each stream URL, so rotating provider URLs may need
-to be starred again. Removing the source clears favorites. Demo changes
-are temporary. Back from playback restores the previous list position.
-
-### 0.4.1 playback
-
-Channel Up/Down or Media Next/Previous changes streams within the active
-list. Back restores the current channel in that list. Only the demo loops.
-One seekable video at least a minute long can resume on the same device
-when its URL is unchanged. The display preferences store its URL digest
-and offset, cleared with Remove source. Live and short clips are excluded.
-Transient timeouts and server errors have a bounded retry budget. Access
-denials and unsupported formats go directly to manual controls.
-
-Test on hardware with a licensed playlist. Switch repeatedly, go Home
-during a reconnect, verify silent background, then return and press Play.
-Check the last video after a cold launch and after removing the source.

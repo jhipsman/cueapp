@@ -26,7 +26,8 @@ internal class MenuPosition {
     fun removeFavorite(rows: List<Channel>, channel: Channel): List<Channel> {
         var preceding = 0
         val kept = rows.filterIndexed { i, row ->
-            val keep = row.url != channel.url
+            val keep = if (channel.videoId != null) row.videoId != channel.videoId
+                else row.videoId != null || row.url != channel.url
             if (keep && i < subsetIndex) preceding++
             keep
         }
@@ -39,14 +40,17 @@ internal enum class BrowserAction { Search, Favorites, Groups, Remove }
 
 // Store opaque digests only. Stream URLs can contain login details.
 internal fun Channel.favoriteKey(): String {
-    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-    return java.math.BigInteger(1, digest).toString(16)
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest((videoId ?: url).toByteArray())
+    val id = java.math.BigInteger(1, digest).toString(16)
+    return if (videoId == null) id else "v:$id"
 }
 
-internal fun Library.findChannels(query: String, check: () -> Unit = {}): List<Channel> {
+internal fun Library.findChannels(query: String, check: () -> Unit = {}): List<Channel> = channels.matching(query, check)
+
+internal fun List<Channel>.matching(query: String, check: () -> Unit): List<Channel> {
     val terms = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (terms.isEmpty()) return channels
-    return channels.filter { row ->
+    if (terms.isEmpty()) return this
+    return filter { row ->
         check()
         terms.all { row.name.contains(it, true) || row.group.contains(it, true) }
     }

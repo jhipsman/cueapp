@@ -1,11 +1,15 @@
 package me.cuetv.player
 
 import android.os.SystemClock
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,7 +21,7 @@ class RemoteTest {
         val deadline = SystemClock.elapsedRealtime() + 12000
         while (SystemClock.elapsedRealtime() < deadline) {
             val current = device.findObject(By.focused(true))
-            if (current != null && (current.text == label || current.findObject(By.text(label)) != null)) return
+            if (current != null && (current.text?.lines()?.contains(label) == true || current.findObject(By.text(label)) != null)) return
             SystemClock.sleep(120)
         }
         throw AssertionError("Expected focus on " + label + ", got " + device.findObject(By.focused(true))?.text)
@@ -27,6 +31,76 @@ class RemoteTest {
         device.waitForIdle()
         SystemClock.sleep(400)
         device.executeShellCommand("screencap -p /data/local/tmp/cue-public/$name.png")
+    }
+
+    @Test fun reviewBothServicesAndReopenEncryptedAccounts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = Vault(context, "synthetic")
+        val prefs = context.getSharedPreferences("synthetic", 0)
+        val submission = parseSubmission("""
+            {"profile":"Sam","iptv":{"kind":"m","url":"https://iptv.example.test/playlist"},
+             "debrid":{"provider":"real-debrid","token":"synthetic-token"}}
+        """.trimIndent(), demoOnly = false)
+        val sources = Sources(live = { url, _ ->
+            check(url == submission.playlist)
+            Library(listOf(
+                Channel("Daybreak", "News", "https://example.test/news"),
+                Channel("Field Notes", "Nature", "https://example.test/nature"),
+                Channel("Matchday", "Sports", "https://example.test/sport")
+            ))
+        }, video = { account, _ ->
+            check(account.token == submission.token)
+            Library(listOf("After the Rain", "Under the Ice", "Northern Lights").mapIndexed { i, name ->
+                Channel(name, "Real-Debrid", "https://example.test/$i.mp4", "real-debrid:$i")
+            })
+        })
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                expectFocus("Set up with phone")
+                fun openFixture(round: Int) = scenario.onActivity { activity ->
+                    activity.setContent {
+                        key(round) {
+                            CueTheme {
+                                Cue(vault, sources, prefs, phone = { submit, _ ->
+                                    LaunchedEffect(Unit) { submit(submission) }
+                                }) {}
+                            }
+                        }
+                    }
+                }
+                openFixture(1)
+                device.waitForIdle()
+                expectFocus("Set up with phone")
+                device.pressDPadCenter()
+                expectFocus("Connect accounts")
+                check(vault.read() == null)
+                device.pressDPadCenter()
+                expectFocus("All channels")
+                check(device.wait(Until.hasObject(By.text("After the Rain")), 6000))
+                check(Accounts.decode(vault.read(), "").debrid?.token == submission.token)
+                val encrypted = context.noBackupFilesDir.resolve("synthetic.bin").readBytes().decodeToString()
+                check("synthetic-token" !in encrypted && "iptv.example.test" !in encrypted)
+                // Force a new composition with no in-memory copies of either shelf.
+                openFixture(2)
+                device.waitForIdle()
+                expectFocus("All channels")
+                check(device.wait(Until.hasObject(By.text("Daybreak")), 6000))
+                check(device.wait(Until.hasObject(By.text("After the Rain")), 6000))
+                // Network access and the phone are both replaced by fixtures.
+                scenario.onActivity { it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+                device.executeShellCommand("mkdir -p /data/local/tmp/cue-public")
+                preview("paired")
+                device.pressDPadDown()
+                expectFocus("All videos")
+                device.pressDPadCenter()
+                expectFocus("After the Rain")
+                device.pressBack()
+                expectFocus("All videos")
+            }
+        } finally {
+            vault.clear()
+            prefs.edit().clear().apply()
+        }
     }
 
     @Test fun setupAndDemoRestoreTheirLaunchButtons() {
@@ -43,10 +117,31 @@ class RemoteTest {
             preview("source")
             device.pressDPadDown()
             expectFocus("Xtream login")
+            device.pressDPadDown()
+            expectFocus("Real-Debrid")
             device.pressBack()
             expectFocus("Set up on TV")
             device.pressDPadDown()
             expectFocus("Try the offline demo")
+            device.pressDPadCenter()
+            expectFocus("All channels")
+            preview("home")
+            device.pressDPadDown()
+            expectFocus("All videos")
+            device.pressDPadRight()
+            expectFocus("Test reel")
+            device.pressDPadCenter()
+            check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Test reel")), 6000))
+            device.pressBack()
+            expectFocus("Test reel")
+            device.pressDPadLeft()
+            expectFocus("All videos")
+            device.pressDPadCenter()
+            expectFocus("Test reel")
+            device.pressBack()
+            expectFocus("All videos")
+            device.pressDPadUp()
+            expectFocus("All channels")
             device.pressDPadCenter()
             expectFocus("Color and motion")
             preview("channels")
@@ -109,6 +204,8 @@ class RemoteTest {
             expectFocus("Favorites")
             device.pressDPadDown()
             expectFocus("Color and motion")
+            device.pressBack()
+            expectFocus("All channels")
             device.pressBack()
             expectFocus("Try the offline demo")
         }

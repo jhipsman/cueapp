@@ -5,7 +5,7 @@ import java.net.URI
 import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 
-class Channel(val name: String, val group: String, val url: String)
+class Channel(val name: String, val group: String, val url: String, val videoId: String? = null)
 class Library(val channels: List<Channel>, val skipped: Int = 0) {
     // Built exactly once with the library on the import worker.
     internal val menu = ChannelMenu(this)

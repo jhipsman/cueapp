@@ -1,5 +1,6 @@
 package me.cuetv.player
 
+import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -12,22 +13,57 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.*
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 import kotlinx.coroutines.*
+
+private val demoClips = setOf("asset:///test.mp4", "asset:///lagoon.mp4", "asset:///bloom.mp4",
+    "asset:///flare.mp4", "asset:///ribbon.mp4")
+
+internal fun allowedMediaRequest(url: String, demo: Boolean): Boolean {
+    if (demo) return url in demoClips
+    val uri = try { URI(url) } catch (_: URISyntaxException) { return false }
+    return uri.scheme.equals("https", true) && uri.host != null && uri.userInfo == null &&
+        (uri.port == -1 || uri.port in 1..65535)
+}
+
+// Match the factory's own URI inference. Missing optional modules throw
+// synchronously in setMediaItem, before a Player.Listener can report an error.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun supportedMediaType(url: String): Boolean = when (Util.inferContentType(Uri.parse(url))) {
+    C.CONTENT_TYPE_HLS, C.CONTENT_TYPE_OTHER -> true
+    else -> false
+}
 
 /** Keep a single decoder and surface through channel changes. A listener and
  * its retry task belong only to the current media item. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?) -> Unit,
+internal fun Playback(channel: Channel, demo: Boolean, bufferTarget: Int?, prefs: android.content.SharedPreferences,
+                      active: (ExoPlayer?) -> Unit,
                       switch: (Int) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("display", 0) }
-    val player = remember {
+    val player = remember(demo) {
+        val upstream: DataSource.Factory = if (demo) DefaultDataSource.Factory(context)
+            else DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false)
+        // A manifest can reference additional playlists, encryption keys and segments.
+        val checked = ResolvingDataSource.Factory(upstream) { spec ->
+            if (!allowedMediaRequest(spec.uri.toString(), demo)) throw IOException("Invalid media address")
+            spec
+        }
         ExoPlayer.Builder(context).apply {
+            setMediaSourceFactory(DefaultMediaSourceFactory(checked))
             if (bufferTarget != null) {
                 // Keep Media3's time thresholds, but allow high-bitrate streams
                 // to start once the smaller allocator target has been reached.
@@ -42,7 +78,10 @@ internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?)
     val recovery = remember(channel) { StreamRecovery() }
     var failure by remember(channel) { mutableStateOf<String?>(null) }
     var waiting by remember(channel) { mutableStateOf(false) }
-    val demo = channel.url.startsWith("asset:///")
+    val item = if (channel.videoId == null) "channel" else "video"
+    val supported = remember(channel, demo) {
+        allowedMediaRequest(channel.url, demo) && supportedMediaType(channel.url)
+    }
     val key = remember(channel) { channel.favoriteKey() }
 
     fun checkpoint() {
@@ -60,7 +99,12 @@ internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?)
         active(player)
         onDispose { active(null); player.release() }
     }
-    DisposableEffect(channel) {
+    DisposableEffect(channel, player) {
+        if (!supported) {
+            player.stop()
+            player.clearMediaItems()
+            return@DisposableEffect onDispose {}
+        }
         var retry: Job? = null
         var restore = !demo && prefs.getString("lastVideo", null) == key
         val listener = object : Player.Listener {
@@ -87,9 +131,9 @@ internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?)
                 if (wait == null || !player.playWhenReady) {
                     waiting = false
                     failure = when (http) {
-                        401, 403 -> "Your provider denied access"
-                        404, 410 -> "This channel is unavailable"
-                        else -> "Unable to play this channel"
+                        401, 403 -> "Your provider denied access to this $item"
+                        404, 410 -> "This $item is unavailable"
+                        else -> "Unable to play this $item"
                     }
                     return
                 }
@@ -119,7 +163,7 @@ internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?)
         }
     }
     LaunchedEffect(channel) {
-        if (!demo) while (isActive) {
+        if (!demo && supported) while (isActive) {
             delay(20_000)
             if (player.isPlaying) checkpoint()
         }
@@ -134,16 +178,16 @@ internal fun Playback(channel: Channel, bufferTarget: Int?, active: (ExoPlayer?)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) switch(step)
         true
     }, contentAlignment = Alignment.Center) {
-        if (failure != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Heading(failure.orEmpty())
-            Action("Try again", first = true) {
+        if (!supported || failure != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Heading(failure ?: "Unsupported $item format")
+            if (supported) Action("Try again", first = true) {
                 recovery.reset()
                 failure = null
                 if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
                 player.prepare()
                 player.play()
             }
-            Action("Back to channels") { close() }
+            Action("Go back", first = !supported) { close() }
         } else AndroidView(factory = { ctx ->
             PlayerView(ctx).apply {
                 this.player = player
