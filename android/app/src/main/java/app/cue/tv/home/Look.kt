@@ -434,12 +434,13 @@ fun Sheen(focused: Boolean, modifier: Modifier = Modifier) {
 fun Modifier.rise(delayMs: Int = 0, distance: Dp = 16.dp): Modifier {
     // A page shown while the remote moves down the side menu just fades in
     // (LocalCalm): rising too, each page in turn would bounce.
+    if (lightMode()) return this
     val calm = LocalCalm.current
     val a = remember { androidx.compose.animation.core.Animatable(if (calm) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (calm) return@LaunchedEffect
         kotlinx.coroutines.delay(delayMs.toLong())
-        a.animateTo(1f, androidx.compose.animation.core.tween(560, easing = Settle))
+        a.animateTo(1f, androidx.compose.animation.core.tween(290, easing = Settle))
     }
     return graphicsLayer {
         alpha = a.value
@@ -455,8 +456,9 @@ val LocalCalm = androidx.compose.runtime.compositionLocalOf { false }
 fun Modifier.settleIn(from: Float = 1.06f, settled: Boolean = false): Modifier {
     // settled: already on screen (a title's page taking over from its
     // preview), so it doesn't zoom and fade in a second time.
-    val a = remember { androidx.compose.animation.core.Animatable(if (settled) 1f else 0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.tween(1400, easing = Settle)) }
+    if (lightMode() || settled) return this
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.tween(480, easing = Settle)) }
     return graphicsLayer {
         val z = from - (from - 1f) * a.value
         scaleX = z

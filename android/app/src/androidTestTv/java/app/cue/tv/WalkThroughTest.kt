@@ -68,7 +68,7 @@ class WalkThroughTest {
             .commit()
         File(ctx.filesDir, "last-crash.txt").delete()
         File(ctx.filesDir, "crash-history.json").delete()
-        File(ctx.filesDir, "home-1.json").delete()
+        ctx.filesDir.listFiles()?.filter { it.name.startsWith("home-") && it.name.endsWith("-1.json") }?.forEach { it.delete() }
         shell("rm -rf $SHOTS")
         shell("mkdir -p $SHOTS")
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
@@ -251,6 +251,28 @@ class WalkThroughTest {
             press(KeyEvent.KEYCODE_BACK)
             see("Continue watching")
         }
+        // Exercise the reduced-motion path used by built-in TVs on the
+        // same fixture, without changing the user's actual preferences.
+        val wasLight = app.cue.tv.home.LightMode.on(ctx)
+        fun light(on: Boolean) = InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            app.cue.tv.home.LightMode.set(ctx, on)
+        }
+        try {
+            light(true)
+            ActivityScenario.launch(HomeActivity::class.java).use {
+                see("Continue watching")
+                press(KeyEvent.KEYCODE_DPAD_LEFT, 3)
+                see("Browse")
+                press(KeyEvent.KEYCODE_DPAD_DOWN)
+                see("Top 10 on Netflix")
+                shot("light-movies")
+                press(KeyEvent.KEYCODE_DPAD_UP)
+                see("Continue watching")
+                press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                see("More info")
+                shot("light-home")
+            }
+        } finally { light(wasLight) }
         // The frame counts, all together in the log (CueFrames).
         android.util.Log.i("CueFrames", "all:\n$frames")
         // No crash saved along the way, and nothing asked of the server it didn't expect.

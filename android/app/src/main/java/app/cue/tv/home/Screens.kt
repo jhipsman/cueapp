@@ -948,7 +948,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
     var settled by remember { mutableStateOf(featured) }
     LaunchedEffect(featured?.key) {
         androidx.compose.runtime.snapshotFlow { spot.value ?: featured }.collectLatest { t ->
-            delay(300)
+            if (settled != null) delay(220)
             settled = t
         }
     }
@@ -1057,6 +1057,7 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
 // picture (HomeBackdrop, behind the whole screen) with no card around it.
 @Composable
 fun Banner(api: CueApi, c: Tile) {
+    val light = lightMode()
     Box(Modifier.padding(horizontal = Gutter).padding(top = 8.dp).fillMaxWidth().height(210.dp)) {
         // The old words are gone before the new ones arrive, so two titles
         // never show at once however fast the remote moves.
@@ -1064,7 +1065,8 @@ fun Banner(api: CueApi, c: Tile) {
             targetState = c,
             contentKey = { it.key },
             transitionSpec = {
-                (fadeIn(tween(300, delayMillis = 130, easing = Settle)) + slideInVertically(tween(380, delayMillis = 130, easing = Settle)) { it / 10 }) togetherWith
+                if (light) fadeIn(snap()) togetherWith fadeOut(snap()) else
+                (fadeIn(tween(200, delayMillis = 70, easing = Settle)) + slideInVertically(tween(240, delayMillis = 70, easing = Settle)) { it / 10 }) togetherWith
                     fadeOut(tween(110))
             },
             label = "banner-words",
@@ -1151,7 +1153,7 @@ fun HomeBackdrop(api: CueApi, c: Tile?, allowPreview: Boolean = true) {
     }
     Box(Modifier.fillMaxSize().background(Background)) {
         val area = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).fillMaxHeight(0.8f)
-        Crossfade(targetState = c?.backdrop, animationSpec = if (lightMode()) snap() else tween(450, easing = Settle), label = "home-backdrop", modifier = area) { u ->
+        Crossfade(targetState = c?.backdrop, animationSpec = tween(260, easing = Settle), label = "home-backdrop", modifier = area) { u ->
             if (u != null) HeroPicture(u, Modifier.fillMaxSize())
         }
         if (allowPreview && c != null) key(c.key) { BannerPreview(api, c, area) }
@@ -1524,6 +1526,7 @@ fun PosterGrid(items: List<Tile>, memory: FocusMemory, prefix: String, onCard: (
 // The words fade and rise in as the highlight moves, as on Home.
 @Composable
 fun LiveBanner(api: CueApi, ch: Channel) {
+    val light = lightMode()
     val shape = RoundedCornerShape(PanelCorner)
     Box(
         Modifier.padding(horizontal = Gutter).padding(top = 8.dp).fillMaxWidth().height(140.dp)
@@ -1533,7 +1536,8 @@ fun LiveBanner(api: CueApi, ch: Channel) {
             targetState = ch,
             contentKey = { it.id },
             transitionSpec = {
-                (fadeIn(tween(380, delayMillis = 100, easing = Settle)) + slideInVertically(tween(480, delayMillis = 100, easing = Settle)) { it / 6 }) togetherWith
+                if (light) fadeIn(snap()) togetherWith fadeOut(snap()) else
+                (fadeIn(tween(210, delayMillis = 60, easing = Settle)) + slideInVertically(tween(250, delayMillis = 60, easing = Settle)) { it / 6 }) togetherWith
                     fadeOut(tween(150))
             },
             label = "live-banner",

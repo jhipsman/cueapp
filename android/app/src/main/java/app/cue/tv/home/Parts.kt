@@ -228,7 +228,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         }
         // The name brightens and steps down with the lift: drawn, not laid out
         // again, each frame.
-        val on by animateFloatAsState(if (focused) 1f else 0f, tween(190, easing = Settle), label = "name")
+        val on by animateFloatAsState(if (focused) 1f else 0f, scrollSpec(150), label = "name")
         val under = Modifier.graphicsLayer { alpha = 0.7f + 0.3f * on; translationY = 8.dp.toPx() * on }
         Text(card.title, fontSize = if (wide) 13.sp else 12.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp, start = 2.dp).then(under))
