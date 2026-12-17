@@ -28,7 +28,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   // title's own preview clip, silent, or (when there can't be one) real
   // frames from the episode or film Play would start.
   const previewOf = title ? { kind, tmdbId, season: title.resumeSeason, episode: title.resumeEpisode } : null
-  const preview = usePreview(previewOf, previewOf ? `${kind}-${tmdbId}-${title?.resumeSeason ?? 0}-${title?.resumeEpisode ?? 0}` : '')
+  const { ref: previewRef, ...preview } = usePreview(previewOf, previewOf ? `${kind}-${tmdbId}-${title?.resumeSeason ?? 0}-${title?.resumeEpisode ?? 0}` : '')
   const frames = useFrames({ kind, tmdbId, title: title?.title ?? '', season: title?.resumeSeason, episode: title?.resumeEpisode }, !!title && preview.none)
 
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   return (
     <div className="wx-titlepage">
       {title.backdropUrl && <Ambient url={title.backdropUrl} />}
-      <header className={`wx-hero${preview.playing && !preview.over ? ' playing' : ''}${frames.length > 1 ? ' framing' : ''}`}>
+      <header ref={previewRef} className={`wx-hero${preview.playing && !preview.over ? ' playing' : ''}${frames.length > 1 ? ' framing' : ''}`}>
         {title.backdropUrl && <div className="wx-hero-pic settle" style={{ backgroundImage: `url(${title.backdropUrl})` }} />}
         {preview.src && <PreviewVideo key={preview.src} src={preview.src} onPlaying={preview.onPlaying} onEnded={preview.onEnded} playing={preview.playing} over={preview.over} sound={prefs.on('previewSound')} />}
         {frames.length > 1 && <Frames urls={frames} />}

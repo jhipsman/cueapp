@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import Icon, { type IconName } from '../components/Icon'
 import { useProfiles } from './profiles'
 import { tvRemote } from './tv'
+import { useSuspendPreviews } from './previewPolicy'
+import type { Ref } from 'react'
 
 // The menu that names everything: every section and tool in Cue in one list,
 // so nothing hides behind an icon. A sheet from the bottom on a phone (the
@@ -10,7 +11,7 @@ import { tvRemote } from './tv'
 
 type Item = { label: string; to: string; icon: IconName; hint?: string }
 
-export function useAllItems(): { group: string; items: Item[] }[] {
+function useAllItems(): { group: string; items: Item[] }[] {
   const { active, data } = useProfiles()
   const liveTV = data?.liveTV ?? false
   return [
@@ -49,25 +50,14 @@ export function useAllItems(): { group: string; items: Item[] }[] {
   ]
 }
 
-export default function AllMenu({ onClose, sheet }: { onClose: () => void; sheet?: boolean }) {
-  const navigate = useNavigate()
+export default function AllMenu({ panel, go, sheet }: { panel: Ref<HTMLDivElement>; go: (path: string) => void; sheet?: boolean }) {
+  useSuspendPreviews(true)
+  const { pathname } = useLocation()
   const groups = useAllItems()
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onClose()
-    document.addEventListener('keydown', onKey)
-    const t = window.setTimeout(() => document.addEventListener('pointerdown', onDown), 0)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onDown)
-      window.clearTimeout(t)
-    }
-  }, [onClose])
   return (
     <>
       {sheet && <div className="wx-allmenu-shade" aria-hidden="true" />}
-      <div className={`wx-allmenu glass${sheet ? ' sheet' : ''}`} ref={box} role="dialog" aria-label="Everything in Cue">
+      <div className={`wx-allmenu glass${sheet ? ' sheet' : ''}`} ref={panel} data-tv-menu role="dialog" aria-label="Everything in Cue">
         {sheet && <span className="wx-allmenu-grip" aria-hidden="true" />}
         {groups.map((g) => (
           <section key={g.group}>
@@ -76,10 +66,8 @@ export default function AllMenu({ onClose, sheet }: { onClose: () => void; sheet
               {g.items.map((it) => (
                 <button
                   key={it.to}
-                  onClick={() => {
-                    onClose()
-                    navigate(it.to)
-                  }}
+                  aria-current={it.to === pathname.replace(/\/$/, '') || (it.to !== '/watch' && pathname.startsWith(it.to + '/')) ? 'page' : undefined}
+                  onClick={() => go(it.to)}
                 >
                   <span className="wx-allmenu-ic">
                     <Icon name={it.icon} size={18} />

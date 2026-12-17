@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import Icon from '../components/Icon'
+import { useSuspendPreviews } from './previewPolicy'
 import { useProfiles } from './profiles'
 
 // The tour: a few slides the first time someone opens Watch, on what's
@@ -83,6 +84,7 @@ export default function Tour() {
   const asked = params.get('tour') === '1'
   const home = pathname === '/watch' || pathname === '/watch/'
   const [open, setOpen] = useState(false)
+  useSuspendPreviews(open)
   const [at, setAt] = useState(0)
   const [dir, setDir] = useState<1 | -1>(1)
   const card = useRef<HTMLDivElement>(null)

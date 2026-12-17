@@ -123,6 +123,7 @@ export default function SearchPage() {
     <div className="wx-live-hit-wrap">
       <button
         className={`wx-live-hit${h.onNow ? " now" : ""}`}
+        data-tv-focus={`live-${h.channel.id}-${h.show?.start ?? ""}`}
         onClick={() => navigate(liveHref(h.channel.id, "all"))}
       >
         <span className="wx-live-hit-logo">
@@ -201,7 +202,7 @@ export default function SearchPage() {
   }
 
   return (
-    <div className="wx-page">
+    <div className="wx-page" data-tv-pending={(!error && !done) || undefined}>
       {error && <p className="wx-error">{error}</p>}
       {results?.q === q && found.length > 0 && (
         <div className="wx-search-top">

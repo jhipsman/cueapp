@@ -7,6 +7,7 @@ import LiveHero, { ChannelSpotlight } from './LiveHero'
 import { ChannelTools, ListEditor, LivePicks } from './LiveTools'
 import ChannelLogo from './ChannelLogo'
 import { PeekInfo, peekStore } from './GuidePeek'
+import { joinTimeshift } from './liveSession'
 import { recentChannels, rememberChannel, useLiveStream } from './liveStream'
 import { useReminders } from './reminders'
 import Planner from './Planner'
@@ -14,7 +15,7 @@ import { useRecordings } from './recordings'
 import { Spinner } from './parts'
 import { useProfiles } from './profiles'
 import { savedTheme } from './theme'
-import { onTV, type TVPlayerResult, tvRemote } from './tv'
+import { backKey, onTV, reducedMotion, type TVPlayerResult, tvRemote } from './tv'
 import VideoControls from './VideoControls'
 import Multiview from './Multiview'
 
@@ -75,10 +76,6 @@ function store(key: string, v: string) {
 export function liveHref(id: string, cat: string): string {
   return `/watch/live?cat=${encodeURIComponent(cat)}&ch=${encodeURIComponent(id)}&full=1`
 }
-
-// This page's own id with the server's copies of channels (for pausing):
-// changing channel here stops the copy no one else is watching.
-const viewer = Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 const hhmm = (d: Date | string) => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -204,7 +201,11 @@ export default function LivePage() {
       </button>
     )
   }
-  const [play, setPlay] = useState<LivePlay | null>(null)
+  // Keep the last picture during a seek in this show, never across tunes.
+  const [retry, setRetry] = useState(0)
+  const tune = JSON.stringify([ch, at, atEnd, retry])
+  const [loaded, setLoaded] = useState<{ tune: string; play: LivePlay } | null>(null)
+  const play = loaded?.tune === tune ? loaded.play : null
   const [playError, setPlayError] = useState('')
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const videoRef = useCallback((el: HTMLVideoElement | null) => setVideoEl(el), [])
@@ -316,10 +317,11 @@ export default function LivePage() {
       setShown(i + PAGE)
       return
     }
-    shownCh.current = ch
-    requestAnimationFrame(() =>
-      document.querySelector(`[data-ch="${CSS.escape(ch)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-    )
+    const frame = requestAnimationFrame(() => {
+      shownCh.current = ch
+      document.querySelector(`[data-ch="${CSS.escape(ch)}"]`)?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [ch, data, cat, list, place, shownList, shown])
   const channel = data?.channels?.find((c) => c.id === ch)
   useDocumentTitle(channel ? channel.name : 'Live TV')
@@ -332,55 +334,36 @@ export default function LivePage() {
   // Tune: look the channel's address up, and remember it as recent. Moving
   // within a catch-up show (cuOffset) asks again from there, without
   // clearing the picture first.
-  const tuned = useRef('')
   useEffect(() => {
-    const key = `${ch}|${at}|${atEnd}`
-    if (tuned.current !== key) {
-      setPlay(null)
-      tuned.current = key
-    }
+    setLoaded((previous) => previous?.tune === tune ? previous : null)
     setPlayError('')
     if (!ch) return
     rememberChannel(ch)
-    let current = true
-    ;(catchup ? api.liveCatchup(ch, at + cuOffset * 1000, atEnd) : api.livePlay(ch))
-      .then((p) => current && setPlay(p))
-      .catch((e) => current && setPlayError(e instanceof Error ? e.message : String(e)))
-    return () => {
-      current = false
-    }
-  }, [ch, catchup, at, atEnd, cuOffset])
+    const controller = new AbortController()
+    const { signal } = controller
+    const request = catchup ? api.liveCatchup(ch, at + cuOffset * 1000, atEnd, signal) : api.livePlay(ch, signal)
+    request
+      .then((play) => !signal.aborted && setLoaded({ tune, play }))
+      .catch((e) => !signal.aborted && setPlayError(e instanceof Error ? e.message : String(e)))
+    return () => controller.abort()
+  }, [ch, catchup, at, atEnd, cuOffset, tune])
 
   // Pausing and going back: the server's copy of the channel, when it
   // keeps one ('' while asking, null when it doesn't: the usual addresses).
-  const [shiftUrl, setShiftUrl] = useState<string | null>(null)
+  const shiftPath = !multi && !onTVPlayer && !play?.catchup ? play?.timeshift : undefined
+  const [copy, setCopy] = useState<{ path: string; url: string | null } | null>(null)
+  const shiftUrl = !shiftPath ? null : copy?.path === shiftPath ? copy.url : ''
+  const direct = !!shiftPath && shiftUrl === null
   useEffect(() => {
-    setShiftUrl(null)
-    if (!play?.timeshift || play.catchup || onTVPlayer) return
-    let current = true
-    setShiftUrl('')
-    api
-      .liveTimeshift(play.timeshift, viewer)
-      .then((r) => current && setShiftUrl(r.url))
-      .catch(() => current && setShiftUrl(null))
-    return () => {
-      current = false
+    if (!shiftPath) {
+      setCopy(null)
+      return
     }
-  }, [play, onTVPlayer])
-  // While paused the player may not fetch anything: a word now and then
-  // keeps the copy going. Leaving Live TV stops it.
-  useEffect(() => {
-    if (!shiftUrl) return
-    const t = window.setInterval(() => void fetch(shiftUrl, { cache: 'no-store' }).catch(() => undefined), 30_000)
-    return () => window.clearInterval(t)
-  }, [shiftUrl])
-  useEffect(() => {
-    if (!ch || catchup) void api.leaveTimeshift(viewer).catch(() => undefined)
-  }, [ch, catchup])
-  useEffect(() => () => void api.leaveTimeshift(viewer).catch(() => undefined), [])
+    if (!direct) return joinTimeshift(api, shiftPath, (url) => setCopy({ path: shiftPath, url }))
+  }, [shiftPath, direct])
 
   const openMulti = () => {
-    void api.leaveTimeshift(viewer).catch(() => undefined)
+    setPlayError('')
     const others = topNow.map((c) => c.id).filter((id) => id !== ch)
     setMulti(ch ? [ch, ...others.slice(0, 1)] : others.slice(0, 2))
   }
@@ -388,14 +371,21 @@ export default function LivePage() {
   // The stream, in the window (or full screen: the same video, so going
   // full screen and back never restarts it).
   const sources = useMemo(() => {
-    if (!play || onTVPlayer || shiftUrl === '') return null
-    const usual = play.alts?.length ? play.alts : [{ kind: 'hls' as const, url: play.url }]
-    return shiftUrl ? [{ kind: 'hls' as const, url: shiftUrl }, ...usual] : usual
-  }, [play, onTVPlayer, shiftUrl])
-  useLiveStream(videoEl, sources, setPlayError)
+    if (!play || multi || onTVPlayer || shiftUrl === '') return null
+    if (shiftUrl) return [{ kind: 'hls' as const, url: shiftUrl }]
+    return play.alts?.length ? play.alts : [{ kind: 'hls' as const, url: play.url }]
+  }, [play, multi, onTVPlayer, shiftUrl])
+  useLiveStream(videoEl, sources, (problem) => {
+    // Stop the copy and its keepalives before falling back to the provider.
+    if (shiftPath && shiftUrl) setCopy({ path: shiftPath, url: null })
+    else setPlayError(problem)
+  })
 
   const setPlaying = useCallback(
     (id: string, opts: { full?: boolean; push?: boolean; from?: LiveProgramme; range?: { at: number; end: number } } = {}) => {
+      // Picking the failed channel again must acquire a fresh source even
+      // when its guide address hasn't changed.
+      if (id === ch && playError) setRetry((n) => n + 1)
       const next: Record<string, string> = { cat, ch: id }
       if (opts.full) next.full = '1'
       const range = opts.from ? { at: Date.parse(opts.from.start), end: Date.parse(opts.from.stop) } : opts.range
@@ -408,14 +398,22 @@ export default function LivePage() {
       setPicked(null)
       setParams(next, { replace: !opts.push })
     },
-    [cat, setParams, at, ch],
+    [cat, setParams, at, ch, playError],
   )
+
+  // Only remove the bridge callback this page owns.
+  const nativeDone = useRef<typeof window.cueTvPlayerDone>(undefined)
+  useEffect(() => () => {
+    if (window.cueTvPlayerDone === nativeDone.current) window.cueTvPlayerDone = undefined
+  }, [])
 
   // On a TV, full screen is the app's player, straight from the provider.
   const openTVPlayer = useCallback(
     (p: LivePlay, c: LiveChannel | undefined) => {
       setOnTVPlayer(true)
-      window.cueTvPlayerDone = (r: TVPlayerResult) => {
+      const done = (r: TVPlayerResult) => {
+        if (window.cueTvPlayerDone !== done) return
+        nativeDone.current = undefined
         window.cueTvPlayerDone = undefined
         setOnTVPlayer(false)
         if (r.reason === 'channel-up' || r.reason === 'channel-down') {
@@ -434,6 +432,8 @@ export default function LivePage() {
         }
         if (r.reason === 'error') setPlayError(`This channel won't play.${r.message ? ' ' + r.message : ''}`)
       }
+      nativeDone.current = done
+      window.cueTvPlayerDone = done
       window.CueTV?.play(
         JSON.stringify({
           url: p.direct || new URL(p.url, window.location.href).toString(),
@@ -509,7 +509,7 @@ export default function LivePage() {
         return
       }
     }
-    if (c.id === ch && play && !catchup) goFull()
+    if (c.id === ch && play && !catchup && !playError) goFull()
     else setPlaying(c.id)
   }
 
@@ -527,8 +527,13 @@ export default function LivePage() {
   // it builds up for a moment, then that channel plays.
   const [typedNum, setTypedNum] = useState('')
   useEffect(() => {
+    if (multi) {
+      setTypedNum('')
+      return
+    }
     if (onTV()) return
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
       if (!/^[0-9]$/.test(e.key)) return
@@ -536,23 +541,28 @@ export default function LivePage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [multi])
   useEffect(() => {
-    if (!typedNum) return
+    if (multi || !typedNum) return
     const t = window.setTimeout(() => {
       const c = (data?.channels ?? []).find((x) => !x.divider && !x.copyOf && String(x.num) === typedNum)
       setTypedNum('')
       if (c) setPlaying(c.id, { full })
     }, 1300)
     return () => window.clearTimeout(t)
-  }, [typedNum, data, full, setPlaying])
+  }, [typedNum, data, full, setPlaying, multi])
 
   // Full screen in a browser: up and down change channel, Escape leaves.
   useEffect(() => {
-    if (!full || onTV()) return
+    if (!full || onTV() || multi) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) exitFull()
-      else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ChannelUp') {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
+      if (document.querySelector('.vx-pop, [aria-modal="true"], [data-tv-menu]')) return
+      if (catchup && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return
+      if (backKey(e) && !document.fullscreenElement) {
+        e.preventDefault()
+        if (!e.repeat) exitFull()
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ChannelUp') {
         e.preventDefault()
         zap(1)
       } else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ChannelDown') {
@@ -562,7 +572,7 @@ export default function LivePage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [full, zap, exitFull])
+  }, [full, zap, exitFull, multi, catchup])
 
   // Fetch the guide for channels as they come into view.
   useEffect(() => {
@@ -655,11 +665,31 @@ export default function LivePage() {
     )
   }
 
+  if (multi) {
+    return (
+      <Multiview
+        channels={data?.channels ?? []}
+        first={multi}
+        onClose={() => setMulti(null)}
+        onWatch={(id) => {
+          setMulti(null)
+          if (id) setPlaying(id)
+        }}
+      />
+    )
+  }
+
   const counts = new Map<string, number>()
-  for (const c of channelsIn(data, 'all')) counts.set(c.category, (counts.get(c.category) ?? 0) + 1)
+  let allCount = 0
+  let longestCatchup = 0
+  for (const c of data.channels ?? []) {
+    longestCatchup = Math.max(longestCatchup, c.catchupDays ?? 0)
+    if (c.hidden || c.divider || c.copyOf) continue
+    allCount++
+    counts.set(c.category, (counts.get(c.category) ?? 0) + 1)
+  }
   // The provider's own groups, after; not its dividers ("##### UK #####").
   const cats = (data.categories ?? []).filter((c) => counts.has(c.id) && !/[#*=_~•▬-]{3,}/.test(c.name))
-  const allCount = channelsIn(data, 'all').length
   const groups = [
     ...(recentCount > 0 ? [{ id: 'recent', name: 'Recent', count: recentCount, fixed: true }] : []),
     ...(favCount > 0 ? [{ id: 'fav', name: 'Favourites', count: favCount, fixed: true }] : []),
@@ -670,7 +700,7 @@ export default function LivePage() {
     ...(hiddenCount > 0 ? [{ id: 'hidden', name: 'Hidden', count: hiddenCount, fixed: true }] : []),
   ]
   // How far back the guide goes: the longest catch-up of any channel.
-  const maxBack = Math.min(3, Math.max(0, ...(data.channels ?? []).map((c) => c.catchupDays ?? 0))) * 86_400_000
+  const maxBack = Math.min(3, longestCatchup) * 86_400_000
   const slots: number[] = []
   for (let t = start; t < end; t += 30 * 60_000) slots.push(t)
   const width = HOURS * 60 * PPM
@@ -772,19 +802,6 @@ export default function LivePage() {
             </>
   ) : null
 
-  if (multi) {
-    return (
-      <Multiview
-        channels={(data?.channels ?? []).filter((c) => !c.divider)}
-        first={multi}
-        onClose={() => setMulti(null)}
-        onWatch={(id) => {
-          setMulti(null)
-          if (id) setPlaying(id)
-        }}
-      />
-    )
-  }
   return (
     <div className={`wx-page wx-live${browserFull ? ' is-full' : ''}`}>
       {typedNum && (
@@ -859,7 +876,7 @@ export default function LivePage() {
                 <>
                   <ChannelLogo className="wx-live-logo" name={play.name} src={play.logo || channel?.logo} />
                   {!catchup && !onTV() && (
-                    <button className="vx-text-btn" onClick={() => (exitFull(), openMulti())} aria-label="Multiview">
+                    <button className="vx-text-btn" onClick={openMulti} aria-label="Multiview">
                       <Icon name="grid" size={22} />
                       <span>Multi</span>
                     </button>

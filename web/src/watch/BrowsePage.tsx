@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, type BrowseHome, type WatchCard } from '../api'
 import Icon from '../components/Icon'
 import { Card, Row } from './parts'
@@ -48,7 +48,7 @@ export default function BrowsePage() {
           <h3>Streaming services</h3>
           <div className="wx-network-row">
             {home.services.map((s) => (
-              <Link key={s.key} to={`/watch/browse/service/${s.key}`} className={`wx-network ${s.key}${s.logo ? ' has-logo' : ''}`} title={s.name}>
+              <Link key={s.key} to={`/watch/browse/service/${s.key}`} state={{ fromBrowse: true }} className={`wx-network ${s.key}${s.logo ? ' has-logo' : ''}`} title={s.name}>
                 {s.logo && <img src={s.logo} alt="" />}
                 <span>{s.name}</span>
               </Link>
@@ -61,7 +61,7 @@ export default function BrowsePage() {
           <h3>Collections</h3>
           <div className="wx-browse-cols">
             {home.collections.map((c) => (
-              <Link key={c.key} to={`/watch/browse/collection/${c.key}`} className={`wx-browse-col ${c.key}`}>
+              <Link key={c.key} to={`/watch/browse/collection/${c.key}`} state={{ fromBrowse: true }} className={`wx-browse-col ${c.key}`}>
                 <b>{c.title}</b>
                 <span>{c.blurb}</span>
               </Link>
@@ -74,7 +74,7 @@ export default function BrowsePage() {
           <h3>Film series</h3>
           <div className="wx-browse-series">
             {home.franchises.map((f) => (
-              <Link key={f.id} to={`/watch/browse/franchise/${f.id}`} className="wx-browse-fr" title={f.name}>
+              <Link key={f.id} to={`/watch/browse/franchise/${f.id}`} state={{ fromBrowse: true }} className="wx-browse-fr" title={f.name}>
                 {f.poster && <img src={f.poster} alt="" loading="lazy" />}
                 <span>{f.name}</span>
               </Link>
@@ -83,6 +83,22 @@ export default function BrowsePage() {
         </section>
       )}
     </div>
+  )
+}
+
+// Return to the same Browse entry and highlighted tile when we came from
+// there. Direct links and opening in a new tab still have a real URL.
+function BrowseBack() {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <Link to="/watch/browse" replace className="wx-back-link" onClick={(e) => {
+      if (!state?.fromBrowse || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      navigate(-1)
+    }}>
+      <Icon name="chevron-left" size={16} /> Browse
+    </Link>
   )
 }
 
@@ -102,11 +118,9 @@ export function BrowseServicePage() {
     }
   }, [key])
   return (
-    <div className="wx-browse-svc-page">
+    <div className="wx-browse-svc-page" data-tv-pending={!page && !problem || undefined}>
       <div className="wx-page wx-browse-head">
-        <Link to="/watch/browse" className="wx-back-link">
-          <Icon name="chevron-left" size={16} /> Browse
-        </Link>
+        <BrowseBack />
         <h2>
           {page?.logo && <img src={page.logo} alt="" />}
           {page?.name ?? ''}
@@ -136,10 +150,8 @@ export function BrowseListPage({ kind }: { kind: 'collection' | 'franchise' }) {
     }
   }, [kind, key, id])
   return (
-    <div className="wx-page">
-      <Link to="/watch/browse" className="wx-back-link">
-        <Icon name="chevron-left" size={16} /> Browse
-      </Link>
+    <div className="wx-page" data-tv-pending={!page && !problem || undefined}>
+      <BrowseBack />
       <h2 style={{ marginBottom: 4 }}>{page?.title ?? ''}</h2>
       {page?.blurb && <p className="wx-dim" style={{ marginTop: 0 }}>{page.blurb}</p>}
       {!page && <p className="wx-dim">{problem || 'Loading…'}</p>}

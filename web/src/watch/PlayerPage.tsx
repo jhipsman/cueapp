@@ -9,8 +9,9 @@ import { ReportSheet } from './reports'
 import { FindLine } from './findLine'
 import { loadSubsPrefs, saveSubsPrefs, type SubsPrefs } from './subsPrefs'
 import { savedTheme } from './theme'
-import { onTV, type TVPlayerResult, tvRemote } from './tv'
+import { backKey, onTV, reducedMotion, type TVPlayerResult, tvRemote } from './tv'
 import VideoControls from './VideoControls'
+import { playbackRequests, resumePoint, vodRecovery, watchCheckpoint, watchPlayback } from './vodPlayback'
 import FreeElsewhere from './FreeElsewhere'
 import YouTubePlayer from './YouTubePlayer'
 import { FloatingReactions, PartyPanel, startParty, useParty } from './party'
@@ -118,25 +119,38 @@ export default function PlayerPage() {
   // Leaving fades the picture to black first, then the page you came from
   // slides back in (as on the TV).
   const shell = useRef<HTMLDivElement>(null)
+  const leaving = useRef<number | undefined>(undefined)
   const leave = useCallback(() => {
     const el = shell.current
     if (el?.classList.contains('leaving')) return // already on its way out
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return navigate(-1)
+    if (!el || reducedMotion()) return navigate(-1)
     el.classList.add('leaving')
-    window.setTimeout(() => navigate(-1), 220)
+    leaving.current = window.setTimeout(() => navigate(-1), 220)
   }, [navigate])
   const kind = params.season !== undefined ? 'tv' : 'movie'
   const tmdbId = Number(params.tmdbId)
   const season = Number(params.season ?? 0)
   const episode = Number(params.episode ?? 0)
+  const titleKey = `${kind}/${tmdbId}/${season}/${episode}`
 
   const video = useRef<HTMLVideoElement | null>(null)
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const videoRef = useCallback((el: HTMLVideoElement | null) => {
+    // A gain stage belongs to one media element. A converted stream or
+    // another version replaces that element, so release its audio graph.
+    if (!el && gain.current) {
+      gain.current.node.disconnect()
+      void gain.current.ctx.close().catch(() => undefined)
+      gain.current = null
+      setBoost(false)
+    }
     video.current = el
     setVideoEl(el)
   }, [])
-  const [answer, setAnswer] = useState<PlayAnswer | null>(null)
+  const [selection, setSelection] = useState<{ key: string; answer: PlayAnswer } | null>(null)
+  // React can reuse the player page for another episode. Never show the
+  // previous source or send its progress to the new title during that render.
+  const answer = selection?.key === titleKey ? selection.answer : null
   const [useOriginal, setUseOriginal] = useState(false)
   // The file converted by Cue as it plays, for a browser that can't open it:
   // where in the video the conversion started, and how long the video is.
@@ -170,6 +184,7 @@ export default function PlayerPage() {
   const [boost, setBoost] = useState(false)
   const gain = useRef<{ ctx: AudioContext; node: GainNode } | null>(null)
   const [next, setNext] = useState<WatchEpisode | null>(null)
+  const checkedNext = useRef(false)
   const [countdown, setCountdown] = useState<number | null>(null)
   const [stillWatching, setStillWatching] = useState(false)
   // The next episode's card, offered at the credits; it only counts down
@@ -205,7 +220,14 @@ export default function PlayerPage() {
   // sound; it stops after a couple, so it never runs through every version.
   const silentSkips = useRef(0)
   const [resumeReady, setResumeReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [interrupted, setInterrupted] = useState(false)
+  const recovery = useRef(vodRecovery())
   const loading = useRef(false)
+  const [loads] = useState(playbackRequests)
+  const [conversions] = useState(playbackRequests)
+  const [titles] = useState(playbackRequests)
+  const hideNote = useRef<number | undefined>(undefined)
   // The watch party this player is in, for asking for the party's version.
   const inParty = useRef(search.get('party') ?? '')
   useDocumentTitle(answer?.title ?? 'Playing')
@@ -214,10 +236,15 @@ export default function PlayerPage() {
     async (option: number, fresh = false) => {
       if (loading.current) return
       loading.current = true
+      const signal = loads.begin()
+      conversions.cancel()
+      window.clearTimeout(hideNote.current)
       setError('')
       try {
-        const a = await api.playTMDB(kind, tmdbId, season, episode, option, fresh, !onTV(), inParty.current)
-        setAnswer(a)
+        const a = await api.playTMDB(kind, tmdbId, season, episode, option, fresh, !onTV(), inParty.current, signal)
+        if (signal.aborted) return
+        if (!a.url && !a.streamUrl && !a.youtube && !a.convert) throw new Error('No playable stream was found for this title.')
+        setSelection({ key: titleKey, answer: a })
         setConv(null)
         setSkips(null)
         setLength(0)
@@ -225,20 +252,31 @@ export default function PlayerPage() {
         setSubsNote('')
         creditsDone.current = false
         converting.current = false
+        recovery.current = vodRecovery()
+        setAttempt(0)
+        setInterrupted(false)
         setUseOriginal(!a.streamUrl)
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        if (!signal.aborted) setError(e instanceof Error ? e.message : String(e))
       } finally {
-        loading.current = false
+        if (!signal.aborted) loading.current = false
       }
     },
-    [kind, tmdbId, season, episode],
+    [kind, tmdbId, season, episode, titleKey, loads, conversions],
   )
 
   // A new title or episode: start over.
   useEffect(() => {
-    setAnswer(null)
+    const signal = titles.begin()
+    const player = shell.current
+    inParty.current = partyCode ?? ''
+    setSelection(null)
+    setConv(null)
+    setPos(0)
+    lastPos.current = 0
+    ownSeek.current = false
     setNext(null)
+    checkedNext.current = false
     setCountdown(null)
     setStillWatching(false)
     setOfferNext(false)
@@ -249,42 +287,35 @@ export default function PlayerPage() {
     resumeAt.current = 0
     silentSkips.current = 0
     askedBeyond.current = false
-    setResumeReady(false)
-    api
-      .watchProgress(kind, tmdbId, season, episode)
-      .then((p) => {
-        // In a party, the party says where to start.
-        if (!p.finished && p.position > 30 && !partyCode) resumeAt.current = p.position
+    setResumeReady(!!partyCode)
+    // In a party, the party says where to start.
+    if (!partyCode) {
+      void resumePoint(signal, (request) => api.watchProgress(kind, tmdbId, season, episode, request)).then((at) => {
+        if (signal.aborted) return
+        resumeAt.current = at
+        setResumeReady(true)
       })
-      .catch(() => undefined)
-      .finally(() => setResumeReady(true))
-    void load(1)
-  }, [kind, tmdbId, season, episode, load])
-
-  const save = useCallback(() => {
-    const v = video.current
-    const at = (conv?.offset ?? 0) + (v?.currentTime ?? 0)
-    const length = conv ? conv.duration : (v?.duration ?? NaN)
-    if (!v || !answer || !isFinite(length) || length <= 0 || at < 5) return
-    // A film into its credits is watched: saved as at its end, so it leaves
-    // Continue Watching instead of sitting at "90%".
-    const creditsAt = skips?.creditsStart || (skips?.creditsFromEnd ? length - skips.creditsFromEnd : 0)
-    const position = kind === 'movie' && creditsAt > length / 2 && at >= creditsAt ? length : at
-    void api
-      .saveWatchProgress({ kind, tmdbId, season, episode, position: Math.floor(position), duration: Math.floor(length) })
-      .catch(() => undefined)
-  }, [answer, conv, kind, tmdbId, season, episode, skips])
-
-  // Save every few seconds while playing, and when leaving.
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (video.current && !video.current.paused) save()
-    }, SAVE_EVERY_MS)
-    return () => {
-      clearInterval(t)
-      save()
     }
-  }, [save])
+    void load(1)
+    return () => {
+      loads.cancel()
+      conversions.cancel()
+      titles.cancel()
+      loading.current = false
+      window.clearTimeout(hideNote.current)
+      window.clearTimeout(leaving.current)
+      player?.classList.remove('leaving')
+      if (jump.current) window.clearTimeout(jump.current.timer)
+      jump.current = null
+    }
+    // Creating a watch party updates the query string without leaving the title.
+  }, [kind, tmdbId, season, episode, load, loads, conversions, titles])
+
+  const save = useCallback((v = video.current) => {
+    if (!v || !answer) return
+    const point = watchCheckpoint(v, conv, kind === 'movie' ? skips : null)
+    if (point) void api.saveWatchProgress({ kind, tmdbId, season, episode, ...point }).catch(() => undefined)
+  }, [answer, conv, kind, tmdbId, season, episode, skips])
 
   // A minute in, look the next episode up, so it starts at once too.
   useEffect(() => {
@@ -302,14 +333,15 @@ export default function PlayerPage() {
   // sound) and saves where you are; this page waits and acts on how it ended.
   useEffect(() => {
     if (!onTV() || !answer || answer.youtube || !resumeReady || error) return
-    window.cueTvPlayerDone = (r: TVPlayerResult) => {
+    const done = (r: TVPlayerResult) => {
+      if (cancelled) return
       window.cueTvPlayerDone = undefined
       if (r.reason === 'ended' || r.reason === 'next') {
         if (kind !== 'tv') return navigate(-1)
         api
           .watchNext(tmdbId, season, episode)
-          .then((n) => navigate(withParty(playHref('tv', tmdbId, n.season, n.episode)), { replace: true }))
-          .catch(() => navigate(-1))
+          .then((n) => { if (!cancelled) navigate(withParty(playHref('tv', tmdbId, n.season, n.episode)), { replace: true }) })
+          .catch(() => { if (!cancelled) navigate(-1) })
         return
       }
       if (r.reason === 'other') {
@@ -345,6 +377,7 @@ export default function PlayerPage() {
     }
     const label = kind === 'tv' ? epCode(season, episode) : ''
     let cancelled = false
+    window.cueTvPlayerDone = done
     // The skip times go with it (waited for briefly; the player starts
     // without them if TheIntroDB is slow).
     const skipsSoon = Promise.race([
@@ -403,17 +436,23 @@ export default function PlayerPage() {
     })
     return () => {
       cancelled = true
+      if (window.cueTvPlayerDone === done) window.cueTvPlayerDone = undefined
     }
   }, [answer, resumeReady, error, kind, tmdbId, season, episode, load, navigate])
 
-  // Escape leaves the player.
+  // An open control menu consumes Back before it reaches the player.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) leave()
+      if (!backKey(e) || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
+      if (document.fullscreenElement || reporting || finding) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (partyCode && partyOpen) setPartyOpen(false)
+      else leave()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [leave])
+  }, [leave, reporting, finding, partyCode, partyOpen])
 
   // Anyone pressing a key or touching the player: the "Still watching?"
   // count starts again.
@@ -429,7 +468,7 @@ export default function PlayerPage() {
 
   // The next-episode countdown.
   useEffect(() => {
-    if (countdown === null || !next) return
+    if (!answer || countdown === null || !next) return
     // Up next waits while the credits are paused.
     if (postPlay > 0 && paused && countdown > 0) return
     if (countdown <= 0) {
@@ -439,7 +478,7 @@ export default function PlayerPage() {
     }
     const t = setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000)
     return () => clearTimeout(t)
-  }, [countdown, next, navigate, tmdbId, postPlay, paused])
+  }, [answer, countdown, next, navigate, tmdbId, postPlay, paused])
 
   // Some versions carry sound a browser can't play (Dolby, DTS, TrueHD):
   // the picture plays in silence. A few seconds in, if no sound has been
@@ -449,7 +488,7 @@ export default function PlayerPage() {
     // Checked once the video has played a few seconds (it may buffer first).
     const t = setInterval(() => {
       const v = video.current as (HTMLVideoElement & { webkitAudioDecodedByteCount?: number; mozHasAudio?: boolean; audioTracks?: { length: number } }) | null
-      if (!v || v.paused || v.currentTime < 4) return
+      if (!v || v.paused || playedFor(v) < 4) return
       clearInterval(t)
       const silent =
         v.webkitAudioDecodedByteCount === 0 || v.mozHasAudio === false || (v.audioTracks !== undefined && v.audioTracks.length === 0)
@@ -537,7 +576,15 @@ export default function PlayerPage() {
   // start at a keyframe (a few seconds earlier), and the sound starts there
   // with it; Cue says where, so the timeline matches the picture.
   async function restartAt(c: NonNullable<typeof conv>, t: number) {
-    const start = await api.convertStart(c.stream, Math.max(0, t)).catch(() => Math.max(0, Math.floor(t)))
+    if (loading.current) return
+    converting.current = true
+    const signal = conversions.begin()
+    const start = await api.convertStart(c.stream, Math.max(0, t), signal).catch(() => Math.max(0, Math.floor(t)))
+    if (signal.aborted) return
+    converting.current = false
+    // The nearest keyframe may be identical to the previous one. A fresh
+    // attempt still needs a new request even when the URL did not change.
+    setAttempt((n) => n + 1)
     setConv((now) => (now && now.stream === c.stream ? { ...now, offset: start } : now))
   }
 
@@ -581,6 +628,11 @@ export default function PlayerPage() {
   function onSeeking() {
     const v = video.current
     if (!v) return
+    // A seek into the buffered part supersedes a slower conversion restart.
+    if (conv) {
+      conversions.cancel()
+      converting.current = false
+    }
     const to = (conv?.offset ?? 0) + v.currentTime
     if (ownSeek.current) {
       ownSeek.current = false
@@ -597,7 +649,7 @@ export default function PlayerPage() {
       resumeAt.current = 0 // the conversion started there already
       return
     }
-    if (v && resumeAt.current > 0 && resumeAt.current < v.duration - 60) {
+    if (v && resumeAt.current > 0 && resumeAt.current < v.duration - (attempt > 0 ? 0 : 60)) {
       ownSeek.current = true
       v.currentTime = resumeAt.current
     }
@@ -617,35 +669,32 @@ export default function PlayerPage() {
       // An episode's credits are a few minutes at most: a time further back
       // is a guess that would offer the next episode mid-scene.
       const creditsOk = creditsAt > 0 && (!length || length - creditsAt <= 240)
+      const all = conv ? conv.duration : v.duration
+      const left = all && isFinite(all) ? all - at : Infinity
       if (kind === 'tv' && creditsOk && at >= creditsAt && !creditsDone.current) {
         creditsDone.current = true
+        if (!autoUpNext()) setOfferNext(true)
+      }
+      // One lookup as the credits approach. The end event can retry if
+      // necessary. A season finale must not poll on every timeupdate.
+      if (kind === 'tv' && !next && !checkedNext.current && (creditsDone.current || left < 60)) {
+        checkedNext.current = true
+        const signal = titles.signal
         api
           .watchNext(tmdbId, season, episode)
           .then((n) => {
-            setNext(n)
-            // With autoplay on, Up next takes over below instead.
-            if (!autoUpNext()) setOfferNext(true)
+            if (!signal?.aborted) setNext(n)
           })
           .catch(() => undefined)
       }
       // Up next: from the credits, or the last seconds where they aren't known.
-      const all = conv ? conv.duration : v.duration
-      const left = all && isFinite(all) ? all - at : 0
       const from = creditsOk ? creditsAt : all - UP_NEXT_COUNTDOWN
-      if (kind === 'tv' && next && !postPlay && countdown === null && !watchedCredits.current && autoUpNext() && !v.paused && left > 2 && at >= from) {
+      if (kind === 'tv' && next && !postPlay && countdown === null && !watchedCredits.current && autoUpNext() && !v.paused && Number.isFinite(left) && left > 2 && at >= from) {
         setOfferNext(false)
         const secs = Math.min(UP_NEXT_COUNTDOWN, Math.floor(left))
         setPostPlay(secs)
         setCountdown(secs)
       }
-    }
-    const total = conv ? conv.duration : v?.duration
-    if (!v || kind !== 'tv' || next || !total || !isFinite(total)) return
-    if (total - ((conv?.offset ?? 0) + v.currentTime) < 60) {
-      api
-        .watchNext(tmdbId, season, episode)
-        .then(setNext)
-        .catch(() => undefined)
     }
   }
 
@@ -653,6 +702,7 @@ export default function PlayerPage() {
   // With Settings > Playback > Autoplay off, it's only offered.
   function onEnded() {
     save()
+    const signal = titles.signal
     // Up next was counting down over the credits: the next one plays now.
     if (postPlay > 0 && next) {
       setCountdown(0)
@@ -661,7 +711,7 @@ export default function PlayerPage() {
     if (kind === 'movie') {
       api
         .watchTitle('movie', tmdbId)
-        .then((t) => setNextFilm(t.collection?.next ?? null))
+        .then((t) => { if (!signal?.aborted) setNextFilm(t.collection?.next ?? null) })
         .catch(() => undefined)
       return
     }
@@ -684,6 +734,7 @@ export default function PlayerPage() {
     api
       .watchNext(tmdbId, season, episode)
       .then((n) => {
+        if (signal?.aborted) return
         setNext(n)
         after()
       })
@@ -694,8 +745,6 @@ export default function PlayerPage() {
   // Once a version has played for a while it is never swapped for another
   // by itself: a hiccup picks it up again where it was (twice at most), and
   // after that the viewer chooses (Versions > Other version).
-  const settled = useRef('')
-  const hiccups = useRef({ url: '', n: 0 })
   function playedFor(v: HTMLVideoElement) {
     let sec = 0
     for (let i = 0; i < v.played.length; i++) sec += v.played.end(i) - v.played.start(i)
@@ -704,27 +753,39 @@ export default function PlayerPage() {
   function midShow(): boolean {
     const v = video.current
     if (!answer || !v) return false
-    if (settled.current !== answer.url && playedFor(v) < 10) return false
-    settled.current = answer.url
-    const pos = Math.floor((conv?.offset ?? 0) + v.currentTime)
-    if (hiccups.current.url !== answer.url) hiccups.current = { url: answer.url, n: 0 }
-    if (hiccups.current.n < 2) {
-      hiccups.current.n++
+    const action = recovery.current(playedFor(v))
+    if (action === 'fallback') return false
+    if (action === 'retry') {
+      const pos = (conv?.offset ?? 0) + v.currentTime || resumeAt.current
       setNote('Lost the stream for a moment, picking up where it was…')
       if (conv?.stream) void restartAt(conv, pos)
       else {
         resumeAt.current = pos
+        // Keep the direct element and its audio graph. Re-arm the watchdog
+        // even though load() reuses the same source URL.
+        setAttempt((n) => n + 1)
         v.load()
       }
       return true
     }
-    setNote('This version keeps stopping. Choose Other version in the Versions menu to try another.')
+    setInterrupted(true)
+    setNote('This version keeps stopping. Open Versions to try another or search again.')
     return true
   }
 
   function onError() {
-    if (!answer) return
+    if (!answer || loading.current || converting.current) return
     if (midShow()) return
+    // Metadata can load before a codec error. Keep the resumed position
+    // when switching to the original, conversion or alternate version.
+    const at = (conv?.offset ?? 0) + (video.current?.currentTime ?? 0)
+    if (at > 0) resumeAt.current = at
+    // A failed audio-only conversion can still have an original stream
+    // URL. Toggling useOriginal alone would leave the conversion mounted.
+    if (conv) {
+      moveOn()
+      return
+    }
     if (!useOriginal && answer.url && answer.streamUrl) {
       setUseOriginal(true)
       return
@@ -739,12 +800,14 @@ export default function PlayerPage() {
   // the picture is kept as it is and just the sound is remade (quick, and
   // no hopping between versions that all have the same Dolby sound).
   function startConvert(why: string, soundOnly = false): boolean {
-    if (!answer?.convert || conv || converting.current) return false
+    if (!answer?.convert || conv || converting.current || loading.current) return false
     converting.current = true
+    const signal = conversions.begin()
     setNote(why)
     api
-      .convertProbe(answer.convert)
+      .convertProbe(answer.convert, signal)
       .then((p) => {
+        if (signal.aborted) return
         // Remaking the whole picture is slow on a small server: other
         // versions are tried first, and this is the last resort.
         if (!soundOnly && !p.copyVideo && answer.option < answer.options) {
@@ -756,26 +819,28 @@ export default function PlayerPage() {
         // (at the keyframe there, when the picture is copied: restartAt).
         const at = Math.max(0, partyRef.current?.startPoint() ?? resumeAt.current)
         void api
-          .convertStart(stream, at)
+          .convertStart(stream, at, signal)
           .catch(() => Math.floor(at))
-          .then((offset) => setConv({ stream, duration: p.duration, offset }))
+          .then((offset) => {
+            if (signal.aborted) return
+            converting.current = false
+            setConv({ stream, duration: p.duration, offset })
+          })
       })
       .catch(() => {
+        if (signal.aborted) return
+        converting.current = false
         if (soundOnly) setNote('Couldn’t fix the sound for this browser. Pick another in Versions, or watch on the TV app.')
         else moveOn()
       })
     return true
   }
 
-  // A video that hasn't started 25 seconds after it was opened (still
-  // spinning): treated as one that won't play here.
-  const started = useRef('')
   const stalled = useRef<() => void>(() => undefined)
   stalled.current = () => {
-    if (error || !answer) return // given up already: nothing to retry
-    if (midShow()) return
-    if (conv?.stream) moveOn()
-    else onError()
+    if (error || !answer) return
+    setNote('This version is taking too long to play, so trying another.')
+    onError()
   }
 
   // The next version, or nothing more to try.
@@ -796,7 +861,7 @@ export default function PlayerPage() {
 
   // A file this browser surely can't open is converted at once, rather than
   // tried first (and waited on) only to fail.
-  const convertFirst = !!answer && !onTV() && !answer.youtube && !answer.streamUrl && !!answer.convert && browserCantOpen(answer.fileName, answer.release)
+  const convertFirst = !!answer && !onTV() && !answer.youtube && !answer.streamUrl && !!answer.convert && (!answer.url || browserCantOpen(answer.fileName, answer.release))
   useEffect(() => {
     // Once it's known where to start (where you stopped).
     if (convertFirst && resumeReady) startConvert('This version needs converting for this browser…')
@@ -819,7 +884,7 @@ export default function PlayerPage() {
       ctx.createMediaElementSource(v).connect(node).connect(ctx.destination)
       gain.current = { ctx, node }
     }
-    void gain.current.ctx.resume()
+    void gain.current.ctx.resume().catch(() => setNote('Allow audio in this browser to boost the volume.'))
     gain.current.node.gain.value = on ? 2 : 1
     setBoost(on)
   }
@@ -832,17 +897,35 @@ export default function PlayerPage() {
         ? answer.url
         : answer.streamUrl || answer.url
     : ''
+  // Hold autoplay until the initial progress request settles. Otherwise a
+  // fast metadata event consumes the resume position before it arrives.
+  const ready = !!answer && resumeReady && !error
+
+  // Keep the outgoing element for cleanup: React has already cleared or
+  // replaced the ref by then. A page hide also saves progress, without
+  // interrupting picture-in-picture or a phone listening to a watch party.
   useEffect(() => {
-    if (!src || onTV() || !answer || answer.youtube || error) return
-    const t = setTimeout(() => {
-      if (started.current !== src) {
-        setNote('This version is taking too long to start, so trying another.')
-        stalled.current()
-      }
-    }, 25_000)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, error])
+    const current = video.current
+    if (!ready || !current) return
+    const persist = () => save(current)
+    const t = setInterval(() => {
+      if (!current.paused) persist()
+    }, SAVE_EVERY_MS)
+    window.addEventListener('pagehide', persist)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('pagehide', persist)
+      persist()
+    }
+  }, [save, ready, src])
+
+  useEffect(() => {
+    const current = video.current
+    if (!ready || !src || !current || onTV() || answer.youtube) return
+    return watchPlayback(current, document, () => loading.current || converting.current, () => {
+      if (video.current === current) stalled.current()
+    })
+  }, [src, ready, answer, attempt])
 
   const party = useParty({
     code: partyCode,
@@ -862,12 +945,14 @@ export default function PlayerPage() {
   })
   async function beginParty() {
     const v = video.current
+    const signal = loads.signal
     try {
       const code = await startParty(
         { kind, tmdbId, season: kind === 'tv' ? season : undefined, episode: kind === 'tv' ? episode : undefined, title: answer?.title ?? '', option: answer?.option },
         (conv?.offset ?? 0) + (v?.currentTime ?? 0),
         !!v && !v.paused,
       )
+      if (signal?.aborted) return
       search.set('party', code)
       setSearch(search, { replace: true })
       setPartyOpen(true)
@@ -875,14 +960,14 @@ export default function PlayerPage() {
       // easily): when it isn't this one, this player moves to it too, from
       // the same moment, so all are on the same cut.
       inParty.current = code
-      const a = await api.playTMDB(kind, tmdbId, season, episode, 1, false, !onTV(), code).catch(() => null)
-      if (a && answer && a.url !== answer.url) {
+      const a = await api.playTMDB(kind, tmdbId, season, episode, 1, false, !onTV(), code, signal).catch(() => null)
+      if (!signal?.aborted && a && answer && a.url !== answer.url) {
         resumeAt.current = (conv?.offset ?? 0) + (v?.currentTime ?? 0)
         setNote('Switching to the version everyone in the party plays…')
         void load(1)
       }
     } catch (e) {
-      setNote(e instanceof Error ? e.message : String(e))
+      if (!signal?.aborted) setNote(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -892,11 +977,15 @@ export default function PlayerPage() {
     return prefs.on('autoplayNext') && (autoInARow < STILL_WATCHING_AFTER || !!partyCode)
   }
 
-  const nextEpisode = () =>
-    api
+  const nextEpisode = () => {
+    const signal = titles.signal
+    return api
       .watchNext(tmdbId, season, episode)
-      .then((n) => navigate(withParty(playHref('tv', tmdbId, n.season, n.episode)), { replace: true }))
-      .catch(() => setNote('That was the latest episode.'))
+      .then((n) => {
+        if (!signal?.aborted) navigate(withParty(playHref('tv', tmdbId, n.season, n.episode)), { replace: true })
+      })
+      .catch(() => { if (!signal?.aborted) setNote('That was the latest episode.') })
+  }
 
   // Skip intro: shown as the intro starts, gone after a few seconds, back
   // while the viewer moves the mouse or presses a key.
@@ -905,8 +994,8 @@ export default function PlayerPage() {
   if (skipKey && skipSeen.current.key !== skipKey) skipSeen.current = { key: skipKey, at: Date.now() }
   const shownSkip = skipNow && (Date.now() - skipSeen.current.at < SKIP_SHOWN || Date.now() - wokeAt < 3000) ? skipNow : null
 
-  const yt = answer && !error ? answer.youtube : undefined
-  const playing = answer && !error && !onTV() && !yt
+  const yt = ready ? answer.youtube : undefined
+  const playing = ready && !onTV() && !yt
   return (
     <div className={`wx-player${partyCode && partyOpen ? ' with-party' : ''}${listenOnly ? ' listen-only' : ''}${postPlay > 0 ? ' postplay' : ''}`} ref={shell}>
       {listenOnly && answer && (
@@ -941,7 +1030,7 @@ export default function PlayerPage() {
       )}
 
       {!answer && !error && arrivedStill && <img className="wx-player-still" src={arrivedStill} alt="" />}
-      {!answer && !error && <Spinner label="Finding the best version to play…" />}
+      {(!answer || !resumeReady) && !error && <Spinner label="Finding the best version to play…" />}
       {error && (
         <div className="wx-player-center">
           <p className="wx-error">{error}</p>
@@ -962,8 +1051,8 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {answer && !error && onTV() && !yt && <Spinner label="Starting the player…" />}
-      {answer && yt && (
+      {ready && onTV() && !yt && <Spinner label="Starting the player…" />}
+      {ready && yt && (
         <YouTubePlayer
           id={yt}
           title={answer.title}
@@ -981,9 +1070,9 @@ export default function PlayerPage() {
       {playing && (
         <>
           <video
-            key={src}
+            key={conv ? `${src}#${attempt}` : src}
             ref={videoRef}
-            src={src}
+            src={src || undefined}
             className={`cue-${subsPrefs.size}${subsPrefs.band ? ' cue-band' : ''}`}
             autoPlay
             playsInline
@@ -997,14 +1086,10 @@ export default function PlayerPage() {
             onPlay={() => setPaused(false)}
             onEnded={onEnded}
             onPlaying={() => {
-              started.current = src
+              setInterrupted(false)
               // "Trying the next one" and the like have done their job.
-              window.setTimeout(() => setNote(''), 5000)
-            }}
-            // Loaded and ready counts too: a phone may wait for a tap to
-            // play with sound.
-            onCanPlay={() => {
-              started.current = src
+              window.clearTimeout(hideNote.current)
+              hideNote.current = window.setTimeout(() => setNote((current) => current === note ? '' : current), 5000)
             }}
             onError={onError}
           >
@@ -1021,6 +1106,7 @@ export default function PlayerPage() {
           </video>
           <VideoControls
             video={videoEl}
+            interrupted={interrupted}
             title={answer.title}
             subtitle={[answer.quality, conv?.stream && 'converted for this browser'].filter(Boolean).join(' · ')}
             timeline={
@@ -1054,13 +1140,15 @@ export default function PlayerPage() {
                         onClick: () => {
                           setPrefs({ on: true })
                           setSubsNote('Finding another subtitle…')
+                          const signal = loads.signal
                           api
                             .watchSubtitles(kind, tmdbId, season, episode, answer.release, (subs.choice + 1) % subs.choices)
                             .then((r) => {
+                              if (signal?.aborted) return
                               setSubs(r)
                               setSubsNote('')
                             })
-                            .catch((e) => setSubsNote(e instanceof Error ? e.message : String(e)))
+                            .catch((e) => { if (!signal?.aborted) setSubsNote(e instanceof Error ? e.message : String(e)) })
                         },
                       },
                     ]
@@ -1173,15 +1261,17 @@ export default function PlayerPage() {
                         hint: 'Not this title? Cue never uses this version for it again',
                         onClick: () => {
                           const at = answer.option
+                          const signal = loads.signal
                           void api
                             .markWrongVersion({ kind, tmdbId, season: kind === 'tv' ? season : 0, episode: kind === 'tv' ? episode : 0, release: answer.release })
                             .then(() => {
+                              if (signal?.aborted) return
                               setNote('Got it: that version won’t be used for this again. Trying the next one…')
                               resumeAt.current = 0
                               // The same number is now the next version (this one's gone).
                               void load(at)
                             })
-                            .catch((e) => setNote(e instanceof Error ? e.message : String(e)))
+                            .catch((e) => { if (!signal?.aborted) setNote(e instanceof Error ? e.message : String(e)) })
                         },
                       },
                     ]

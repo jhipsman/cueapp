@@ -8,8 +8,11 @@
 export type LiteChoice = 'auto' | 'on' | 'off'
 
 const KEY = 'cue-lite'
+// A read-only or unavailable store must not undo a choice made this visit.
+let unsaved: LiteChoice | undefined
 
 export function liteChoice(): LiteChoice {
+  if (unsaved !== undefined) return unsaved
   try {
     const v = localStorage.getItem(KEY)
     return v === 'on' || v === 'off' ? v : 'auto'
@@ -23,13 +26,14 @@ export function liteChoice(): LiteChoice {
 // reports 2 GB of memory or less, or two processor cores or fewer.
 export function liteAuto(): boolean {
   const ua = navigator.userAgent
-  let lgApp = false
+  if (typeof window !== 'undefined' && window.CueTV) return true
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('device') === 'webos') return true
   try {
-    lgApp = sessionStorage.getItem('cue-device') === 'webos' || new URLSearchParams(location.search).get('device') === 'webos'
+    if (sessionStorage.getItem('cue-device') === 'webos') return true
   } catch {
     // No storage: the browser's name says it.
   }
-  const tv = lgApp || /Web0S|webOS|Tizen|SMART-TV|SmartTV|HbbTV|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey/i.test(ua)
+  const tv = /Web0S|webOS|Tizen|HbbTV|BRAVIA|AFT[A-Z]|(?:Smart|Android|Google)[ -]?TV|CueTV\/|CrKey/i.test(ua)
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
   const cores = navigator.hardwareConcurrency
   return tv || (memory !== undefined && memory <= 2) || (cores !== undefined && cores > 0 && cores <= 2)
@@ -49,8 +53,9 @@ export function setLite(c: LiteChoice): void {
   try {
     if (c === 'auto') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, c)
+    unsaved = undefined
   } catch {
-    // Private window: it lasts for this visit.
+    unsaved = c
   }
   applyLite()
 }

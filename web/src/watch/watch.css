@@ -964,6 +964,17 @@ html.tv-mode .wx :focus,
 html.tv-mode .wx :focus-visible {
   outline: none;
 }
+/* D-pad focus can be set by script without :focus-visible. Give links,
+   menu items and other plain controls a clear ring. Cards and guide cells
+   have their own inset treatment. */
+html.tv-mode .wx a:focus,
+html.tv-mode .wx button:not(.wx-card):not(.wx-btn):not(.wx-prog):not(.wx-guide-chan-play):not(.wx-guide-star):focus,
+html.tv-mode .wx input:focus,
+html.tv-mode .wx textarea:focus,
+html.tv-mode .wx select:focus {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
 html.tv-mode .wx a,
 html.tv-mode .wx button,
 html.tv-mode .wx [tabindex] {
@@ -3324,6 +3335,12 @@ html.tv-mode .wx-btn:focus {
   background: rgba(255, 255, 255, 0.95);
   color: #0b0c0f;
 }
+/* Play is already white at rest. A dark gap separates its focus ring. */
+html.tv-mode .wx .wx-btn:focus {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #0b0c0f;
+}
 .wx-btn:active {
   transform: scale(0.98);
 }
@@ -4557,6 +4574,54 @@ html.tv-mode .wx .wx-card:focus .wx-card-art {
 .wx .wx-card:focus-visible .wx-card-art {
   outline: 2px solid #fff;
   outline-offset: -2px;
+}
+html.tv-mode .wx .wx-card:focus .wx-card-art {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+  transform: scale(1.05);
+}
+/* A composited layer per poster can exhaust a TV's graphics memory.
+   Light mode keeps a static highlight and does no work on hidden glints. */
+html.lite .wx .wx-card {
+  perspective: none;
+}
+html.lite .wx .wx-card-art {
+  will-change: auto;
+  backface-visibility: visible;
+  box-shadow: none !important;
+}
+html.lite .wx .wx-card-art::before,
+html.lite .wx .wx-card-art::after {
+  content: none;
+}
+html.lite .wx .wx-card,
+html.lite .wx .wx-card-art,
+html.lite .wx .wx-card-name,
+html.lite .wx .wx-card-sub,
+html.lite .wx .wx-card-logo,
+html.lite .wx .wx-hero-pic,
+html.lite .wx .wx-hero-body,
+html.lite .wx .wx-hero-body.rise > * {
+  transition: none !important;
+  animation: none !important;
+}
+html.lite .wx .wx-card:hover .wx-card-art,
+html.lite .wx .wx-card:focus-visible .wx-card-art {
+  transform: scale(1.05);
+}
+html.lite .wx .wx-card .wx-card-name,
+html.lite .wx .wx-card .wx-card-sub {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx .wx-row-scroll {
+    scroll-behavior: auto;
+  }
+  .wx .wx-card .wx-card-art,
+  .wx .wx-card .wx-card-name,
+  .wx .wx-card .wx-card-sub {
+    transform: none !important;
+  }
 }
 .wx .wx-hero.inset {
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
