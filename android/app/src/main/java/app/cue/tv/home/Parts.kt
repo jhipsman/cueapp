@@ -141,11 +141,12 @@ class FocusMemory {
     // laid out, so it goes straight back to it (it used to land on the
     // first row while the page started again from the top).
     val page = androidx.compose.foundation.lazy.LazyListState()
+    val grid by lazy { androidx.compose.foundation.lazy.grid.LazyGridState() }
     private val rows = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
     fun row(k: String) = rows.getOrPut(k) { androidx.compose.foundation.lazy.LazyListState() }
     fun restore(fallback: String?): Boolean {
         val k = key ?: fallback ?: return false
-        return runCatching { requester(k).requestFocus() }.isSuccess
+        return runCatching { requester(k).requestFocus(FocusDirection.Enter) }.getOrDefault(false)
     }
 }
 

@@ -52,7 +52,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -599,6 +601,9 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     }
     BackHandler(enabled = open.isNotEmpty()) {
         if (open.isNotEmpty()) open.removeAt(open.lastIndex)
+        // The service or collection is being rebuilt. Until a card can
+        // take focus, don't let the rail claim it and turn Back into Home.
+        if (open.isEmpty() && tab == 9 && browseState.at != null) browseState.handing = true
         pageTakesFocus = true
     }
     // Back in a page goes over to the rail; on the rail, to Home; on Home's
@@ -1536,13 +1541,15 @@ fun MyListScreen(api: CueApi, memory: FocusMemory, takeFocus: Boolean, tookFocus
     when {
         list == null -> Waiting("", modifier = Modifier.padding(top = 60.dp))
         list.isEmpty() -> Centered { Text("Nothing here yet. Add titles with My List on their page.", color = Dim) }
-        else -> PosterGrid(list, memory, "list", onCard)
+        else -> PosterGrid(list, memory, "list", onCard, state = memory.grid)
     }
 }
 
 @Composable
-fun PosterGrid(items: List<Tile>, memory: FocusMemory, prefix: String, onCard: (Tile) -> Unit, sidePadding: Dp = Gutter) {
+fun PosterGrid(items: List<Tile>, memory: FocusMemory, prefix: String, onCard: (Tile) -> Unit,
+               sidePadding: Dp = Gutter, state: LazyGridState = rememberLazyGridState()) {
     LazyVerticalGrid(
+        state = state,
         columns = GridCells.Adaptive(118.dp),
         contentPadding = PaddingValues(start = sidePadding, end = Gutter, top = 20.dp, bottom = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),

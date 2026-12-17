@@ -9,7 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
-- **TV and Cue Home.** Shortcuts return to the right menu item. Light mode does less artwork and animation work and respects its two-channel limit when reopening Multiview scenes. Play and Pause follow the dedicated remote keys.
+- **TV and Cue Home.** Shortcuts return to the right menu item. Back from a title in Browse restores the selected card and service tile in turn. Light mode does less artwork and animation work and respects its two-channel limit when reopening Multiview scenes. Play and Pause follow the dedicated remote keys.
 - **TV smoothness reports.** Problems separates TV and Home builds on the same model so a previous version no longer skews the current numbers.
 - **Search finds reality shows, and what people are watching now.** Titles are ranked the way the streaming apps rank them: how well the name matches, then how much it's being watched, new ahead of old, so typing "love is" puts Love Is Blind first rather than an old show with closer words. "Reality" and "new reality shows" now list the shows people actually watch (reality is barely rated on TMDB, so the old vote floors left it nearly empty), and "new" counts a new season of a long-running show. Searching a reality star shows their reality shows (they were hidden as if talk shows). And it stays with American TV: titles made in English come before others that match as well, and the "reality", "comedy shows" and topic rows only list English-language ones (unless you ask, as with "anime"), so Korean and Chinese variety shows no longer crowd them.
 
