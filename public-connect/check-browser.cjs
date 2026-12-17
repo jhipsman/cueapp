@@ -5,6 +5,7 @@ const {once} = require('node:events')
 const {chromium} = require('playwright')
 const {request} = require('node:https')
 const {readFileSync} = require('node:fs')
+const {setTimeout: delay} = require('node:timers/promises')
 
 const port = 18788
 const compose = process.argv.includes('--compose')
@@ -15,8 +16,19 @@ const playlist = 'https://playlist.example.test/get.m3u?ticket=TEST-URL-42'
 const xtream = {kind: 'x', url: 'https://provider.example.test:443', user: 'test-viewer', pass: ' test-pass-é '}
 const debrid = {provider: 'real-debrid', token: 'TEST-TOKEN-42'}
 
+// All simulated phones and TVs share one IP in CI. Space even concurrent
+// requests below the proxy's 10 requests/second limit without retrying a POST.
+let nextSlot = 0
+async function pace() {
+  const now = performance.now()
+  const start = Math.max(now, nextSlot)
+  nextSlot = start + 125
+  if (start > now) await delay(start - now)
+}
+
 async function tv(path, data, status) {
   if (compose) {
+    await pace()
     const req = request(origin + '/v1/' + path, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       ca: readFileSync(process.env.CONNECT_TEST_CA), rejectUnauthorized: true,
@@ -77,6 +89,7 @@ async function check() {
           return route.fulfill({status: 307, headers: {Location: origin + '/unexpected'}})
         }
       }
+      if (compose) await pace()
       return route.continue()
     })
 
@@ -213,4 +226,7 @@ async function check() {
     relay?.close()
   }
 }
-check().catch(error => { console.error(error); process.exitCode = 1 })
+check().catch(error => {
+  console.error(String(error.stack || error).replace(/[0-9a-f]{64}/gi, '[redacted]'))
+  process.exitCode = 1
+})
