@@ -66,7 +66,31 @@ class RemoteTest {
             // A second playback/disposal cycle catches stale listeners and lost focus.
             device.pressDPadCenter()
             check(device.wait(androidx.test.uiautomator.Until.gone(By.text("Color and motion")), 6000))
-            SystemClock.sleep(800)
+            // Confirm the bundled video advances, then make the TV leave
+            // and return to the app. Background audio must not restart.
+            var advanced = false
+            val deadline = SystemClock.elapsedRealtime() + 15_000
+            while (!advanced && SystemClock.elapsedRealtime() < deadline) {
+                it.onActivity { activity ->
+                    val p = activity.player
+                    advanced = p != null && p.isPlaying && p.currentPosition > 100
+                }
+                if (!advanced) SystemClock.sleep(100)
+            }
+            check(advanced) { "Offline video never advanced" }
+            it.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            it.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            it.onActivity { activity -> check(activity.player?.playWhenReady == false) }
+            device.pressBack()
+            expectFocus("Color and motion")
+            device.pressDPadRight()
+            expectFocus("Remove from favorites")
+            device.pressDPadDown()
+            expectFocus("Search channels")
+            device.pressDPadDown()
+            expectFocus("Favorites")
+            device.pressDPadCenter()
+            expectFocus("Color and motion")
             device.pressBack()
             expectFocus("Color and motion")
             device.pressBack()

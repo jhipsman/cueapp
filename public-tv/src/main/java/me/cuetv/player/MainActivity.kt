@@ -55,7 +55,8 @@ private fun cueTypography(): Typography {
 }
 
 class MainActivity : ComponentActivity() {
-    private var player: ExoPlayer? = null
+    internal var player: ExoPlayer? = null
+        private set
     internal var stopped = false
         private set
 
@@ -104,6 +105,10 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
     var demoOrigin by remember { mutableStateOf(Page.Welcome) }
     var committing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    val lowMemory = remember(ctx) {
+        val manager = ctx.getSystemService(android.app.ActivityManager::class.java)
+        manager.isLowRamDevice || manager.memoryClass <= 128
+    }
     val prefs = remember(ctx) { ctx.getSharedPreferences("display", 0) }
     var profile by remember { mutableStateOf(prefs.getString("profile", "Home") ?: "Home") }
     var query by remember(library) { mutableStateOf("") }
@@ -216,8 +221,8 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             if (playing == null) key(page) {
-                val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
-                if (page != Page.Groups && page != Page.Browse) {
+                val reveal = remember { androidx.compose.animation.core.Animatable(if (lowMemory) 1f else 0f) }
+                if (!lowMemory && page != Page.Groups && page != Page.Browse && page != Page.Results && page != Page.Favorites) {
                     LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(180)) }
                 }
                 if (page == Page.Results || page == Page.Favorites) {
@@ -276,7 +281,7 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                             onLeft = if (menu.groups.size > 2) ({ openGroups() }) else null,
                             onRight = { options(rows[it]) }) { playing = rows[it] }
                     }
-                } else Column(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }.verticalScroll(rememberScrollState()),
+                } else Column(Modifier.fillMaxSize().then(if (lowMemory) Modifier else Modifier.graphicsLayer { alpha = reveal.value; translationY = 24f * (1f-reveal.value) }).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                     when (page) {
                         Page.Search -> {
@@ -295,6 +300,10 @@ private fun Cue(vault: Vault, active: (ExoPlayer?) -> Unit) {
                                 if (!demo) prefs.edit().putStringSet("favorites", savedKeys).apply()
                                 if (optionsFrom == Page.Favorites) subset = null
                                 go(optionsFrom)
+                            }
+                            if (optionsFrom == Page.Browse) {
+                                Action("Search channels") { go(Page.Search) }
+                                Action("Favorites") { subset = null; subsetIndex = 0; go(Page.Favorites) }
                             }
                             Action("Cancel") { go(optionsFrom) }
                         }
