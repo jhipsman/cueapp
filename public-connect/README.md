@@ -24,49 +24,77 @@ With Playwright and Chromium installed, run `node public-connect/check-browser.c
 for a phone walkthrough on loopback port 18788. Set `CHROMIUM_PATH` to select
 an existing Chromium executable.
 
-## Configure a private test environment
+## Test the complete HTTPS stack
 
-Use a dedicated HTTPS origin that you control. Replace the placeholder
-`https://connect.example.org` in both commands. Run the service and TV build
-from the repository root in separate shells.
+On Linux with Docker Engine 25+, Compose 2.20.2+, OpenSSL and Node 22+, run
+`bash public-connect/check-compose.sh`. Add `--browser` for the Chromium walkthrough
+with Playwright and `certutil` (Ubuntu package `libnss3-tools`). Set
+`CHROMIUM_PATH` to the installed executable. Port 18443 on loopback must be free.
+
+This creates a disposable project with the real Nginx proxy and Node relay. It
+generates a one-day certificate for `connect.localhost`, verifies the network
+boundary, exercises encrypted delivery and cancellation over HTTPS, then removes
+the project and certificate. The optional browser check trusts the certificate
+in a temporary profile only. No external accounts, phone or TV are used.
+
+## Stage on a dedicated DigitalOcean host
+
+Use a separate hostname, cookie scope, TLS certificate, firewall and Compose
+project. Keep the Household host, volumes, DNS, keys, cookies and environments
+out of this setup. Copy only `public-connect/` to the staging host. Run the
+following commands **from that directory**. Do not use the repository root
+Compose file. Protect write access to the phone client, proxy and image. Code
+running on the phone can read credentials before encryption.
+
+1. Point the approved staging hostname to the dedicated host and obtain a
+   publicly trusted certificate for that exact name. Place its full chain
+   and private key outside the checkout as `fullchain.pem` and `privkey.pem`.
+   The proxy runs as UID and GID 101. Give it read access to those two files
+   only, accounting for user namespace mapping. Keep the private key inaccessible
+   to other users. The relay has no certificate mount.
+2. Set the exact, canonical HTTPS origin without a path, trailing slash, login,
+   query or fragment. Replace the sample host and certificate directory below.
+   The proxy binds to `127.0.0.1:8443` by default. For an approved dedicated
+   host set `CONNECT_BIND_IP` to its own interface address and
+   `CONNECT_HTTPS_PORT` to 443. Restrict inbound traffic to the test devices
+   with the host's network firewall. For a nonstandard port, include it in
+   `CONNECT_ORIGIN`. Never open relay port 8788.
 
 ```sh
-CONNECT_ORIGIN=https://connect.example.org HOST=127.0.0.1 PORT=8788 node public-connect/server.mjs
-bash android/gradlew -p public-tv -PcueConnectOrigin=https://connect.example.org assembleDebug
+export CONNECT_ORIGIN=https://connect.example.org
+export CONNECT_TLS_DIR=/etc/cue-connect/tls
+export CONNECT_BIND_IP=192.0.2.10
+export CONNECT_HTTPS_PORT=443
+docker compose --env-file /dev/null -f compose.yml config --quiet
+docker compose --env-file /dev/null -f compose.yml up --build --detach --wait
+docker compose --env-file /dev/null -f compose.yml ps
 ```
 
-- Set the exact canonical origin with no trailing slash, path, credentials,
-  query or fragment. The server fails to start without `CONNECT_ORIGIN`.
-- Terminate TLS at a trusted, isolated reverse proxy with a valid certificate.
-  Accept only the configured host over HTTPS. Preserve `Host` and `Origin`
-  and overwrite `X-Forwarded-Proto` with `https`. Keep the Node port private.
-  Anyone who can modify the served JavaScript can read setup data before
-  encryption. Protect the proxy, build and static files accordingly.
-- Keep this origin, cookie scope, project, network, certificates and routes
-  separate from Household and the public website demo. The relay rejects
-  cookies and authorization headers. Disable proxy logs, request recording,
-  caching, automatic retries and third-party scripts. Deny outbound network
-  access for the relay. Add per-client rate limits at the proxy.
-- Run one process. If packaging with Docker, use only `public-connect/` as
-  the build context. The image runs as the node user on port 8788. Use a
-  private container network with the proxy and no persistent volumes.
+3. From a trusted test machine with Node 22+, set the same `CONNECT_ORIGIN`
+   and run `node check-https.mjs`. The check verifies the TLS chain and
+   hostname, all three assets, response headers, origin enforcement, single-use
+   delivery, replay rejection and cancellation. It never follows redirects.
+   Also check the firewall and destinations from the test network. Confirm
+   no routes, requests or cookies are shared with Household.
+4. Only after the check passes, build the TV client in the development
+   checkout from its repository root. Use
+   `CUE_CONNECT_ORIGIN="$CONNECT_ORIGIN" bash android/gradlew -p public-tv assembleDebug`.
+   The optional GitHub variable `CUE_CONNECT_ORIGIN` is for an approved origin
+   accessible to CI. CI checks that origin before packaging. Leave it unset
+   for a private host restricted to test devices.
+5. Use synthetic logins first. Compare the code on both screens, confirm on TV
+   and test expiration, Back, backgrounding, discard, replay and account removal.
+   Verify the actual TV reaches only the expected services before testing an
+   authorized provider account.
 
-The optional Compose project publishes only to host loopback for a dedicated
-host TLS proxy. Validate its settings without starting any service using
-
-```sh
-CONNECT_ORIGIN=https://connect.example.org docker compose --env-file /dev/null -f public-connect/compose.yml config --quiet
-```
-
-Keep this project separate. Never combine its file with a household Compose
-file or reuse a household environment file. Validate proxy reachability and
-egress isolation on staging before use.
-
-Before using the flow on a TV, verify certificate and host checks, the proxy
-headers, cache and logging settings, and the actual destinations on your test
-network. Use a fresh QR for every retry. Verify that leaving setup invalidates
-the session, an expired code fails and a second phone cannot overwrite an
-accepted submission. The loopback checks do not exercise a real TLS proxy or TV.
+The relay has one replica and no published ports, persistent volumes or
+default internet route. Nginx terminates TLS, rate-limits clients, forwards
+the original authority, overwrites the forwarded protocol and disables request
+logs, retries and caching. The relay rejects cookies and authorization headers.
+A restart drops pending sessions. After certificate renewal, recreate the proxy
+with `docker compose --env-file /dev/null -f compose.yml up --detach --force-recreate --no-deps tls`
+and rerun the HTTPS check. To stop the isolated project use
+`docker compose --env-file /dev/null -f compose.yml down` in the same directory.
 
 ## Transfer protocol
 

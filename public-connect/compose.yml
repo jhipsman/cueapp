@@ -5,8 +5,22 @@ services:
       context: .
     environment:
       CONNECT_ORIGIN: ${CONNECT_ORIGIN:?Set the dedicated HTTPS origin}
-    ports:
-      - "127.0.0.1:8788:8788"
+    networks: [private]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const {host} = new URL(process.env.CONNECT_ORIGIN)
+          const headers = {Host:host, 'X-Forwarded-Proto':'https'}
+          require('node:http').get('http://127.0.0.1:8788/', {headers},
+            r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))
+      interval: 15s
+      start_interval: 2s
+      start_period: 12s
+      timeout: 4s
+      retries: 3
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -15,6 +29,43 @@ services:
     restart: unless-stopped
     logging:
       driver: none
+  tls:
+    image: nginx:stable-alpine
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      connect:
+        condition: service_healthy
+    networks: [edge, private]
+    ports:
+      - "${CONNECT_BIND_IP:-127.0.0.1}:${CONNECT_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CONNECT_TLS_DIR:?Use a private dedicated certificate directory}/fullchain.pem
+        target: /etc/cue/fullchain.pem
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CONNECT_TLS_DIR:?Use a private dedicated certificate directory}/privkey.pem
+        target: /etc/cue/privkey.pem
+        read_only: true
+        bind: {create_host_path: false}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    mem_limit: 64m
+    restart: unless-stopped
+    logging:
+      driver: none
 networks:
-  default:
+  edge: {}
+  private:
     internal: true

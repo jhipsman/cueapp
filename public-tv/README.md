@@ -7,7 +7,7 @@ authorized test media and controlled test accounts during development.
 
 ## Build and try it
 
-From the repository root with JDK 17 and Android SDK 35 installed, run
+From the repository root with JDK 17, Android SDK 35 and Node 22+ installed, run
 
     bash android/gradlew -p public-tv testDebugUnitTest assembleDebug
 
@@ -57,6 +57,10 @@ has no public deployment. For an approved private test, match the service’s
 `CONNECT_ORIGIN` to the TV build’s `CUE_CONNECT_ORIGIN` environment variable
 or `-PcueConnectOrigin` Gradle property. Use the exact HTTPS origin, without
 a path or trailing slash. The Gradle property takes precedence.
+The unit suite runs the Android relay client against the local Node service
+through a temporary HTTPS endpoint. It requires loopback networking. The
+separate [Compose test](../public-connect/README.md#test-the-complete-https-stack)
+checks the deployment proxy and mobile form in Chromium.
 
 Scan a fresh code, verify the origin and compare the six characters on both
 screens. Choose one or both services and send. The phone encrypts the

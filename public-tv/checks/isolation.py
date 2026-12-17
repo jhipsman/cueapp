@@ -34,6 +34,7 @@ def main():
     for path in [site / "index.html", site / "preview.html", site / "server.mjs",
                  connect / "index.html", connect / "phone.css", connect / "phone.js",
                  connect / "server.mjs", connect / "Dockerfile", connect / "compose.yml",
+                 connect / "nginx.conf",
                  tv / "build.gradle.kts", tv / "settings.gradle.kts",
                  *(tv / "src/main").rglob("*")]:
         if path.is_file():

@@ -17,27 +17,18 @@ jobs:
           node-version: 22
       - run: node public-site/check.mjs
       - run: node public-connect/check.mjs
-      - name: Validate the isolated Connect image
-        env:
-          CONNECT_ORIGIN: https://connect.example.org
+      - name: Exercise demo, encrypted pairing and the isolated TLS stack
         run: |
-          docker compose --env-file /dev/null -f public-connect/compose.yml config --quiet
-          docker build --tag cue-connect-test public-connect
-          docker run --rm --network none --read-only --cap-drop ALL --env CONNECT_ORIGIN cue-connect-test node --input-type=module -e '
-            import {createRelay} from "./server.mjs"
-            import {once} from "node:events"
-            const relay = createRelay({origin: process.env.CONNECT_ORIGIN})
-            relay.listen(0, "127.0.0.1")
-            await once(relay, "listening")
-            relay.close()
-          '
-      - name: Exercise demo and encrypted phone setup in Chrome
-        run: |
+          if ! command -v certutil >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libnss3-tools
+          fi
           npm install --prefix "$RUNNER_TEMP/cue-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/cue-browser/node_modules"
           export CHROMIUM_PATH="$(command -v google-chrome)"
           node public-site/check-browser.cjs
           node public-connect/check-browser.cjs
+          bash public-connect/check-compose.sh --browser
       - run: python3 public-tv/checks/isolation.py
   public-tv:
     runs-on: ubuntu-latest
@@ -46,6 +37,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify a configured HTTPS route before packaging its address
+        if: env.CUE_CONNECT_ORIGIN != ''
+        run: CONNECT_ORIGIN="$CUE_CONNECT_ORIGIN" node public-connect/check-https.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

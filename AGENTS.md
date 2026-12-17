@@ -28,10 +28,13 @@ node public-tv/checks/phone.cjs
 python3 public-tv/checks/isolation.py public-tv/build/outputs/apk/debug/CuePublic-debug.apk
 node public-connect/check.mjs
 node public-connect/check-browser.cjs
+bash public-connect/check-compose.sh --browser
 node public-site/check.mjs
 node public-site/check-browser.cjs
 bash android/gradlew -p public-tv -PcueConnectOrigin= connectedDebugAndroidTest
 git diff --check
 ```
+
+The Compose test needs Linux Docker Engine 25+, Compose 2.20.2+, OpenSSL, certutil and an installed Chromium executable. Use a dedicated isolated test host for [staging](public-connect/README.md#stage-on-a-dedicated-digitalocean-host). Run `node public-connect/check-https.mjs` against the approved origin before configuring the TV client.
 
 Verify the APK identity with `aapt dump badging`. Use a clean Android TV emulator for the offline remote walk and a disposable TV for hardware checks. Keep screenshot protection enabled outside offline instrumentation. Record any failed or unavailable tests. Never infer physical TV performance from host JVM timings.

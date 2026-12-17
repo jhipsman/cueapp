@@ -3,9 +3,12 @@ const assert = require('node:assert/strict')
 const {createDecipheriv, randomBytes} = require('node:crypto')
 const {once} = require('node:events')
 const {chromium} = require('playwright')
+const {request} = require('node:https')
+const {readFileSync} = require('node:fs')
 
 const port = 18788
-const origin = 'http://127.0.0.1:' + port
+const compose = process.argv.includes('--compose')
+const origin = compose ? 'https://connect.localhost:18443' : 'http://127.0.0.1:' + port
 const random = () => randomBytes(32).toString('hex')
 const profile = 'Test viewer'
 const playlist = 'https://playlist.example.test/get.m3u?ticket=TEST-URL-42'
@@ -13,6 +16,21 @@ const xtream = {kind: 'x', url: 'https://provider.example.test:443', user: 'test
 const debrid = {provider: 'real-debrid', token: 'TEST-TOKEN-42'}
 
 async function tv(path, data, status) {
+  if (compose) {
+    const req = request(origin + '/v1/' + path, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      ca: readFileSync(process.env.CONNECT_TEST_CA), rejectUnauthorized: true,
+      family: 4, lookup: (_name, _opts, done) => done(null, '127.0.0.1', 4),
+      signal: AbortSignal.timeout(6000)
+    })
+    const response = once(req, 'response')
+    req.end(JSON.stringify(data))
+    const [res] = await response
+    assert.equal(res.statusCode, status)
+    let body = ''
+    for await (const chunk of res) body += chunk
+    return body
+  }
   const response = await fetch(origin + '/v1/' + path, {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
   })
@@ -30,9 +48,11 @@ function decrypt(envelope, key) {
 
 async function check() {
   const {createRelay} = await import('./server.mjs')
-  const relay = createRelay({origin})
-  relay.listen(port, '127.0.0.1')
-  await once(relay, 'listening')
+  const relay = compose ? null : createRelay({origin})
+  if (relay) {
+    relay.listen(port, '127.0.0.1')
+    await once(relay, 'listening')
+  }
   let browser
   try {
     browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
@@ -64,6 +84,7 @@ async function check() {
       const page = await context.newPage()
       const response = await page.goto(origin + '/#' + fragment)
       assert.equal(response.status(), 200)
+      if (compose) assert.match((await response.securityDetails()).protocol, /^TLS 1\.[23]$/)
       assert.equal(page.url(), origin + '/')
       assert.match(response.headers()['content-security-policy'], /form-action 'none'/)
       return page
@@ -189,7 +210,7 @@ async function check() {
     console.log('Phone pairing passed for IPTV, Real-Debrid, both, retry, encrypted transport and expired codes')
   } finally {
     await browser?.close()
-    relay.close()
+    relay?.close()
   }
 }
 check().catch(error => { console.error(error); process.exitCode = 1 })
