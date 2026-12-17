@@ -254,17 +254,7 @@ type MovieDetail struct {
 // while it is open, and the same title is opened over and over from lists), and
 // must not be modified.
 func (c *Client) GetMovieDetail(ctx context.Context, tmdbID int) (*MovieDetail, error) {
-	key := fmt.Sprintf("detail:movie:%d", tmdbID)
-	if v, ok := c.pages.get(key); ok {
-		return v.(*MovieDetail), nil
-	}
-	var d MovieDetail
-	q := url.Values{"append_to_response": {"videos,release_dates,credits,keywords"}}
-	if err := c.get(ctx, fmt.Sprintf("/movie/%d", tmdbID), q, &d); err != nil {
-		return nil, err
-	}
-	c.pages.put(key, &d)
-	return &d, nil
+	return getDetail[MovieDetail](ctx, c, "movie", tmdbID, "videos,release_dates,credits,keywords")
 }
 
 // Directors are the people credited as director, at most three.
@@ -400,17 +390,7 @@ type ShowFull struct {
 // GetShowFull fetches everything the TV detail page shows in one call. Like
 // GetMovieDetail, the answer is kept for a few minutes and must not be modified.
 func (c *Client) GetShowFull(ctx context.Context, tmdbID int) (*ShowFull, error) {
-	key := fmt.Sprintf("detail:tv:%d", tmdbID)
-	if v, ok := c.pages.get(key); ok {
-		return v.(*ShowFull), nil
-	}
-	var d ShowFull
-	q := url.Values{"append_to_response": {"videos,content_ratings,credits,external_ids,keywords"}}
-	if err := c.get(ctx, fmt.Sprintf("/tv/%d", tmdbID), q, &d); err != nil {
-		return nil, err
-	}
-	c.pages.put(key, &d)
-	return &d, nil
+	return getDetail[ShowFull](ctx, c, "tv", tmdbID, "videos,content_ratings,credits,external_ids,keywords")
 }
 
 // Creators are the people the show is created by.

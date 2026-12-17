@@ -53,6 +53,8 @@ type Client struct {
 
 	// pages caches Discover list and browse pages for a few minutes.
 	pages pageCache
+	// details shares simultaneous requests for the same movie or show.
+	details detailLoads
 	// logos caches the logo artwork found for each title (see Logo).
 	logos pageCache
 

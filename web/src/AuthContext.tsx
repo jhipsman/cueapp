@@ -80,15 +80,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearTimeout(retry.current)
     setLoading(true)
     try {
-      const status = await withTimeout(api.onboardingStatus())
+      // Both reads use the existing session. Start them together, but
+      // always let setup take priority, even if the session check stalls.
+      const setup = withTimeout(api.onboardingStatus())
+      const identity = withTimeout(api.me()).then(
+        (me) => ({ me }),
+        (error: unknown) => ({ error }),
+      )
+      const status = await setup
       if (run !== generation.current) return
       setFirstRunNeeded(status.firstRunNeeded)
       setStreamingOnly(!!status.streamingOnly)
       if (!status.firstRunNeeded) {
         try {
-          const me = await withTimeout(api.me())
+          const result = await identity
           if (run !== generation.current) return
-          setUser(me)
+          if ('error' in result) throw result.error
+          setUser(result.me)
           try {
             const pending = !status.streamingOnly && !(await withTimeout(api.getSettings())).onboardingDone
             if (run !== generation.current) return

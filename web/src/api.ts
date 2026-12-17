@@ -5,6 +5,7 @@
 import { noteBusy, noteFine, startRead } from './busyState'
 import { outsideService, slowServiceMessage } from './outsideService'
 import { releaseSignal, signalFor } from './requestSignal'
+import { readSnapshots } from './watch/homeStream'
 import type { Diagnostics } from './supportReport'
 import type { ProblemCounts, ProblemList } from './problemsView'
 import type { Crash, CrashList } from './crashReport'
@@ -57,7 +58,7 @@ function requestHeaders(json: boolean): Record<string, string> | undefined {
   return Object.keys(h).length ? h : undefined
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, onSnapshot?: (value: T) => void): Promise<T> {
   const isRead = !init?.method || init.method === 'GET'
   // A read that waits on TMDB, Open Library, an indexer and the like says
   // nothing about Cue being busy.
@@ -74,10 +75,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: requestHeaders(!!init?.body),
       signal,
     })
+    if (onSnapshot && res.ok && res.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
+      const value = await readSnapshots(res, onSnapshot)
+      noteFine()
+      return value
+    }
     text = await res.text()
   } catch (e) {
     // The page cancelled this call itself (for example a search that was replaced): that says nothing about the server.
     if (init?.signal?.aborted) throw e
+    if (e instanceof SyntaxError) throw new ApiError(0, 'The server sent an unexpected reply.')
     if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
       if (service) throw new ApiError(0, slowServiceMessage(service))
       noteBusy()
@@ -442,6 +449,7 @@ export interface WatchRow {
   items: WatchCard[]
 }
 export interface WatchHome {
+  partial?: boolean // early rows while the full catalog is loading
   hero?: WatchCard
   rows: WatchRow[]
   top10?: TopList[] // what's most watched on each streaming service now
@@ -2618,7 +2626,8 @@ export const api = {
   // prefetchPlay looks a stream up ahead of time, so Play starts at once.
   prefetchPlay: (kind: WatchKind, tmdbId: number, season = 0, episode = 0) =>
     get<null>(`/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?prefetch=1`).catch(() => null),
-  watchHome: () => get<WatchHome>('/watch/home'),
+  watchHome: (onSnapshot?: (home: WatchHome) => void, signal?: AbortSignal) =>
+    request<WatchHome>(onSnapshot ? '/watch/home?progressive=1' : '/watch/home', { signal }, onSnapshot),
   watchSearch: (q: string) => get<WatchCard[]>(`/watch/search?q=${encodeURIComponent(q)}`),
   // Search as rows: a person's films, what the search describes ("funny 90s
   // movies"), a topic ("zombies"), titles named like it.

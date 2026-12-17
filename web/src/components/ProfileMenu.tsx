@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, displayName, isAdmin } from '../api'
 import { useAuth } from '../AuthContext'
-import { demoEnabled, setDemo } from '../demo'
+import { demoEnabled, setDemo } from '../demoMode'
 import Icon from './Icon'
 import { useToast } from './Toast'
 

@@ -3418,6 +3418,12 @@ html.tv-mode .wx-card:focus {
   aspect-ratio: 2 / 3;
   object-fit: cover;
 }
+.wx-card-art img[data-poster] {
+  height: auto;
+}
+.wx-card-art img[data-poster]:not([src]) {
+  opacity: 0;
+}
 .wx-card.wide .wx-card-art img,
 .wx-card.wide .wx-card-art .wx-card-fallback {
   aspect-ratio: 16 / 9;

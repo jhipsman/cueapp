@@ -60,8 +60,9 @@ type scored struct {
 // nothing found are left out).
 func (s *Server) top10(ctx context.Context, tm *metadata.Client) []topList {
 	out := make([]topList, len(topServices))
-	logos, _ := tm.ProviderLogos(ctx, "US")
+	var logos map[int]string
 	var wg sync.WaitGroup
+	wg.Go(func() { logos, _ = tm.ProviderLogos(ctx, "US") })
 	for i, svc := range topServices {
 		wg.Add(1)
 		go func() {
@@ -95,13 +96,14 @@ func (s *Server) top10(ctx context.Context, tm *metadata.Client) []topList {
 					shows = append(shows, x.card)
 				}
 			}
-			out[i] = topList{Key: svc.Key, Name: svc.Name, Logo: serviceLogo(logos, svc.providers), Items: items, Movies: movies, Shows: shows}
+			out[i] = topList{Key: svc.Key, Name: svc.Name, Items: items, Movies: movies, Shows: shows}
 		}()
 	}
 	wg.Wait()
 	kept := out[:0]
-	for _, l := range out {
+	for i, l := range out {
 		if len(l.Items) > 0 {
+			l.Logo = serviceLogo(logos, topServices[i].providers)
 			kept = append(kept, l)
 		}
 	}

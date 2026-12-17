@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import CueWordmark from '../components/CueWordmark'
 import Screensaver from './Screensaver'
 import PinnedScore from './PinnedScore'
@@ -139,7 +139,7 @@ export default function WatchApp() {
                 <Route path="browse/franchise/:id" element={<BrowseListPage kind="franchise" />} />
                 <Route path="movie/:tmdbId" element={<TitlePage kind="movie" />} />
                 <Route path="tv/:tmdbId" element={<TitlePage kind="tv" />} />
-                <Route path="*" element={<Home />} />
+                <Route path="*" element={<Navigate to="/watch" replace />} />
               </Routes>
               </SectionView>
             </>

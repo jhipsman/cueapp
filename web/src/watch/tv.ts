@@ -29,15 +29,25 @@ export function onTV(): boolean {
 // onLG: Cue's LG TV app (webOS), which opens Watch in the TV's own web
 // engine with ?device=webos (kept for the visit), or any webOS browser.
 // There's no Cue player there: videos play in the page, as on a computer.
+let lgVisit = false
+let checkedSearch: string | undefined
 export function onLG(): boolean {
   if (typeof window === 'undefined') return false
+  // Every card checks the layout. Read the launch hint once, without
+  // synchronously writing session storage for every poster in the catalog.
+  if (lgVisit) return true
+  const search = window.location.search
+  if (checkedSearch === search) return false
+  checkedSearch = search
+  const launched = new URLSearchParams(search).get('device') === 'webos'
+  lgVisit = launched || /Web0S|webOS/i.test(navigator.userAgent)
   try {
-    if (new URLSearchParams(window.location.search).get('device') === 'webos') sessionStorage.setItem('cue-device', 'webos')
-    if (sessionStorage.getItem('cue-device') === 'webos') return true
+    if (launched) sessionStorage.setItem('cue-device', 'webos')
+    else if (!lgVisit) lgVisit = sessionStorage.getItem('cue-device') === 'webos'
   } catch {
-    // No storage: the browser's name says it.
+    // Keep the hint in memory if the TV has disabled storage.
   }
-  return /Web0S|webOS/i.test(navigator.userAgent)
+  return lgVisit
 }
 
 // tvRemote: on a TV, worked with a remote (the TV app's web view, or the

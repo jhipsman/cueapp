@@ -71,6 +71,36 @@ export function epCode(season?: number, episode?: number): string {
 // shown big in the banner (see Home).
 export const SpotlightContext = createContext<((c: WatchCard) => void) | null>(null)
 
+// Native lazy loading can request ten rows of posters before the banner
+// appears. Defer just the image URL, keeping every button in the layout
+// for keyboard navigation, D-pad movement and Back to a distant row.
+let posterObserver: IntersectionObserver | undefined
+
+function loadPoster(image: HTMLImageElement) {
+  posterObserver?.unobserve(image)
+  if (image.dataset.poster && !image.hasAttribute('src')) image.src = image.dataset.poster
+}
+
+function observePoster(image: HTMLImageElement | null) {
+  if (!image || image.hasAttribute('src')) return
+  if (typeof IntersectionObserver === 'undefined') {
+    loadPoster(image) // older TV browsers retain native lazy loading
+    return
+  }
+  posterObserver ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && entry.target.isConnected) loadPoster(entry.target as HTMLImageElement)
+    }
+  }, {
+    rootMargin: '320px 0px',
+    // Browsers supporting scrollMargin also fetch the next couple of
+    // posters beyond the clipped horizontal strip.
+    scrollMargin: '0px 300px',
+  })
+  posterObserver.observe(image)
+  return () => posterObserver?.unobserve(image)
+}
+
 // Card is a poster, or (wide) a landscape picture with the episode's code
 // on it, as on Continue Watching; its name sits underneath, as in the TV
 // apps. Highlighted, the picture lifts with a shadow and a light sweeps
@@ -143,11 +173,18 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
         e.currentTarget.style.removeProperty('--py')
         leave()
       }}
-      onFocus={() => highlight(false)}
+      onFocus={(event) => {
+        const poster = event.currentTarget.querySelector<HTMLImageElement>('img[data-poster]')
+        if (poster) loadPoster(poster)
+        highlight(false)
+      }}
       onBlur={leave}
     >
       <span className="wx-card-art">
-        {img ? <img src={img} alt="" loading="lazy" decoding="async" /> : <span className="wx-card-fallback">{card.title}</span>}
+        {img ? (
+          <img key={img} ref={observePoster} data-poster={img} alt="" loading="lazy" decoding="async"
+            width={wide ? 16 : 2} height={wide ? 9 : 3} />
+        ) : <span className="wx-card-fallback">{card.title}</span>}
         {resting && wide && <CardPreview of={card} />}
         {wide && hot && <CardLogo card={card} />}
         {wide && code && <span className="wx-chip">{code}</span>}

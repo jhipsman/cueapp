@@ -1,7 +1,8 @@
 import { PartiesNow } from './party'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, type WatchCard, type WatchHome, type WatchKind } from '../api'
+import type { WatchCard, WatchKind } from '../api'
+import { HomeFeed } from './useHomeRequest'
 import Icon from '../components/Icon'
 import SetupCard from './SetupCard'
 import { ReportNews } from './reports'
@@ -18,21 +19,9 @@ import { tvRemote } from './tv'
 // and shows whatever poster the highlight is on (its artwork, name and
 // story), and the rows slide up beneath it, the highlighted row first.
 export default function Home({ only }: { only?: WatchKind }) {
-  const [home, setHome] = useState<WatchHome | null>(null)
-  const [error, setError] = useState('')
+  const { home, error } = useContext(HomeFeed)
   const tv = tvRemote()
   useDocumentTitle(only === 'movie' ? 'Movies' : only === 'tv' ? 'Shows' : 'Watch')
-
-  useEffect(() => {
-    let live = true
-    api
-      .watchHome()
-      .then((h) => live && setHome(h))
-      .catch((e) => live && setError(e instanceof Error ? e.message : String(e)))
-    return () => {
-      live = false
-    }
-  }, [])
 
   // The first title on Continue Watching is the likeliest to be played next:
   // its stream is looked up now, so Play starts at once.
@@ -41,19 +30,10 @@ export default function Home({ only }: { only?: WatchKind }) {
     if (firstContinue) warm(firstContinue)
   }, [firstContinue])
 
-  if (error) {
-    return (
-      <div className="wx-page">
-        <p className="wx-error">{error}</p>
-      </div>
-    )
-  }
-  if (!home) {
-    return (
-      <div>
-        <div className="wx-hero wx-skeleton" style={{ borderRadius: 0 }} />
-      </div>
-    )
+  // The first snapshot might contain only the other tab's titles.
+  if (!home || (home.partial && only && !home.rows.some(row => row.items.some(card => card.kind === only)))) {
+    if (error) return <div className="wx-page"><p className="wx-error">{error}</p></div>
+    return <div className="wx-hero wx-skeleton" style={{ borderRadius: 0 }} />
   }
 
   const rows = home.rows
@@ -82,6 +62,7 @@ export default function Home({ only }: { only?: WatchKind }) {
           {home.top10 && !only && i === topAt && <TopTen lists={home.top10} only={only} />}
         </Fragment>
       ))}
+      {error && <p className="wx-dim" role="status">Some rows couldn’t load. {error}</p>}
       {rows.length === 0 && (
         <p className="wx-dim" style={{ padding: '0 var(--wx-gutter)' }}>
           Nothing to show yet. Cue needs its movie info key: the owner can add it in Settings.
@@ -133,7 +114,7 @@ function Banner({ card, featured }: { card: WatchCard; featured: boolean }) {
       {frames.length > 1 && <Frames urls={frames} />}
       {preview.waiting && !preview.playing && <span className="wx-trailer-wait" aria-hidden="true" />}
       <div className="wx-hero-body rise" key={`${card.kind}-${card.tmdbId}-${card.episode ?? 0}`}>
-        <TitleMark title={card.title} logo={logo} />
+        <TitleMark title={card.title} logo={logo ?? ''} />
         <div className="wx-meta">
           {card.episode ? (
             <span>

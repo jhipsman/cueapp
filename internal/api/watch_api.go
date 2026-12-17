@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -181,192 +182,53 @@ var watchShelves = []watchShelf{
 }
 
 type watchHome struct {
-	Hero *watchCard `json:"hero,omitempty"`
-	Rows []watchRow `json:"rows"`
+	Partial bool       `json:"partial,omitempty"` // only the first, incomplete progressive response
+	Hero    *watchCard `json:"hero,omitempty"`
+	Rows    []watchRow `json:"rows"`
 	// Top10 is the Top 10 on each streaming service (top10.go).
 	Top10 []topList `json:"top10,omitempty"`
 }
 
 // GET /api/watch/home: Continue Watching, My List and the shelves.
 func (s *Server) handleWatchHome(w http.ResponseWriter, r *http.Request) {
-	pid, ok := s.watchProfile(w, r)
+	prof, ok := s.requireWatchProfile(w, r)
 	if !ok {
+		return
+	}
+	marks, err := s.WatchRepo.Marks(prof.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't read this profile's preferences.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	tm := s.TMDB()
 
-	shelves := make([]watchRow, len(watchShelves))
-	var wg sync.WaitGroup
-	for i, sh := range watchShelves {
-		wg.Add(1)
-		go func(i int, sh watchShelf) {
-			defer wg.Done()
-			items, err := sh.load(ctx, tm)
-			if err != nil {
-				slog.Info("watch: home row", "row", sh.key, "err", err)
+	// Only opted-in browsers receive an early, already filtered row. Other
+	// clients persist the whole response as the profile's Home snapshot.
+	var first func(watchHome) error
+	enc := json.NewEncoder(w)
+	if r.URL.Query().Get("progressive") == "1" {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("X-Accel-Buffering", "no")
+		first = func(home watchHome) error {
+			if err := enc.Encode(home); err != nil {
+				return err
 			}
-			// Home's rows are what you can watch now: films not out to
-			// stream yet are left off (they're in Coming soon).
-			s.markSoon(ctx, items)
-			items = outOnly(items)
-			shelves[i] = watchRow{Key: sh.key, Title: sh.title, Items: items}
-		}(i, sh)
-	}
-	var top []topList
-	var kids []watchRow
-	prof, hasProf := s.activeProfile(r)
-	young := hasProf && kidsProfile(prof.MaxRating)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if young {
-			kids = s.kidsRows(ctx, tm)
-		} else {
-			top = s.top10(ctx, tm)
-		}
-	}()
-	cont := s.continueWatching(ctx, pid)
-	var because []watchRow
-	var newEps []watchCard
-	var pwg sync.WaitGroup
-	pwg.Add(2)
-	go func() { defer pwg.Done(); because = s.becauseYouWatched(ctx, pid) }()
-	go func() { defer pwg.Done(); newEps = s.newEpisodes(ctx, pid, cont) }()
-	pwg.Wait()
-	wg.Wait()
-
-	home := watchHome{}
-	if len(cont) > 0 {
-		home.Rows = append(home.Rows, watchRow{Key: "continue", Title: "Continue watching", Items: cont})
-	}
-	if len(newEps) > 0 {
-		home.Rows = append(home.Rows, watchRow{Key: "new-episodes", Title: "New episodes", Items: newEps})
-	}
-	// Titles this profile asked to be told about: out now at the top, still
-	// to come heading Coming soon.
-	outNow, reminded := s.remindedCards(ctx, pid)
-	if len(outNow) > 0 {
-		home.Rows = append([]watchRow{{Key: "out-now", Title: "Out now: you asked to be told", Items: outNow}}, home.Rows...)
-	}
-	if list := s.myListCards(pid); len(list) > 0 {
-		s.markSoon(ctx, list)
-		home.Rows = append(home.Rows, watchRow{Key: "my-list", Title: "My List", Items: list})
-	}
-	_ = reminded // still to come: on the Coming soon page, not Home
-	// A young child's profile: its own rows first, after what it's watching.
-	if young {
-		for _, row := range kids {
-			if len(row.Items) > 0 {
-				home.Rows = append(home.Rows, row)
+			err := http.NewResponseController(w).Flush()
+			if errors.Is(err, http.ErrNotSupported) {
+				return nil // still send the complete response through a buffering writer
 			}
+			return err
 		}
 	}
-	// "Because you watched" rows sit among the others, after the first. A
-	// young child's Home leaves the general rows out: what's trending or
-	// popular is chosen for grown-ups (Seinfeld, Doctor Who are TV-PG), so
-	// its own rows above take their place.
-	if young {
-		shelves = nil
-		because = nil
+	home, err := s.loadWatchHome(ctx, prof, marks, first)
+	if err != nil || r.Context().Err() != nil {
+		return
 	}
-	for i, row := range shelves {
-		if i == 1 && len(because) > 0 {
-			home.Rows = append(home.Rows, because[0])
-		}
-		if i == 4 && len(because) > 1 {
-			home.Rows = append(home.Rows, because[1])
-		}
-		if len(row.Items) > 0 {
-			home.Rows = append(home.Rows, row)
-		}
-	}
-	// Titles marked "not for me" stay off the rows (My List aside).
-	if marks, err := s.WatchRepo.Marks(pid); err == nil && len(marks) > 0 {
-		for i, row := range home.Rows {
-			if row.Key == "my-list" {
-				continue
-			}
-			kept := row.Items[:0:0]
-			for _, c := range row.Items {
-				if _, down := marks.Has(c.Kind, c.TMDBID, watch.MarkDown); !down {
-					kept = append(kept, c)
-				}
-			}
-			home.Rows[i].Items = kept
-		}
-	}
-	// A kids' profile sees only what its age limit allows.
-	if prof, ok := s.activeProfile(r); ok && prof.MaxRating != "" {
-		kept := home.Rows[:0]
-		for _, row := range home.Rows {
-			row.Items = s.ageFiltered(ctx, prof, row.Items)
-			if len(row.Items) > 0 {
-				kept = append(kept, row)
-			}
-		}
-		home.Rows = kept
-		cont = nil
-		for _, row := range kept {
-			if row.Key == "continue" {
-				cont = row.Items
-			}
-		}
-	}
-	// The Top 10s get the same care as the rows: a kids' profile's limit.
-	if prof, ok := s.activeProfile(r); ok && prof.MaxRating != "" {
-		kept := top[:0]
-		for _, l := range top {
-			if l.Items = s.ageFiltered(ctx, prof, l.Items); len(l.Items) > 0 {
-				kept = append(kept, l)
-			}
-		}
-		top = kept
-	}
-	home.Top10 = top
-	s.markQuiet(ctx, home.Rows)
-	// Nothing quiet (anime, horror, unrated) offered to a young child, only
-	// what it's already watching or saved.
-	if young {
-		kept := home.Rows[:0]
-		for _, row := range home.Rows {
-			if row.Key != "continue" && row.Key != "my-list" && row.Key != "new-episodes" {
-				items := row.Items[:0:0]
-				for _, c := range row.Items {
-					if !c.Quiet {
-						items = append(items, c)
-					}
-				}
-				row.Items = items
-			}
-			if len(row.Items) > 0 {
-				kept = append(kept, row)
-			}
-		}
-		home.Rows = kept
-	}
-	// The banner: something trending this week with artwork, changing
-	// through the day so the page doesn't look the same every visit.
-	for _, row := range home.Rows {
-		if row.Key != "trending-movies" && row.Key != "trending-tv" {
-			continue
-		}
-		var withArt []watchCard
-		for _, c := range row.Items {
-			if c.BackdropURL != "" && c.Overview != "" && !c.Quiet {
-				withArt = append(withArt, c)
-			}
-		}
-		if len(withArt) > 0 {
-			hero := withArt[time.Now().Hour()%min(len(withArt), 5)]
-			hero.LogoURL, _ = s.TMDB().Logo(r.Context(), hero.Kind, hero.TMDBID)
-			home.Hero = &hero
-			break
-		}
-	}
-	if home.Rows == nil {
-		home.Rows = []watchRow{}
+	if home.Hero != nil {
+		logoCtx, stop := context.WithTimeout(ctx, time.Second)
+		home.Hero.LogoURL, _ = s.TMDB().Logo(logoCtx, home.Hero.Kind, home.Hero.TMDBID)
+		stop()
 	}
 	// Previews made ahead of time for what's seen first: the banner and the
 	// start of Continue Watching (the episode each stopped in).
@@ -374,12 +236,13 @@ func (s *Server) handleWatchHome(w http.ResponseWriter, r *http.Request) {
 	if home.Hero != nil {
 		warm = append(warm, cardPreview(*home.Hero))
 	}
-	for i, c := range cont {
-		if i == 3 {
-			break
-		}
-		if !c.Quiet {
-			warm = append(warm, cardPreview(c))
+	for _, row := range home.Rows {
+		if row.Key == "continue" {
+			for _, c := range row.Items[:min(3, len(row.Items))] {
+				if !c.Quiet {
+					warm = append(warm, cardPreview(c))
+				}
+			}
 		}
 	}
 	s.prewarmPreviews(r, warm)
@@ -395,6 +258,10 @@ func (s *Server) handleWatchHome(w http.ResponseWriter, r *http.Request) {
 	}
 	rememberForTonight(r, later)
 	markTop10(home.Rows, home.Hero, home.Top10)
+	if first != nil {
+		_ = enc.Encode(home)
+		return
+	}
 	writeJSON(w, http.StatusOK, home)
 }
 
@@ -420,37 +287,72 @@ func (s *Server) continueWatching(ctx context.Context, userID int64) []watchCard
 		return nil
 	}
 	marks, _ := s.WatchRepo.Marks(userID)
-	out := []watchCard{}
-	for _, p := range recent {
-		// Taken off the row, and not watched since.
-		if at, hidden := marks.Has(p.Kind, p.TMDBID, watch.MarkHidden); hidden && !p.UpdatedAt.After(at) {
+	return s.continueWatchingFrom(ctx, recent, marks)
+}
+
+func progressCard(p watch.Progress) watchCard {
+	return watchCard{Kind: p.Kind, TMDBID: p.TMDBID, Title: p.Title, PosterURL: metadata.PosterURL(p.PosterPath),
+		BackdropURL: metadata.BackdropURL(p.BackdropPath), Season: p.Season, Episode: p.Episode, EpisodeTitle: p.EpisodeTitle}
+}
+
+func hiddenProgress(p watch.Progress, marks watch.Marks) bool {
+	at, hidden := marks.Has(p.Kind, p.TMDBID, watch.MarkHidden)
+	return hidden && !p.UpdatedAt.After(at)
+}
+
+func (s *Server) continueWatchingFrom(ctx context.Context, recent []watch.Progress, marks watch.Marks) []watchCard {
+	// Look up independent seasons a few at a time without changing recency
+	// order. A single slow show must not serialize the whole history.
+	cards := make([]watchCard, len(recent))
+	slots := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, p := range recent {
+		if hiddenProgress(p, marks) {
 			continue
 		}
-		c := watchCard{Kind: p.Kind, TMDBID: p.TMDBID, Title: p.Title, PosterURL: metadata.PosterURL(p.PosterPath),
-			BackdropURL: metadata.BackdropURL(p.BackdropPath), Season: p.Season, Episode: p.Episode, EpisodeTitle: p.EpisodeTitle}
-		if p.Finished() {
-			if p.Kind != watch.KindTV {
-				continue // watched to the end
-			}
-			next, ok := s.nextEpisode(ctx, p.TMDBID, p.Season, p.Episode)
-			if !ok {
-				continue // caught up
-			}
-			c.Season, c.Episode, c.EpisodeTitle = next.Season, next.Episode, next.Name
-			c.New = recentlyAired(next.AirDate, 14)
-		} else {
+		if p.Finished() && p.Kind != watch.KindTV {
+			continue
+		}
+		c := progressCard(p)
+		if !p.Finished() {
 			c.Progress = p.Fraction()
+			cards[i] = c
 		}
-		// Away a while: what happened last time. The last episode seen to
-		// the end (the one before, while one's half-watched).
-		if p.Kind == watch.KindTV && time.Since(p.UpdatedAt) > recapAfter {
-			last := p.Episode
-			if !p.Finished() {
-				last--
+		recap := p.Kind == watch.KindTV && time.Since(p.UpdatedAt) > recapAfter
+		if !p.Finished() && !recap {
+			continue
+		}
+		wg.Go(func() {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				return
 			}
-			c.Recap = s.episodeRecap(ctx, p.TMDBID, p.Season, last)
+			if p.Finished() {
+				next, ok := s.nextEpisode(ctx, p.TMDBID, p.Season, p.Episode)
+				if !ok {
+					return // caught up
+				}
+				c.Season, c.Episode, c.EpisodeTitle = next.Season, next.Episode, next.Name
+				c.New = recentlyAired(next.AirDate, 14)
+			}
+			if recap {
+				last := p.Episode
+				if !p.Finished() {
+					last--
+				}
+				c.Recap = s.episodeRecap(ctx, p.TMDBID, p.Season, last)
+			}
+			cards[i] = c
+		})
+	}
+	wg.Wait()
+	out := cards[:0]
+	for _, c := range cards {
+		if c.Kind != "" {
+			out = append(out, c)
 		}
-		out = append(out, c)
 	}
 	return out
 }
@@ -461,6 +363,10 @@ func (s *Server) myListCards(userID int64) []watchCard {
 		slog.Warn("watch: my list", "err", err)
 		return nil
 	}
+	return savedCards(list)
+}
+
+func savedCards(list []watch.ListItem) []watchCard {
 	out := make([]watchCard, 0, len(list))
 	for _, it := range list {
 		out = append(out, watchCard{Kind: it.Kind, TMDBID: it.TMDBID, Title: it.Title, Year: it.Year,
@@ -471,9 +377,8 @@ func (s *Server) myListCards(userID int64) []watchCard {
 
 // becauseYouWatched is a row of what TMDB recommends for each of the two
 // titles the profile watched most recently, without what it has watched.
-func (s *Server) becauseYouWatched(ctx context.Context, pid int64) []watchRow {
-	recent, err := s.WatchRepo.Recent(pid, 40)
-	if err != nil || len(recent) == 0 {
+func (s *Server) becauseYouWatched(ctx context.Context, recent []watch.Progress, marks watch.Marks) []watchRow {
+	if len(recent) == 0 {
 		return nil
 	}
 	tm := s.TMDB()
@@ -485,7 +390,6 @@ func (s *Server) becauseYouWatched(ctx context.Context, pid int64) []watchRow {
 		watched[fmt.Sprintf("%s:%d", p.Kind, p.TMDBID)] = true
 	}
 	// What you liked comes first; what wasn't for you isn't a reason.
-	marks, _ := s.WatchRepo.Marks(pid)
 	sort.SliceStable(recent, func(i, j int) bool {
 		_, ui := marks.Has(recent[i].Kind, recent[i].TMDBID, watch.MarkUp)
 		_, uj := marks.Has(recent[j].Kind, recent[j].TMDBID, watch.MarkUp)
@@ -551,13 +455,17 @@ func (s *Server) becauseYouWatched(ctx context.Context, pid int64) []watchRow {
 // Continue Watching aren't repeated. A show taken off Continue Watching (and
 // not watched since) or given a thumbs down stays off this row too.
 func (s *Server) newEpisodes(ctx context.Context, pid int64, cont []watchCard) []watchCard {
+	recent, _ := s.WatchRepo.Recent(pid, 30)
+	list, _ := s.WatchRepo.List(pid)
+	marks, _ := s.WatchRepo.Marks(pid)
+	return s.newEpisodesFrom(ctx, recent, list, marks, cont)
+}
+
+func (s *Server) newEpisodesFrom(ctx context.Context, recent []watch.Progress, list []watch.ListItem, marks watch.Marks, cont []watchCard) []watchCard {
 	tm := s.TMDB()
 	if tm == nil || !tm.HasAPIKey() {
 		return nil
 	}
-	recent, _ := s.WatchRepo.Recent(pid, 30)
-	list, _ := s.WatchRepo.List(pid)
-	marks, _ := s.WatchRepo.Marks(pid)
 	shows := newEpisodeShows(recent, list, marks, cont, time.Now())
 	if len(shows) > 15 {
 		shows = shows[:15]
