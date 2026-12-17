@@ -2,8 +2,11 @@ package me.cuetv.player
 
 import android.os.SystemClock
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -57,20 +60,29 @@ class RemoteTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 expectFocus("Set up with phone")
-                fun openFixture(round: Int) = scenario.onActivity { activity ->
-                    activity.setContent {
-                        key(round) {
-                            CueTheme {
-                                Cue(vault, sources, prefs, phone = { submit, _ ->
-                                    LaunchedEffect(Unit) { submit(submission) }
-                                }) {}
+                fun openFixture(round: Int) {
+                    val marker = "Offline session $round"
+                    scenario.onActivity { activity ->
+                        activity.setContent {
+                            key(round) {
+                                Box(Modifier.semantics { contentDescription = marker }) {
+                                    CueTheme {
+                                        Cue(vault, sources, prefs, phone = { submit, _ ->
+                                            Action("Send sample setup", first = true) { submit(submission) }
+                                        }) {}
+                                    }
+                                }
                             }
                         }
                     }
+                    // Both compositions display identical labels. Wait until the
+                    // new tree is visible before sending input or checking focus.
+                    check(device.wait(Until.hasObject(By.desc(marker)), 12000))
                 }
                 openFixture(1)
-                device.waitForIdle()
                 expectFocus("Set up with phone")
+                device.pressDPadCenter()
+                expectFocus("Send sample setup")
                 device.pressDPadCenter()
                 expectFocus("Connect accounts")
                 check(vault.read() == null)
@@ -82,7 +94,6 @@ class RemoteTest {
                 check("synthetic-token" !in encrypted && "iptv.example.test" !in encrypted)
                 // Force a new composition with no in-memory copies of either shelf.
                 openFixture(2)
-                device.waitForIdle()
                 expectFocus("All channels")
                 check(device.wait(Until.hasObject(By.text("Daybreak")), 6000))
                 check(device.wait(Until.hasObject(By.text("After the Rain")), 6000))
