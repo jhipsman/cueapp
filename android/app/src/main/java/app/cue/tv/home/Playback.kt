@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +64,7 @@ class Playback(
 
     // party: a watch party's code (joined from Home, or carried on to the next episode).
     fun playTitle(kind: String, id: Int, season: Int, episode: Int, startSec: Double? = null, party: String = "") {
+        startJob?.cancel()
         val v = Vod(kind, id, if (kind == "tv") season else 0, if (kind == "tv") episode else 0, party = party)
         vod = v
         live = null
@@ -125,6 +127,7 @@ class Playback(
                 .put("thumbs", a.optString("thumbs"))
                 .put("release", a.optString("release"))
                 .put("party", v.party)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             note = ""
             starting = null
             open(json.toString())
@@ -180,11 +183,12 @@ class Playback(
 
     // A live channel; list is the channels to move through with up and down.
     fun playLive(ch: Channel, list: List<Channel>) {
+        startJob?.cancel()
         live = ch
         liveList = list
         vod = null
         starting = null
-        scope.launch {
+        startJob = scope.launch {
             note = "Tuning in…"
             try {
                 // The preview already asked for this channel: no second wait.
@@ -192,7 +196,10 @@ class Playback(
                 val direct = p.optString("direct")
                 val url = direct.ifEmpty { api.server + p.optString("url") }
                 val channels = JSONArray()
-                list.take(400).forEach { c ->
+                // Bound the Intent while keeping even a deep selection in the guide.
+                val selected = list.indexOfFirst { it.id == ch.id }
+                val first = guideStart(list.size, selected)
+                list.subList(first, minOf(first + 400, list.size)).forEach { c ->
                     channels.put(JSONObject().put("id", c.id).put("num", if (c.num > 0) "${c.num}" else "").put("name", c.name)
                         .put("now", c.now?.title ?: "").put("until", c.now?.let { clock(it.stop) } ?: ""))
                 }
@@ -207,8 +214,11 @@ class Playback(
                     .put("channels", channels)
                     .put("token", api.profileToken)
                     .put("accent", api.accent)
+                ensureActive()
                 note = ""
                 open(json.toString())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 note = e.message ?: "This channel won't play."
             }
@@ -329,3 +339,6 @@ class Playback(
     private fun clock(ms: Long): String =
         java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
 }
+
+internal fun guideStart(size: Int, selected: Int): Int =
+    (selected - 200).coerceIn(0, (size - 400).coerceAtLeast(0))

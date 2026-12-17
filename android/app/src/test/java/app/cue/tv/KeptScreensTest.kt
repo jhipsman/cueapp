@@ -36,6 +36,7 @@ class KeptScreensTest {
         assertNotNull("kept after the first visit", kept)
         assertEquals(fresh, kept)
 
+        assertNull("a different server must not inherit this profile", CueApi(ctx, "https://other.invalid").savedBrowse())
         api.profileId = 2
         assertNull("another profile doesn't see it", api.savedBrowse())
         api.profileId = 1

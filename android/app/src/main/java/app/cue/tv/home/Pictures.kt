@@ -53,7 +53,8 @@ object Pictures {
     // Restrict larger artwork to full-size backdrops. A 4K ARGB bitmap alone
     // needs about 32 MiB, before the outgoing and preview images are retired.
     fun upgrade(url: String?, width: Int, heapMb: Int, low: Boolean): String? {
-        if (low || width <= 1280 || heapMb < (if (width > 1920) 384 else 256)) return null
+        val minimumHeap = if (width > 1920) 384 else 256
+        if (low || width <= 1280 || heapMb < minimumHeap) return null
         if (url == null || TMDB.find(url)?.groupValues?.get(1) != "w1280") return null
         return url.replaceFirst("/t/p/w1280/", "/t/p/original/")
     }

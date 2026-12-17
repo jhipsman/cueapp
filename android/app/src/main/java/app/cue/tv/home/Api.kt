@@ -21,12 +21,14 @@ class CueApi(ctx: Context, val server: String) {
 
     // The last Home this profile saw, kept on the TV so the app opens on it
     // at once (then refreshes) instead of waiting on the server.
-    private var snapshot: Pair<String, Home>? = null
+    private val serverKey = java.math.BigInteger(1, java.security.MessageDigest.getInstance("SHA-256")
+        .digest(server.trimEnd('/').toByteArray())).toString(16)
+    private var snapshot: Pair<Pair<Int, String>, Home>? = null
     var cachedHome: Home?
-        get() = snapshot?.takeIf { it.first == profileToken }?.second
-        set(value) { snapshot = value?.let { profileToken to it } }
+        get() = snapshot?.takeIf { it.first == (profileId to profileToken) }?.second
+        set(value) { snapshot = value?.let { (profileId to profileToken) to it } }
 
-    private fun homeFile() = java.io.File(files, "home-$profileId.json")
+    private fun homeFile() = java.io.File(files, "home-$serverKey-$profileId.json")
 
     /** The Home saved last time for this profile, if it's under a week old. */
     fun savedHome(): Home? = runCatching {
@@ -38,8 +40,8 @@ class CueApi(ctx: Context, val server: String) {
     // Every other screen likewise (Browse, a service's page, Live TV's
     // channels, Top 10, Coming soon…): the last answer for each, per profile,
     // so the screen opens on it at once and then refreshes.
-    private fun keptFile(path: String): java.io.File =
-        java.io.File(java.io.File(files, "kept").apply { mkdirs() }, "$profileId-${Integer.toHexString(path.hashCode())}.json")
+    private fun keptFile(path: String, id: Int = profileId): java.io.File =
+        java.io.File(java.io.File(files, "kept").apply { mkdirs() }, "$serverKey-$id-${Integer.toHexString(path.hashCode())}.json")
 
     /** The answer kept for [path] last time, if it's under a week old (blocking: call it off the main thread). */
     fun kept(path: String): String? = runCatching {
@@ -49,8 +51,21 @@ class CueApi(ctx: Context, val server: String) {
 
     /** GET [path], keeping the answer for next time. */
     suspend fun keptGet(path: String): String {
+        val id = profileId
+        val token = profileToken
         val text = request("GET", path)
-        if (text.isNotEmpty()) withContext(Dispatchers.IO) { runCatching { keptFile(path).writeText(text) } }
+        if (id != profileId || token != profileToken) throw kotlinx.coroutines.CancellationException("Profile changed")
+        if (text.isNotEmpty()) withContext(Dispatchers.IO) {
+            ensureActive()
+            runCatching {
+                val file = keptFile(path, id)
+                val temp = java.io.File.createTempFile("cue-screen-", ".tmp", file.parentFile)
+                try {
+                    temp.writeText(text)
+                    if (id == profileId && token == profileToken) temp.renameTo(file)
+                } finally { temp.delete() }
+            }
+        }
         return text
     }
 
