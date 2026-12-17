@@ -9,7 +9,7 @@ import { ReportSheet } from './reports'
 import { FindLine } from './findLine'
 import { loadSubsPrefs, saveSubsPrefs, type SubsPrefs } from './subsPrefs'
 import { savedTheme } from './theme'
-import { onTV, type TVPlayerResult, tvRemote } from './tv'
+import { backKey, onTV, reducedMotion, type TVPlayerResult, tvRemote } from './tv'
 import VideoControls from './VideoControls'
 import { playbackRequests, resumePoint, vodRecovery, watchCheckpoint, watchPlayback } from './vodPlayback'
 import FreeElsewhere from './FreeElsewhere'
@@ -123,7 +123,7 @@ export default function PlayerPage() {
   const leave = useCallback(() => {
     const el = shell.current
     if (el?.classList.contains('leaving')) return // already on its way out
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return navigate(-1)
+    if (!el || reducedMotion()) return navigate(-1)
     el.classList.add('leaving')
     leaving.current = window.setTimeout(() => navigate(-1), 220)
   }, [navigate])
@@ -440,14 +440,19 @@ export default function PlayerPage() {
     }
   }, [answer, resumeReady, error, kind, tmdbId, season, episode, load, navigate])
 
-  // Escape leaves the player.
+  // An open control menu consumes Back before it reaches the player.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.fullscreenElement && !reporting && !finding) leave()
+      if (!backKey(e) || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return
+      if (document.fullscreenElement || reporting || finding) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (partyCode && partyOpen) setPartyOpen(false)
+      else leave()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [leave, reporting, finding])
+  }, [leave, reporting, finding, partyCode, partyOpen])
 
   // Anyone pressing a key or touching the player: the "Still watching?"
   // count starts again.

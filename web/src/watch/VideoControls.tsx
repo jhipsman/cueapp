@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Icon from '../components/Icon'
+import { backKey } from './tv'
 import { controlVideo, playbackKey } from './vodPlayback'
 
 // The player's controls, Netflix style, over a <video>: a back arrow, the
@@ -86,6 +87,17 @@ function Skip({ back }: { back?: boolean }) {
       </text>
     </svg>
   )
+}
+
+// Each new time bucket can start an extraction on the server. Move the
+// clock immediately, but only fetch a picture once the pointer settles.
+function SeekFrame({ url }: { url: string }) {
+  const [frame, setFrame] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFrame(url), 120)
+    return () => window.clearTimeout(timer)
+  }, [url])
+  return <img src={frame === url ? url : undefined} alt="" />
 }
 
 export default function VideoControls({ video, title, subtitle, onBack, live, dvr, note, actions, menu, timeline, captions, thumbs, interrupted }: Props) {
@@ -256,7 +268,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
     setOpen(null)
   }, [])
 
-  // The menu gets Escape before either the live or VOD page leaves playback.
+  // The menu gets Back before either the live or VOD page leaves playback.
   useEffect(() => {
     if (!open) return
     const menu = root.current?.querySelector('.vx-pop')
@@ -275,10 +287,10 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
         items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus()
         return
       }
-      if (e.key !== 'Escape') return
+      if (!backKey(e)) return
       e.preventDefault()
       e.stopPropagation()
-      closeMenu()
+      if (!e.repeat) closeMenu()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -475,7 +487,7 @@ export default function VideoControls({ video, title, subtitle, onBack, live, dv
                   // With a frame, kept inside the bar at the ends.
                   style={{ left: thumbs && total > 0 ? `clamp(100px, ${hover * 100}%, calc(100% - 100px))` : `${hover * 100}%` }}
                 >
-                  {thumbs && total > 0 && <img src={thumbs(hover * total)} alt="" />}
+                  {thumbs && total > 0 && <SeekFrame url={thumbs(hover * total)} />}
                   {clock(hover * total)}
                 </div>
               )}

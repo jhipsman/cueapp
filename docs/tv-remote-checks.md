@@ -23,7 +23,9 @@ sample movie. Repeat on the target TV browser, desktop and phone.
    service tile. Repeat with the keyboard. Moving or tapping during a slow
    response should cancel delayed focus changes.
 2. Open More, Profile, Ask Cue and the player speed menu. Verify focus
-   stays in each menu and returns to its button. Back from a recommendation
+   stays in each menu and returns to its button. In the speed menu, test
+   both Escape and webOS Back (code 461). The first press closes the menu
+   and the second leaves playback. Back from a recommendation
    returns to the same pick. Switching profiles clears the conversation.
 3. Play, seek past 30 seconds, pause, leave and resume a long sample.
    Repeat dedicated Play and Pause keys. Test an interrupted stream, a

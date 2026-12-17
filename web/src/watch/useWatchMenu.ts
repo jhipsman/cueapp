@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { backKey, tvRemote } from './tv'
 
@@ -47,7 +47,9 @@ export function useWatchMenu(name: 'more' | 'profile' | 'sheet') {
     }
   }, [open, tv, location])
 
-  useEffect(() => {
+  // Handle Back as soon as focus enters the popup. A fast remote can
+  // deliver the next key before passive effects run after the first paint.
+  useLayoutEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || !backKey(e)) return

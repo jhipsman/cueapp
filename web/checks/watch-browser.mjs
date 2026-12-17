@@ -61,7 +61,7 @@ async function open(path, options = {}) {
         json = { url: '/sample.webm' }
       }
       if (p.startsWith('/api/play/tmdb/')) {
-        json = { title: 'Test movie', option: 1, options: 1, url: '/sample.webm', fileName: 'sample.webm' }
+        json = { title: 'Test movie', option: 1, options: 1, url: '/sample.webm', fileName: 'sample.webm', thumbs: 'sample' }
       }
       return route.fulfill({ json })
     }
@@ -131,6 +131,18 @@ try {
   assert(await tv.locator('html').evaluate(el => el.classList.contains('lite')))
   await tv.waitForTimeout(700) // past the banner preview delay
   assert.deepEqual(previews, [])
+  // The LG remote can send only a numeric code, without Escape.
+  const hardwareBack = () => tv.evaluate(() => document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { keyCode: 461, bubbles: true, cancelable: true }),
+  ))
+  await tv.keyboard.press('Enter')
+  const speedButton = '.vx-pop-wrap button[aria-label="Playback speed"]'
+  await tv.locator(speedButton).press('Enter')
+  await focused(tv, '.vx-pop [aria-checked="true"]')
+  assert.equal(await hardwareBack(), false, 'the player menu must consume remote Back')
+  await focused(tv, speedButton)
+  assert.equal(await hardwareBack(), false, 'the next Back leaves the player')
+  await focused(tv, '.wx-hero .wx-btn.play')
   await tv.context().close()
   console.log('TV focus, menu Back, Ask Cue and Light mode passed')
 
@@ -179,6 +191,23 @@ try {
   await focused(page, speed)
   assert.equal(await page.locator('.vx-pop').count(), 0)
   assert(await video.isVisible())
+  const frames = []
+  await page.route('**/api/thumb?*', route => {
+    frames.push(new URL(route.request().url()).searchParams.get('t'))
+    return route.fulfill({ path: fileURLToPath(new URL('landing/title.jpg', dist)) })
+  })
+  // Cross a ten-second boundary while scrubbing. Only the last frame
+  // should reach the server. The timestamp moves on every pointer event.
+  await page.locator('.vx-bar').evaluate(async bar => {
+    const { left, width } = bar.getBoundingClientRect()
+    for (const fraction of [0.2, 0.94]) {
+      bar.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: left + width * fraction }))
+      await new Promise(requestAnimationFrame)
+    }
+  })
+  await page.locator('.vx-tip img[src]').waitFor()
+  await page.waitForFunction(() => document.querySelector('.vx-tip img')?.naturalWidth > 0)
+  assert.deepEqual(frames, ['10'])
   // Drop the progress response altogether on the next start. Playback
   // should still become available within the browser test's time limit.
   await page.locator('.vx-icon[aria-label="Back"]').click()
