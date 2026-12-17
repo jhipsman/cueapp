@@ -20,7 +20,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # The standard Intel pool has the same tvOS runtime and stays
+    # available when hosted Arm Macs cannot acquire development jobs.
+    runs-on: ${{ github.ref == 'refs/heads/codex/cue-household' && 'macos-26-intel' || 'macos-latest' }}
     permissions:
       contents: read
     steps:
