@@ -169,6 +169,12 @@ class ScreensTest {
         focusedOn("Ask Cue")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         focusedOn("Something funny for tonight")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Ask Cue")
+        // Re-open straight away. Once the suggestion has focus the
+        // viewer must be able to move straight back to the rail.
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Something funny for tonight")
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         focusedOn("Search")
         press(KeyEvent.KEYCODE_BACK)

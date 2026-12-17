@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,16 +74,22 @@ private val ideas = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AskScreen(api: CueApi, memory: FocusMemory, onCard: (Tile) -> Unit, takeFocus: Boolean = false, onClose: (() -> Unit)? = null) {
+fun AskScreen(api: CueApi, memory: FocusMemory, onCard: (Tile) -> Unit, takeFocus: Boolean = false,
+              focusDone: () -> Unit = {}, onClose: (() -> Unit)? = null) {
     // Opened from Search: Back goes back there.
     val active by rememberUpdatedState(LocalPageActive.current)
     if (onClose != null) androidx.activity.compose.BackHandler(enabled = active) { onClose() }
     // Opened from a button that's now gone: the highlight onto the first idea.
     val firstIdea = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (!takeFocus || !active) return@LaunchedEffect
-        kotlinx.coroutines.delay(150)
-        if (active) runCatching { firstIdea.requestFocus() }
+    LaunchedEffect(takeFocus) {
+        if (!takeFocus) return@LaunchedEffect
+        // Wait for layout, then release the rail as soon as the idea
+        // has focus. Stop trying if the server has no Ask suggestions.
+        for (attempt in 1..8) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (!active || runCatching { firstIdea.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) break
+        }
+        focusDone()
     }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()

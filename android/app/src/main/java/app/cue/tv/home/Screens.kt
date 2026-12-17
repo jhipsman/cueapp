@@ -581,7 +581,9 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     val browseState = remember { BrowseState() } // outlives a title opened over Browse
     // Ask Cue, opened from Search (Back returns to Search).
     var asking by remember { mutableStateOf(false) }
-    var askedBack by remember { mutableStateOf(false) } // Back from Ask: the highlight on its button again
+    // In either direction the old control disappears. Keep focus inside
+    // Search until the new control has had a chance to take it.
+    var askHandoff by remember { mutableStateOf(false) }
     val tabFocus = remember { List(navItems.size + 2) { FocusRequester() } }
     var tabsFocused by remember { mutableStateOf(false) }
     // Whether a page may take the highlight when it shows: on opening the
@@ -594,6 +596,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         if (HomeSignal.presses == 0) return@LaunchedEffect
         open.clear()
         asking = false
+        askHandoff = false
         tab = 0
         // Keep the actual rail button in sync even while Home is loading.
         if (tabsFocused) runCatching { tabFocus[railSlot(0)].requestFocus() }
@@ -604,6 +607,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         // The service or collection is being rebuilt. Until a card can
         // take focus, don't let the rail claim it and turn Back into Home.
         if (open.isEmpty() && tab == 9 && browseState.at != null) browseState.handing = true
+        if (open.isEmpty() && tab == 4 && asking) askHandoff = true
         pageTakesFocus = true
     }
     // Back in a page goes over to the rail; on the rail, to Home; on Home's
@@ -612,7 +616,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     // turning the highlight away (just back from Ask Cue, or a Browse page
     // opening): that hold is for the highlight falling in by itself.
     BackHandler(enabled = open.isEmpty() && !tabsFocused) {
-        askedBack = false
+        askHandoff = false
         browseState.handing = false
         runCatching { tabFocus[railSlot(tab)].requestFocus() }
     }
@@ -727,6 +731,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         if (it.type == KeyEventType.KeyDown && (it.key == androidx.compose.ui.input.key.Key.Search || it.key == androidx.compose.ui.input.key.Key.VoiceAssist)) {
             tab = 4
             asking = false
+            askHandoff = false
             if (tabsFocused) runCatching { tabFocus[railSlot(4)].requestFocus() }
             listenNow = true
             true
@@ -773,8 +778,12 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                     1 -> VodPage(api, "tv", memories[1], restore, tookFocus, setAmbient, onCard, playback)
                     2 -> VodPage(api, "movie", memories[2], restore, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
-                    4 -> if (asking) AskScreen(api, memories[11], onCard, takeFocus = true, onClose = { asking = false; askedBack = true })
-                    else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false }, onAsk = { asking = true }, askFocus = askedBack, askFocused = { askedBack = false }, onCard = onCard)
+                    4 -> if (asking) AskScreen(api, memories[11], onCard,
+                        takeFocus = askHandoff, focusDone = { askHandoff = false },
+                        onClose = { asking = false; askHandoff = true })
+                    else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false },
+                        onAsk = { asking = true; askHandoff = true },
+                        askFocus = askHandoff, askFocused = { askHandoff = false }, onCard = onCard)
                     5 -> MyListScreen(api, memories[5], restore, tookFocus, onCard)
                     6 -> ComingSoonScreen(api, onCard)
                     7 -> SportsScreen(api, playback)
@@ -805,12 +814,12 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             expanded = tabsFocused,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                // Back from Ask Cue, or a Browse tile opening its page: the
+                // Opening or closing Ask Cue or a nested Browse page: the
                 // thing that had the highlight goes, and the highlight would
                 // fall into the menu (its own place, which opens it) before
                 // the page can put it where it belongs. The menu turns it away
                 // until it's there; moving onto the menu works again just after.
-                .focusProperties { enter = { if (askedBack || browseState.handing) FocusRequester.Cancel else tabFocus[railSlot(tab)] } }
+                .focusProperties { enter = { if ((tab == 4 && askHandoff) || browseState.handing) FocusRequester.Cancel else tabFocus[railSlot(tab)] } }
                 .onPreviewKeyEvent { event ->
                     if (event.key != androidx.compose.ui.input.key.Key.DirectionRight) false
                     else {
@@ -823,7 +832,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                     if (it.hasFocus) {
                         pageTakesFocus = false
                         browseState.cameBack = false
-                        askedBack = false // gone to the menu: Search mustn't pull the highlight back to Ask Cue
+                        askHandoff = false // Search mustn't pull the highlight back from the menu.
                     }
                 }.focusGroup(),
             onFocusPage = { tab = it },
