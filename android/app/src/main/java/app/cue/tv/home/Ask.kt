@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -74,13 +75,14 @@ private val ideas = listOf(
 @Composable
 fun AskScreen(api: CueApi, memory: FocusMemory, onCard: (Tile) -> Unit, takeFocus: Boolean = false, onClose: (() -> Unit)? = null) {
     // Opened from Search: Back goes back there.
-    if (onClose != null) androidx.activity.compose.BackHandler { onClose() }
+    val active by rememberUpdatedState(LocalPageActive.current)
+    if (onClose != null) androidx.activity.compose.BackHandler(enabled = active) { onClose() }
     // Opened from a button that's now gone: the highlight onto the first idea.
     val firstIdea = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) {
-        if (!takeFocus) return@LaunchedEffect
+        if (!takeFocus || !active) return@LaunchedEffect
         kotlinx.coroutines.delay(150)
-        runCatching { firstIdea.requestFocus() }
+        if (active) runCatching { firstIdea.requestFocus() }
     }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()

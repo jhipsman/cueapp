@@ -3,12 +3,17 @@ package app.cue.tv.home
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Main-thread callers. Concurrent views of one title share a lookup. If its
  * owner scrolls away, a remaining viewer can take over without caching a miss. */
-internal class ArtworkCache<T : Any>(private val capacity: Int = 256) {
+internal class ArtworkCache<T : Any>(private val capacity: Int = 256, maxConcurrent: Int = 3) {
     private val saved = LinkedHashMap<String, T>()
     private val pending = mutableMapOf<String, CompletableDeferred<T?>>()
+    // A cancelled HTTP read can occupy an IO thread until its socket returns.
+    // Limit distinct lookups too, so holding Right cannot flood the server.
+    private val slots = Semaphore(maxConcurrent)
 
     fun peek(key: String): T? = saved[key]
 
@@ -24,7 +29,10 @@ internal class ArtworkCache<T : Any>(private val capacity: Int = 256) {
             val signal = CompletableDeferred<T?>()
             pending[key] = signal
             try {
-                val result = load()
+                val result = slots.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    load()
+                }
                 currentCoroutineContext().ensureActive()
                 if (saved.size >= capacity) saved.remove(saved.keys.first())
                 saved[key] = result

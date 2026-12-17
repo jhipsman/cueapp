@@ -61,7 +61,8 @@ fun ManageProfilesScreen(api: CueApi, close: () -> Unit) {
             emptyList()
         }
     }
-    BackHandler { if (editing != null) editing = null else close() }
+    val active = LocalPageActive.current
+    BackHandler(enabled = active) { if (editing != null) editing = null else close() }
     val e = editing
     if (e != null) {
         ProfileEditor(api, e, canDelete = e.id != 0 && !e.main) {
@@ -71,7 +72,7 @@ fun ManageProfilesScreen(api: CueApi, close: () -> Unit) {
         return
     }
     val first = remember { FocusRequester() }
-    LaunchedEffect(list) { if (!list.isNullOrEmpty()) { delay(100); runCatching { first.requestFocus() } } }
+    LaunchedEffect(list, active) { if (active && !list.isNullOrEmpty()) { delay(100); runCatching { first.requestFocus() } } }
     Centered {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Manage profiles", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)

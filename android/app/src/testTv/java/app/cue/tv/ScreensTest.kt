@@ -119,6 +119,28 @@ class ScreensTest {
     }
 
     @Test
+    fun backOnRailGoesHomeEvenWhenAskCueIsStillVisible() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_SEARCH)
+        see("Search from your phone")
+        focusedOn("Search")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Ask Cue")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Something funny for tonight")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        focusedOn("Search")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        see("Continue watching")
+    }
+
+    @Test
     fun screens() {
         compose.mainClock.autoAdvance = false
         scenario = ActivityScenario.launch(HomeActivity::class.java)

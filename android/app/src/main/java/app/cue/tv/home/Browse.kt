@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,10 +144,11 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
     // highlight back on the menu. (Arriving from the side menu, the menu
     // doesn't take the highlight: moving down the side menu past Browse
     // mustn't pull the remote into it.)
-    BackHandler(enabled = state.at != null) { state.back() }
+    val active = LocalPageActive.current
+    BackHandler(enabled = active && state.at != null) { state.back() }
     val page = state.pageMemory
     when (val a = state.at) {
-        null -> BrowseMenu(api, takeFocus = state.cameBack, returnTo = state.openedFrom, tookFocus = { state.cameBack = false }) { state.open(it) }
+        null -> BrowseMenu(api, takeFocus = active && state.cameBack, returnTo = state.openedFrom, tookFocus = { state.cameBack = false }) { state.open(it) }
         BrowseAt.Soon -> ComingSoonScreen(api, onCard)
         BrowseAt.Top -> TopScreen(api, memory, onCard)
         BrowseAt.MyList -> MyListScreen(api, page, true, {}, onCard)
@@ -171,7 +173,7 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
     // that was opened.
     val tiles = remember { mutableMapOf<String, FocusRequester>() }
     val tile = { key: String -> tiles.getOrPut(key) { FocusRequester() } }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(takeFocus) {
         if (!takeFocus) return@LaunchedEffect
         // Back here: the highlight on the tile that was opened (asked a few
         // times while the rows come in), else on the first tile.
@@ -303,6 +305,7 @@ private fun FranchiseTile(f: BrowseFranchise, modifier: Modifier = Modifier, onC
 @Composable
 private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCard: (Tile) -> Unit) {
     var rows by remember(s.key) { mutableStateOf<List<Shelf>?>(null) }
+    val active by rememberUpdatedState(LocalPageActive.current)
     var problem by remember(s.key) { mutableStateOf("") }
     LaunchedEffect(s.key) {
         // The copy kept from last time at once, then the server's.
@@ -314,7 +317,7 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
         rows?.firstOrNull()?.let { r ->
             r.items.firstOrNull()?.let { c ->
                 delay(150)
-                memory.restore("${r.key}/${c.key}")
+                if (active) memory.restore("${r.key}/${c.key}")
             }
         }
     }
@@ -348,6 +351,7 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
 @Composable
 private fun GridPage(title: String, blurb: String, key: String, memory: FocusMemory, onCard: (Tile) -> Unit, saved: () -> List<Tile>?, load: suspend () -> List<Tile>) {
     var items by remember(key) { mutableStateOf<List<Tile>?>(null) }
+    val active by rememberUpdatedState(LocalPageActive.current)
     var problem by remember(key) { mutableStateOf("") }
     LaunchedEffect(key) {
         withContext(Dispatchers.IO) { saved() }?.let { items = it }
@@ -356,7 +360,7 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
             .onFailure { if (items == null) problem = it.message ?: "Couldn't load $title." }
         items?.firstOrNull()?.let { c ->
             delay(150)
-            memory.restore("$key/${c.key}")
+            if (active) memory.restore("$key/${c.key}")
         }
     }
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {

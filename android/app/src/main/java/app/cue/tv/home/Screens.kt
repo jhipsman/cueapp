@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -550,15 +551,23 @@ private const val PageCount = 14
 private val RailWidth = 72.dp
 private val RailOpenWidth = 226.dp // the rail's box, closed too (only its names fade in)
 
-// The rail's place for a page: the places in navItems, then Settings, then
-// the profile last.
-private fun railSlot(page: Int): Int = navItems.indexOfFirst { it.page == page }.let {
-    when {
-        it >= 0 -> it
-        page == SettingsPage -> navItems.size
-        else -> navItems.size + 1
-    }
+// Shortcuts can open a page without its own rail item, e.g. Home → My List.
+internal fun railOwner(page: Int): Int = when (page) {
+    5, 6, 8 -> 9 // My List, Coming soon and Top 10 belong to Browse.
+    7 -> 3 // Sports lives in Live TV.
+    11 -> 4 // Ask Cue lives in Search.
+    else -> page
 }
+
+internal fun railSlot(page: Int): Int = when (val owner = railOwner(page)) {
+    SettingsPage -> navItems.size
+    ProfilePage -> navItems.size + 1
+    else -> navItems.indexOfFirst { it.page == owner }.takeIf { it >= 0 } ?: navItems.indexOfFirst { it.page == 0 }
+}
+
+// Previewed and outgoing pages stay composed during transitions. Only the
+// active page may handle Back or request focus when delayed work completes.
+internal val LocalPageActive = androidx.compose.runtime.compositionLocalOf { true }
 
 @Composable
 fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeServer: () -> Unit, switchProfile: () -> Unit) {
@@ -584,6 +593,8 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
         open.clear()
         asking = false
         tab = 0
+        // Keep the actual rail button in sync even while Home is loading.
+        if (tabsFocused) runCatching { tabFocus[railSlot(0)].requestFocus() }
         pageTakesFocus = true
     }
     BackHandler(enabled = open.isNotEmpty()) {
@@ -701,14 +712,17 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     ) { t ->
     // A title opened from a title (More Like This) goes on top of it, so
     // Back returns to the one before (a few deep at most).
-    if (t != null) TitleScreen(api, playback, t, titleMemory) { c ->
-        open.add(c)
-        if (open.size > 8) open.removeAt(0)
+    if (t != null) CompositionLocalProvider(LocalPageActive provides (open.lastOrNull()?.key == t.key)) {
+        TitleScreen(api, playback, t, titleMemory) { c ->
+            open.add(c)
+            if (open.size > 8) open.removeAt(0)
+        }
     }
     else Box(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && (it.key == androidx.compose.ui.input.key.Key.Search || it.key == androidx.compose.ui.input.key.Key.VoiceAssist)) {
             tab = 4
             asking = false
+            if (tabsFocused) runCatching { tabFocus[railSlot(4)].requestFocus() }
             listenNow = true
             true
         } else {
@@ -732,10 +746,16 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             ) { showing ->
                 Box(Modifier.fillMaxSize().focusRequester(contentFocus[showing]).focusGroup()) {
                 // Shown from the side menu: no rising into place (see rise).
-                CompositionLocalProvider(LocalCalm provides tabsFocused, LocalMenuFocus provides tabFocus[railSlot(tab)], LocalOpenPage provides { p -> pageTakesFocus = true; tab = p }) {
+                CompositionLocalProvider(
+                    LocalCalm provides tabsFocused,
+                    LocalPageActive provides (showing == tab && !tabsFocused && open.isEmpty()),
+                    LocalMenuFocus provides tabFocus[railSlot(tab)],
+                    LocalOpenPage provides { p -> pageTakesFocus = true; tab = p },
+                ) {
+                val restore = pageTakesFocus && showing == tab && open.isEmpty()
                 when (showing) {
                     // Cue's Home; in the Cue Home build, the TV's home screen (Launcher.kt).
-                    0 -> Flavor.HomePage(api, playback, memories[0], pageTakesFocus, tookFocus, setAmbient, onCard,
+                    0 -> Flavor.HomePage(api, playback, memories[0], restore, tookFocus, setAmbient, onCard,
                         openService = { svc ->
                             browseState.open(BrowseAt.Service(svc))
                             pageTakesFocus = true
@@ -745,18 +765,18 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                             pageTakesFocus = true
                             tab = 3
                         })
-                    1 -> VodPage(api, "tv", memories[1], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
-                    2 -> VodPage(api, "movie", memories[2], pageTakesFocus, tookFocus, setAmbient, onCard, playback)
+                    1 -> VodPage(api, "tv", memories[1], restore, tookFocus, setAmbient, onCard, playback)
+                    2 -> VodPage(api, "movie", memories[2], restore, tookFocus, setAmbient, onCard, playback)
                     3 -> LiveScreen(api, playback, openWeb)
                     4 -> if (asking) AskScreen(api, memories[11], onCard, takeFocus = true, onClose = { asking = false; askedBack = true })
                     else SearchScreen(api, memories[4], listen = listenNow, listened = { listenNow = false }, onAsk = { asking = true }, askFocus = askedBack, askFocused = { askedBack = false }, onCard = onCard)
-                    5 -> MyListScreen(api, memories[5], pageTakesFocus, tookFocus, onCard)
+                    5 -> MyListScreen(api, memories[5], restore, tookFocus, onCard)
                     6 -> ComingSoonScreen(api, onCard)
                     7 -> SportsScreen(api, playback)
                     8 -> TopScreen(api, memories[8], onCard)
                     9 -> BrowseScreen(api, memories[9], browseState, onCard)
                     11 -> AskScreen(api, memories[11], onCard)
-                    AppsPage -> Flavor.AppsPage(memories[AppsPage], pageTakesFocus, tookFocus)
+                    AppsPage -> Flavor.AppsPage(memories[AppsPage], restore, tookFocus)
                     SettingsPage -> SettingsScreen(api, switchProfile, changeServer, openWeb)
                     else -> ProfileScreen(api, switchProfile, changeServer, openWeb) {
                         tab = SettingsPage
@@ -775,7 +795,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
             .background(Brush.horizontalGradient(0f to Background, 0.2f to Background.copy(alpha = 0.94f), 0.32f to Background.copy(alpha = 0.78f), 0.6f to Background.copy(alpha = 0.35f), 0.9f to Color.Transparent)))
         SideRail(
             api = api,
-            current = tab,
+            current = railOwner(tab),
             focusers = tabFocus,
             expanded = tabsFocused,
             modifier = Modifier
@@ -797,6 +817,7 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
                     tabsFocused = it.hasFocus
                     if (it.hasFocus) {
                         pageTakesFocus = false
+                        browseState.cameBack = false
                         askedBack = false // gone to the menu: Search mustn't pull the highlight back to Ask Cue
                     }
                 }.focusGroup(),
@@ -1188,8 +1209,6 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
             title = t
             inList = t.inList
             if (card.kind == "tv") season = t.resumeSeason ?: t.seasons.firstOrNull { it.number > 0 }?.number ?: t.seasons.firstOrNull()?.number ?: 1
-            delay(80)
-            runCatching { playFocus.requestFocus() }
         } catch (e: Exception) {
             problem = e.message ?: "Couldn't load this title."
         }
@@ -1211,6 +1230,12 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
         SideEffect { previewed = true }
         TitlePreview(card, playFocus)
         return
+    }
+    // Cancel the delayed request as soon as Back or another title wins,
+    // even while this title is still fading out.
+    if (LocalPageActive.current) LaunchedEffect(card.key) {
+        delay(80)
+        runCatching { playFocus.requestFocus() }
     }
     val c = t.card
     val logo = rememberLogo(api, c.kind, c.tmdbId, c.logo)
@@ -1418,7 +1443,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
 // laid out where the full page puts them so it can take over in place.
 @Composable
 private fun TitlePreview(card: Tile, playFocus: FocusRequester) {
-    LaunchedEffect(card.key) {
+    if (LocalPageActive.current) LaunchedEffect(card.key) {
         delay(60)
         runCatching { playFocus.requestFocus() }
     }
@@ -1500,11 +1525,12 @@ fun MyListScreen(api: CueApi, memory: FocusMemory, takeFocus: Boolean, tookFocus
     // the fresh one.
     fun listRow(h: Home?) = h?.rows?.firstOrNull { it.key == "my-list" }?.items
     var items by remember { mutableStateOf(listRow(api.cachedHome)) }
+    val mayRestore by rememberUpdatedState(takeFocus && LocalPageActive.current)
     LaunchedEffect(Unit) {
         if (items == null) items = listRow(withContext(Dispatchers.IO) { api.savedHome() })
         items = runCatching { api.home().let { api.cachedHome = it; listRow(it) ?: emptyList() } }.getOrNull() ?: items ?: emptyList()
         delay(80)
-        if (takeFocus) items?.firstOrNull()?.let { if (memory.restore("list/${it.key}")) tookFocus() }
+        if (mayRestore) items?.firstOrNull()?.let { if (memory.restore("list/${it.key}")) tookFocus() }
     }
     val list = items
     when {
