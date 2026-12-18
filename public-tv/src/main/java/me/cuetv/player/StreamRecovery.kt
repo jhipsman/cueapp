@@ -18,7 +18,8 @@ internal class StreamRecovery {
 
     fun delayMs(code: Int, http: Int?, live: Boolean, now: Long): Long? {
         val transient = when {
-            http != null -> http == 408 || http in 500..504
+            // 501 means the server lacks the requested capability. Retrying won't add it.
+            http != null -> http == 408 || http == 500 || http in 502..504
             code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> live
             else -> code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||

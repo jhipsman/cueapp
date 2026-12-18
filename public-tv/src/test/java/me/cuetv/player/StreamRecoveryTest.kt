@@ -21,6 +21,14 @@ class StreamRecoveryTest {
         assertNull(retry.delayMs(PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW, null, false, 0))
         assertEquals(700L, retry.delayMs(network, 503, false, 0))
     }
+    @Test fun notImplementedDoesNotRetryOrSpendTheTransientBudget() {
+        for (live in listOf(false, true)) {
+            retry.reset()
+            assertNull(retry.delayMs(network, 501, live, 0))
+            assertEquals(700L, retry.delayMs(network, 500, live, 100))
+            assertEquals(1400L, retry.delayMs(network, 502, live, 800))
+        }
+    }
     @Test fun videoBudgetRenewsFollowingQuietPeriod() {
         assertEquals(700L, retry.delayMs(network, null, false, 0))
         assertEquals(1400L, retry.delayMs(network, null, false, 1000))
