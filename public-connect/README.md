@@ -47,11 +47,11 @@ local edits. Review them first. It needs Bash and GNU coreutils.
 bash public-connect/prepare-staging.sh ../cue-connect-staging
 cd ../cue-connect-staging
 sha256sum --check SHA256SUMS
-CONNECT_HOST_IPV4=192.0.2.10 docker compose --env-file staging.env -p cue-public-connect -f compose.yml config
+CONNECT_HOST_IPV4=192.0.2.10 bash staging.sh config
 ```
 
-The example address is for configuration review only. In a clean shell with
-no inherited Connect settings, expect only the proxy to publish TCP 443,
+The example address is for offline configuration review only. In the JSON
+output expect only the proxy to publish TCP 443,
 the relay on the internal network, and the build context inside the bundle.
 The bundle contains no certificate, key or provider data. The Compose test
 builds this same file selection with synthetic loopback settings.
@@ -68,58 +68,48 @@ After approval, transfer only the bundle to a fresh private directory on
 the dedicated host. Verify the manifest against the trusted local copy and
 run `sha256sum --check SHA256SUMS`. Keep `nginx.conf` readable by UID 101
 (mode 0644 inside the private directory). Never apply that mode to a real
-private key. Follow the staging steps below. For step 2, replace the sample
-exports with these commands in a clean Bash shell, setting CONNECT_HOST_IPV4
-to the verified interface address first.
-
-```sh
-set -a
-source ./staging.env
-set +a
-export COMPOSE_PROJECT_NAME=cue-public-connect
-```
-
-Confirm the origin is `https://connect.cuetv.me` and the bind address is
-the dedicated IP before starting. If acceptance fails, stop the isolated
-project with the command below and keep the TV build unconfigured.
+private key. Keep the bundle in its own directory for updates and shutdown.
 
 ## Stage on a dedicated DigitalOcean host
 
 Use a separate hostname, cookie scope, TLS certificate, firewall and Compose
 project. Keep the Household host, volumes, DNS, keys, cookies and environments
-out of this setup. Copy only `public-connect/` to the staging host. Run the
-following commands **from that directory**. Do not use the repository root
-Compose file. Protect write access to the phone client, proxy and image. Code
-running on the phone can read credentials before encryption.
+out of this setup. Run the following commands from the verified bundle
+above with Bash, iproute2, awk and local Docker Engine on Linux. The helper
+uses the default local Docker context and ignores inherited Connect settings
+except `CONNECT_HOST_IPV4`. Protect write access to the phone client, proxy
+and image. Code running on the phone can read credentials before encryption.
 
 1. Point the approved staging hostname to the dedicated host and obtain a
    publicly trusted certificate for that exact name. Place its full chain
-   and private key outside the checkout as `fullchain.pem` and `privkey.pem`.
+   and private key in `/etc/cue-connect/tls/` as `fullchain.pem` and `privkey.pem`.
    The proxy runs as UID and GID 101. Give it read access to those two files
    only, accounting for user namespace mapping. Keep the private key inaccessible
    to other users. The relay has no certificate mount.
-2. Set the exact, canonical HTTPS origin without a path, trailing slash, login,
-   query or fragment. Replace the sample host and certificate directory below.
-   The proxy binds to `127.0.0.1:8443` by default. For an approved dedicated
-   host set `CONNECT_BIND_IP` to its own interface address and
-   `CONNECT_HTTPS_PORT` to 443. Restrict inbound traffic to the test devices
-   with the host's network firewall. For a nonstandard port, include it in
-   `CONNECT_ORIGIN`. Never open relay port 8788.
+2. Export `CONNECT_HOST_IPV4` with the verified dedicated Droplet IPv4 address.
+   Review the JSON again on the host. Confirm the origin is
+   `https://connect.cuetv.me` and only the dedicated address publishes TCP 443.
+   Never open relay port 8788. The helper rejects wildcards, loopback addresses
+   and malformed values. Before startup or certificate reload it also checks
+   that the address belongs to an active interface. Verify the Droplet identity
+   and firewall separately.
 
 ```sh
-export CONNECT_ORIGIN=https://connect.example.org
-export CONNECT_TLS_DIR=/etc/cue-connect/tls
-export CONNECT_BIND_IP=192.0.2.10
-export CONNECT_HTTPS_PORT=443
-docker compose --env-file /dev/null -f compose.yml config --quiet
-docker compose --env-file /dev/null -f compose.yml up --build --detach --wait
-docker compose --env-file /dev/null -f compose.yml ps
+bash staging.sh config
 ```
 
-3. From a trusted test machine with Node 22+, set the same `CONNECT_ORIGIN`
-   and run `node check-https.mjs`. The check verifies the TLS chain and
-   hostname, all three assets, response headers, origin enforcement, single-use
-   delivery, replay rejection and cancellation. It never follows redirects.
+   Only after review and approval, start the isolated project.
+
+```sh
+bash staging.sh up
+bash staging.sh ps
+```
+
+3. From a trusted test machine with Node 22+, set
+   `export CONNECT_ORIGIN=https://connect.cuetv.me` and run `node check-https.mjs`.
+   The check verifies the TLS chain and hostname, all three assets, response
+   headers, origin enforcement, single-use delivery, replay rejection and
+   cancellation. It never follows redirects.
    Also check the firewall and destinations from the test network. Confirm
    no routes, requests or cookies are shared with Household.
 4. Only after the check passes, build the TV client in the development
@@ -138,9 +128,9 @@ default internet route. Nginx terminates TLS, rate-limits clients, forwards
 the original authority, overwrites the forwarded protocol and disables request
 logs, retries and caching. The relay rejects cookies and authorization headers.
 A restart drops pending sessions. After certificate renewal, recreate the proxy
-with `docker compose --env-file /dev/null -f compose.yml up --detach --force-recreate --no-deps tls`
-and rerun the HTTPS check. To stop the isolated project use
-`docker compose --env-file /dev/null -f compose.yml down` in the same directory.
+with `bash staging.sh renew` and rerun the HTTPS check. If acceptance fails,
+keep the TV build unconfigured. Stop the isolated project with
+`bash staging.sh down` in the same directory with the same IP exported.
 
 ## Transfer protocol
 

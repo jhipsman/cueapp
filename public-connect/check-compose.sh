@@ -27,6 +27,34 @@ chmod 0444 "$scratch/privkey.pem" "$CONNECT_TEST_CA"
 bash prepare-staging.sh "$scratch/bundle"
 cd "$scratch/bundle"
 sha256sum --check --quiet SHA256SUMS
+
+# Render staging offline. The loopback settings above must not leak into it.
+CONNECT_HOST_IPV4=192.0.2.10 bash staging.sh config | node -e '
+  const assert = require("node:assert/strict")
+  const config = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  const {connect, tls} = config.services
+  assert.equal(config.name, "cue-public-connect")
+  assert.deepEqual(Object.keys(config.services).sort(), ["connect", "tls"])
+  assert.equal(connect.build.context, process.cwd())
+  assert.deepEqual(connect.environment, {CONNECT_ORIGIN: "https://connect.cuetv.me"})
+  assert.deepEqual(Object.keys(connect.networks), ["private"])
+  assert.equal(config.networks.private.internal, true)
+  assert.ok(!connect.ports?.length && !connect.volumes?.length)
+  assert.equal(tls.ports.length, 1)
+  const {host_ip, published, target, protocol} = tls.ports[0]
+  assert.deepEqual([host_ip, String(published), target, protocol], ["192.0.2.10", "443", 8443, "tcp"])
+  assert.ok(tls.volumes.every(m => m.type === "bind" && m.read_only))
+  assert.deepEqual(tls.volumes.map(m => m.source).sort(), [
+    process.cwd() + "/nginx.conf", "/etc/cue-connect/tls/fullchain.pem", "/etc/cue-connect/tls/privkey.pem"
+  ].sort())
+'
+for address in "" 0.0.0.0 127.0.0.1 169.254.1.1 224.0.0.1 192.0.2.256 192.0.2.01 192.0.2.1/24 ::1; do
+  if CONNECT_HOST_IPV4="$address" bash staging.sh config >/dev/null 2>&1; then
+    echo "Staging accepted invalid bind address: $address" >&2
+    exit 1
+  fi
+done
+
 compose config --quiet
 compose up --build --detach --wait --wait-timeout 60
 compose exec -T tls nginx -t
