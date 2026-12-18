@@ -62,8 +62,11 @@ function cancelPair(){
  id=''
 }
 function home(){
+ const previous=state
  cancelPair()
- page('home',1,'<h1>Welcome to Cue</h1><p>Set up your TV with your phone. Keep the remote for movie night.</p><button class=primary onclick="pair()">Set up with phone</button><button onclick="formPage()">Set up on this screen</button>')
+ page('home',1,'<h1>Welcome to Cue</h1><p>Set up your TV with your phone. Keep the remote for movie night.</p><button class=primary onclick="pair()">Set up with phone</button><button id=manual onclick="formPage()">Set up on this screen</button>')
+ if(previous==='form')screenEl.querySelector('#manual').focus()
+ if(['waiting','pair','expired'].includes(previous))screenEl.querySelector('.primary').focus()
 }
 function expired(){
  cancelPair()
@@ -97,6 +100,7 @@ function openPhone(){window.open(phoneLink(),'_blank','noopener')}
 function formPage(){
  page('form',2,'<h1>Make it yours</h1><form><label>Profile name<input required maxlength=24 name=profile placeholder="Your name" autocomplete=off></label><label>Source<select name=source><option value=Demo>Sample channels</option><option value=M3U>M3U playlist · sample</option><option value=Xtream>Xtream login · sample</option></select></label><p id=hint></p><small>This preview uses sample data. No provider credentials are needed.</small><button class=primary>'+(phone?'Send to TV':'Continue')+'</button></form>'+(phone?'':'<button class=small onclick="home()">Back</button>'))
  const f=document.querySelector('form')
+ if(!phone)f.profile.focus()
  f.source.onchange=()=>document.getElementById('hint').textContent=({M3U:'https://example.org/demo.m3u',Xtream:'demo.example.org · guest',Demo:''})[f.source.value]
  f.onsubmit=async e=>{
  e.preventDefault()
