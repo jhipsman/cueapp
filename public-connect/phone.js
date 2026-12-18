@@ -24,6 +24,7 @@ function setup(link) {
 
   function clear() {
     window.removeEventListener('pagehide', expired)
+    document.removeEventListener('visibilitychange', maskSecrets)
     clearTimeout(expiry)
     activeRequest?.abort()
     key = null
@@ -60,6 +61,11 @@ function setup(link) {
     button.textContent = show ? 'Hide' : 'Show'
     button.setAttribute('aria-label', button.textContent + ' ' + field.labels[0].textContent.toLowerCase())
   }
+  function maskSecrets() {
+    for (const button of secrets) reveal(button, false)
+  }
+  // Opening a provider's token page can background this form without pagehide.
+  document.addEventListener('visibilitychange', maskSecrets)
   for (const button of secrets) {
     button.addEventListener('click', () => reveal(button, button.textContent === 'Show'))
   }
@@ -76,7 +82,7 @@ function setup(link) {
     enable('xtream-fields', byId('xtream').checked)
     enable('debrid-fields', debrid)
     send.disabled = !iptv && !debrid
-    for (const button of secrets) reveal(button, false)
+    maskSecrets()
   }
   form.addEventListener('input', event => {
     error.textContent = ''
@@ -144,6 +150,7 @@ function setup(link) {
     if (!link || activeRequest || !key) return
     const data = payload()
     if (!data) return
+    maskSecrets()
     controls.disabled = true
     send.firstElementChild.textContent = 'Sending…'
     error.textContent = ''

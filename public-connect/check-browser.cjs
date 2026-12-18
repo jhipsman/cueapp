@@ -179,12 +179,22 @@ async function check() {
 
       if (mode === 'expired') await tv('cancel', {read}, 204)
       if (mode === 'both') {
+        // Leaving setup to copy a token must not leave credentials revealed.
+        const password = page.locator('#pass')
+        const showPassword = page.getByRole('button', {name: 'Show password'})
+        await showPassword.click()
+        assert.equal(await password.getAttribute('type'), 'text')
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        assert.equal(await password.getAttribute('type'), 'password')
+        assert.equal(await password.inputValue(), xtream.pass)
+        await showPassword.click()
         for (const width of [320, 1100, 390]) {
           await page.setViewportSize({width, height: 844})
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         }
         await send.click()
         await page.getByRole('alert').waitFor()
+        assert.equal(await password.getAttribute('type'), 'password')
         assert.equal(await token.inputValue(), debrid.token)
         await tv('take', {read}, 204)
       }
