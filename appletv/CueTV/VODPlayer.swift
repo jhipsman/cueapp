@@ -21,6 +21,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     let autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
     @Published private(set) var speed: Float = 1
     private var seekGeneration = 0
+    private var restartPending = false
     private var convertedSource = false
     private var option = 1
     private var options = 1
@@ -49,7 +50,8 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private var shownAction = ""
     // Fetch once per player item. Only native controls need a proposal.
     private var proposed = false
-    private var skipsKnown = false // where the credits start, once asked
+    private var scheduledProposal = false
+    private var skipRequests = SkipLookup()
     @Published private(set) var upNext: WatchEpisode?
     private weak var presentedItem: AVPlayerItem?
 
@@ -69,7 +71,6 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             advance()
             return
         }
-        lookupSkips()
         load()
     }
 
@@ -77,15 +78,18 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         sessionID == cue.sessionID
     }
 
-    private func lookupSkips() {
-        guard let cue, !skipsKnown else { return }
+    private func lookupSkips(for item: AVPlayerItem) {
+        guard let cue, belongsTo(cue), item === player?.currentItem,
+              let path = skipRequests.path(for: request, duration: duration) else { return }
         skipLookup?.cancel()
-        skipLookup = Task { [weak self, request] in
+        skipLookup = Task { [weak self, weak item] in
             guard !Task.isCancelled else { return }
-            let result = await cue.skips(request)
-            guard !Task.isCancelled, let self, self.request.id == request.id else { return }
-            self.skips = result
-            self.skipsKnown = true
+            let result: Skips? = try? await cue.get(path)
+            guard !Task.isCancelled, let self, let item, item === self.player?.currentItem,
+                  self.belongsTo(cue) else { return }
+            if let result { self.skips = result }
+            self.skipLookup = nil
+            self.updateActions()
         }
     }
 
@@ -182,8 +186,9 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
                 self?.recover("This version stopped playing.")
             }
             track(p, item: item)
+            if duration > 0 { lookupSkips(for: item) }
             if !nativeControls, request.kind == "tv" {
-                proposalLookup = Task { [weak self] in await self?.proposeNext(at: 0) }
+                proposalLookup = Task { [weak self] in await self?.proposeNext(at: nil) }
             }
             subtitleLookup = Task { [weak self] in await self?.chooseSubtitles(item) }
             if !converted && start > 1 {
@@ -226,9 +231,12 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
                       item.status == .readyToPlay, !self.seeking else { return }
                 if self.player?.timeControlStatus == .playing { self.paused = false }
                 self.resumeAt = self.position
+                self.lookupSkips(for: item)
                 self.updateActions()
-                if abs(self.position - self.lastSave) >= 15 {
-                    self.lastSave = self.position
+                if self.restartPending {
+                    // A converted stream may have reopened at a new keyframe.
+                    self.save(refresh: true)
+                } else if abs(self.position - self.lastSave) >= 15 {
                     self.save()
                 }
             }
@@ -255,14 +263,15 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     // Register the exact episode and time with Cue before releasing its item.
     private func save(finished: Bool = false, refresh: Bool = false) {
         guard let cue, belongsTo(cue), let player, !seeking else { return }
-        // An unstarted or invalid replacement must not mark the old version
-        // finished solely because its duration was shorter than our resume.
-        guard finished || player.currentTime().seconds > 0 else { return }
-        let total = finished && duration <= 0 ? position : duration
-        guard total.isFinite, total > 0, finished || position > 5 else { return }
-        var at = finished ? total : min(position, total)
-        if request.kind == "movie", let c = skips?.creditsStart, c > total / 2, at >= c { at = total }
-        cue.saveProgress(request, position: at, duration: total, refresh: refresh)
+        let clock = timeline
+        let restarted = restartPending && player.currentItem?.status == .readyToPlay
+        guard let sample = clock.checkpoint(itemTime: player.currentTime().seconds, finished: finished,
+                                            restarted: restarted) else { return }
+        var at = sample.at
+        if request.kind == "movie", let c = clock.credits(skips, episode: false), at >= c { at = sample.total }
+        restartPending = false
+        lastSave = clock.position
+        cue.saveProgress(request, position: at, duration: sample.total, refresh: refresh)
     }
 
     var timeline: PlayerTimeline {
@@ -295,6 +304,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         guard let player, let item = player.currentItem, time.isFinite else { return }
         let clock = timeline
         let target = clock.duration > 0 ? clock.target(time) : max(time, 0)
+        restartPending = target == 0 && (clock.position > 5 || restartPending)
         resumeAt = target
         if let local = clock.itemTime(target) {
             if !convertedSource || item.seekableTimeRanges.contains(where: { value in
@@ -316,12 +326,14 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         seekGeneration += 1
         let generation = seekGeneration
         p.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-               toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak p] _ in
+               toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak p] completed in
             Task { @MainActor in
                 guard let self, let p, p === self.player, self.seekGeneration == generation else { return }
                 self.seeking = false
+                if !completed { self.restartPending = false }
                 if let local = p.currentItem?.currentTime().seconds, local.isFinite {
                     self.resumeAt = self.offset + max(0, local)
+                    if self.restartPending { self.save(refresh: true) }
                 }
             }
         }
@@ -347,12 +359,14 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         let pos = position
         let prompt = timeline.prompt(skips)
         var want = prompt?.label ?? ""
-        if request.kind == "tv", let credits = timeline.credits(skips) {
-            if !proposed, skipsKnown, autoNext, duration - pos > 5 {
+        if request.kind == "tv", duration > 0 {
+            let credits = timeline.credits(skips)
+            if !proposed, skipLookup == nil {
                 proposed = true
-                proposalLookup = Task { [weak self] in await self?.proposeNext(at: max(credits, pos + 3)) }
+                let transition = autoNext && duration - pos > 5 ? credits.map { max($0, pos + 3) } : nil
+                proposalLookup = Task { [weak self] in await self?.proposeNext(at: transition) }
             }
-            if pos >= credits, upNext == nil, autoNext { want = "next" }
+            if timeline.offerNext(skips), upNext != nil, !scheduledProposal { want = "next" }
         }
         guard want != shownAction else { return }
         shownAction = want
@@ -367,8 +381,9 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         case "next":
             vc.contextualActions = [UIAction(title: "Next Episode", image: UIImage(systemName: "forward.end.fill")) { [weak self, weak item] _ in
                 Task { @MainActor in
-                    guard let self, let item, item === self.player?.currentItem else { return }
-                    self.ended()
+                    guard let self, let item, let player = self.player, item === player.currentItem,
+                          let next = self.upNext else { return }
+                    self.chooseEpisode(next, from: player)
                 }
             }]
         default:
@@ -377,14 +392,15 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     }
 
     // Cue can jump straight to the next episode. AVKit schedules a proposal at the credits.
-    private func proposeNext(at credits: Double) async {
+    private func proposeNext(at credits: Double?) async {
         guard !Task.isCancelled, let cue, let item = player?.currentItem,
               let n = try? await cue.next(request.tmdbId, season: request.season, episode: request.episode) else { return }
         guard !Task.isCancelled, item === player?.currentItem else { return }
         guard belongsTo(cue), n.aired != false,
               n.season != request.season || n.episode != request.episode else { return }
-        if !nativeControls {
+        guard let credits else {
             upNext = n
+            if nativeControls { updateActions() }
             return
         }
         var picture: UIImage?
@@ -395,12 +411,9 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         let p = AVContentProposal(contentTimeForTransition: CMTime(seconds: max(credits - offset, 1), preferredTimescale: 600),
                                   title: n.title, previewImage: picture)
         p.automaticAcceptanceInterval = 20
+        scheduledProposal = true
         item.nextContentProposal = p
         upNext = n
-        if shownAction == "next" {
-            shownAction = ""
-            controller?.contextualActions = []
-        }
     }
 
     nonisolated func playerViewController(_ playerViewController: AVPlayerViewController, shouldPresent proposal: AVContentProposal) -> Bool {
@@ -456,7 +469,6 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         save(finished: true, refresh: true)
         let next = upNext
         releasePlayer()
-        skipLookup?.cancel()
         if autoNext { advance(next) }
         else if let cue, belongsTo(cue), cue.playing?.id == presentationID { cue.playing = nil }
     }
@@ -468,7 +480,6 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         let atCredits = timeline.credits(skips).map { position >= $0 } ?? false
         save(finished: atCredits, refresh: true)
         releasePlayer()
-        skipLookup?.cancel()
         beginEpisode(episode, start: -1)
     }
 
@@ -476,15 +487,13 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         request = PlayRequest(kind: "tv", tmdbId: request.tmdbId, season: n.season, episode: n.episode,
                               title: request.title, subtitle: "S\(n.season):E\(n.episode) · \(n.title)", start: start)
         advancing = false
-        skips = nil
-        skipsKnown = false
         option = 1
         options = 1
         retries = 0
         refreshedSource = false
         resumeAt = nil
+        restartPending = false
         paused = false
-        lookupSkips()
         load()
     }
 
@@ -517,8 +526,6 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         active = false
         loading?.cancel()
         loading = nil
-        skipLookup?.cancel()
-        skipLookup = nil
         if let player, !advancing {
             resumeAt = position
             paused = player.timeControlStatus == .paused
@@ -529,6 +536,11 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
 
     private func releasePlayer() {
         monitor.stop()
+        skipLookup?.cancel()
+        skipLookup = nil
+        skipRequests = SkipLookup()
+        skips = nil
+        scheduledProposal = false
         subtitleLookup?.cancel()
         subtitleLookup = nil
         proposalLookup?.cancel()
@@ -538,6 +550,8 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         if let e = endObserver { NotificationCenter.default.removeObserver(e) }
         endObserver = nil
         controller?.contextualActions = []
+        controller?.delegate = nil
+        controller = nil
         player?.pause()
         player?.currentItem?.cancelPendingSeeks()
         player?.currentItem?.nextContentProposal = nil

@@ -26,6 +26,18 @@ struct PlayerTimeline {
         return titleTime - offset
     }
 
+    // Ignore startup samples so that opening a broken replacement cannot
+    // erase the last resume point. An explicit, completed restart can save 0.
+    func checkpoint(itemTime: Double, finished: Bool, restarted: Bool) -> (at: Double, total: Double)? {
+        let total = finished && duration == 0 ? position : duration
+        guard total > 0 else { return nil }
+        if finished { return (total, total) }
+        guard itemTime.isFinite, itemTime >= 0 else { return nil }
+        if restarted && offset == 0 && itemTime <= 5 { return (min(itemTime, total), total) }
+        guard itemTime > 0, position > 5 else { return nil }
+        return (position, total)
+    }
+
     static func time(_ value: Double) -> String {
         guard value.isFinite, let n = Int(exactly: max(0, value).rounded(.down)) else { return "–:––" }
         if n >= 3600 { return String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) }
@@ -46,12 +58,37 @@ struct PlayerTimeline {
         return active(skips?.recap, "Skip Recap") ?? active(skips?.intro, "Skip Intro")
     }
 
-    func credits(_ skips: Skips?) -> Double? {
+    // Match the server's four-minute ceiling for episode credits. A
+    // guessed end time must never trigger a transition or mark a title done.
+    func credits(_ skips: Skips?, episode: Bool = true) -> Double? {
         guard duration > 0 else { return nil }
-        if let start = skips?.creditsStart, start > 0, start < duration { return start }
-        if let tail = skips?.creditsFromEnd, tail > 0, tail < duration { return duration - tail }
-        // Never cover the opening of a short episode when metadata is absent.
-        return duration - min(40, duration * 0.1)
+        func valid(_ start: Double) -> Bool {
+            start > duration / 2 && start < duration && (!episode || duration - start <= 240)
+        }
+        if let start = skips?.creditsStart, valid(start) { return start }
+        if let tail = skips?.creditsFromEnd, valid(duration - tail) { return duration - tail }
+        return nil
+    }
+
+    // Without a marker the next episode is still available manually.
+    // Only AVPlayer's end notification can advance playback in that case.
+    func offerNext(_ skips: Skips?) -> Bool {
+        guard duration > 0 else { return false }
+        let start = credits(skips) ?? (duration - min(10, duration * 0.1))
+        return position >= start
+    }
+}
+
+// An item may start with indefinite duration. Ask for household markers
+// once, then upgrade once when a duration is available to match the cut.
+struct SkipLookup {
+    private var lastDuration: Double?
+
+    mutating func path(for request: PlayRequest, duration: Double) -> String? {
+        let length = duration.isFinite && duration > 0 ? duration : 0
+        if let lastDuration, lastDuration > 0 || length == 0 { return nil }
+        lastDuration = length
+        return "/api/watch/skips/\(request.kind)/\(request.tmdbId)?season=\(request.season)&episode=\(request.episode)&duration=\(length)"
     }
 }
 

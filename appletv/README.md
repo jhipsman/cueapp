@@ -45,14 +45,17 @@ their own controls.
 | Speed or Other version | Choose 0.5× to 2×, or switch source at the current position when another version exists. |
 | Back | Close a menu, cancel a preview, hide the controls or leave playback, one step at a time. |
 
-Skip Intro and Skip Recap need timing information from Cue. At the credits,
-choose the next episode or Watch Credits. Autoplay counts down for up to
-20 seconds of playback, pausing while buffering or using menus. Watch
-Credits lets the episode finish before advancing. Turn off **Profile →
-Playback → Autoplay next episode** to stop when the episode ends.
+Skip Intro and Skip Recap depend on the timing information available for
+the playing version. Cue sends the full video length when it becomes
+available. With a valid credits marker, choose the next episode or Watch
+Credits. Cue counts down for up to 20 seconds of playback, pausing while
+buffering or using menus. Watch Credits lets the episode finish before
+advancing. Without a marker, Next Episode remains available manually and
+autoplay waits for the video to end. Turn off **Profile → Playback →
+Autoplay next episode** to stop when the episode ends.
 
-Cue saves progress periodically and on exit. For files that require
-conversion, Cue uses the actual start of the stream to calculate the
+Cue saves progress periodically, after a successful restart and on exit.
+For files that require conversion, Cue uses the actual start of the stream to calculate the
 position. Seeking outside the available video can take a moment while
 your server starts another stream.
 
@@ -140,6 +143,9 @@ live, sports and person. Remove the test arguments before using a real account.
   Dismiss the reminder and verify the card remains in Continue Watching.
   Restart the fixture to restore the reminder. Hide and restore Out now
   under Profile → Playback and check both Home and Movies.
+- Resume a title, pause, choose Start over and leave once the clock reaches
+  zero. Reopen the title and verify the old resume time is gone. On a show
+  with no timing data, verify the last scene plays all the way to the end.
 - In Cue controls try a long seek on a converted episode, a seek back
   before the resume time, choosing another season, Watch Credits and
   autoplay off. Try the Apple TV controls again before promotion.

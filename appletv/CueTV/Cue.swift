@@ -353,10 +353,6 @@ final class Cue: ObservableObject {
         return try? await get("/api/watch/progress/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)")
     }
 
-    func skips(_ r: PlayRequest) async -> Skips? {
-        try? await get("/api/watch/skips/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)&duration=0")
-    }
-
     func convertInfo(_ token: String) async throws -> ConvertInfo { try await get("/api/play/convert?u=\(query(token))") }
 
     // Copied video starts at a preceding keyframe. Keep the requested

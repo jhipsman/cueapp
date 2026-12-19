@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV player.** Cue requests intro, recap and credits times for the playing version. Without a valid credits marker, autoplay waits for the episode to finish. Start over saves the new position even when you leave in the first five seconds.
 - **Apple TV shelves.** Posters and captions share a native link to title details. Diagnostics distinguish card focus and presses from navigation, loading and playback. Repeated presses now produce one alert per burst.
 - **Apple TV installation.** Xcode now includes a shared CueTV scheme. Run launches Cue even when Xcode selects CueRemoteTests.
 - **Apple TV remote.** Ask Cue stays beside the search field even with results. Vertical moves stay in the open side menu and selecting a Settings section enters its first row. An optional Debug viewer helps reproduce missed selections, text overlaps and playback stalls.

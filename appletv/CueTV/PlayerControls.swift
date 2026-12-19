@@ -29,12 +29,9 @@ struct PlayerControls: View {
     @State private var lastMove = Date.distantPast
     @State private var repeats = 0
 
-    private var atCredits: Bool {
-        guard playback.upNext != nil, let credits = clock.credits(playback.skips) else { return false }
-        return clock.position >= credits
-    }
-
-    private var showNext: Bool { atCredits && !watchingCredits && !visible && panel == nil }
+    private var nearEnd: Bool { playback.upNext != nil && clock.offerNext(playback.skips) }
+    private var hasCredits: Bool { clock.credits(playback.skips) != nil }
+    private var showNext: Bool { nearEnd && !watchingCredits && !visible && panel == nil }
 
     var body: some View {
         ZStack {
@@ -98,7 +95,7 @@ struct PlayerControls: View {
         clock = playback.timeline
         paused = player.timeControlStatus == .paused
         waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-        if !atCredits {
+        if !nearEnd {
             watchingCredits = false
             countdown = NextCountdown()
         }
@@ -106,7 +103,7 @@ struct PlayerControls: View {
         if visible && !paused && !waiting && preview == nil && panel == nil && Date().timeIntervalSince(lastAction) > 5 {
             visible = false
         }
-        let running = showNext && playback.autoNext && player.timeControlStatus == .playing
+        let running = showNext && hasCredits && playback.autoNext && player.timeControlStatus == .playing
         countdown.tick(at: ProcessInfo.processInfo.systemUptime, running: running)
         if running, countdown.remaining <= 0, let episode = playback.upNext {
             playback.chooseEpisode(episode, from: player)
@@ -370,11 +367,11 @@ struct PlayerControls: View {
                         Button {
                             playback.chooseEpisode(episode, from: player)
                         } label: {
-                            Label(playback.autoNext ? "Play in \(secondsUntilNext)" : "Next Episode",
+                            Label(playback.autoNext && hasCredits ? "Play in \(secondsUntilNext)" : "Next Episode",
                                   systemImage: "play.fill").monospacedDigit()
                         }
                         .buttonStyle(PillStyle(primary: true))
-                        Button("Watch Credits") { watchingCredits = true }.buttonStyle(PillStyle())
+                        Button(hasCredits ? "Watch Credits" : "Keep Watching") { watchingCredits = true }.buttonStyle(PillStyle())
                     }
                 }
                 .padding(36).frame(width: 770, alignment: .leading)
