@@ -41,6 +41,8 @@ enum PlaybackPrefs {
 struct SettingsView: View {
     @EnvironmentObject var cue: Cue
     @State private var section: SettingsSection = .account
+    @Environment(\.pageEntry) private var entry
+    @FocusState private var firstRow: SettingsSection?
     @FocusState private var focusedSection: SettingsSection?
 
     var body: some View {
@@ -50,30 +52,40 @@ struct SettingsView: View {
                     .font(.system(size: 52, weight: .bold))
                     .padding(.bottom, 28)
                 ForEach(SettingsSection.allCases) { s in
-                    SectionItem(section: s, selected: s == section)
+                    SectionItem(section: s, selected: s == section) {
+                        section = s
+                        firstRow = s
+                        CueTrace.note(.settingsEnter)
+                    }
+                        .accessibilityIdentifier("settings." + s.rawValue)
                         .focused($focusedSection, equals: s)
                 }
                 Spacer()
             }
             .frame(width: 520)
+            .traceFrame(.sections)
             .focusSection()
 
             ZStack(alignment: .topLeading) {
                 switch section {
-                case .account: AccountSettings()
-                case .playback: PlaybackSettings()
-                case .about: AboutSettings()
+                case .account: AccountSettings(firstRow: $firstRow)
+                case .playback: PlaybackSettings(firstRow: $firstRow)
+                case .about: AboutSettings(firstRow: $firstRow)
                 }
             }
             .id(section)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
+            .traceFrame(.options)
+            .transition(.identity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .focusSection()
         }
         .padding(.leading, Look.gutter)
         .padding(.trailing, 90)
         .padding(.top, 90)
-        .animation(.cueSettle(0.32), value: section)
+        .onChange(of: entry, initial: true) { _, request in
+            if request != nil { focusedSection = section }
+        }
+        .animation(nil, value: section)
         // The section the highlight rests on shows on the right.
         .onChange(of: focusedSection) { _, s in
             if let s { section = s }
@@ -86,11 +98,12 @@ struct SettingsView: View {
 private struct SectionItem: View {
     let section: SettingsSection
     let selected: Bool
+    let enter: () -> Void
 
     var body: some View {
-        Button {} label: {
+        Button(action: enter) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(section.title).font(.system(size: 30, weight: .semibold))
+                Text(section.title).font(.system(size: 30, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Text(section.summary).font(.system(size: 22)).opacity(0.65)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,6 +212,7 @@ struct AvatarFace: View {
 
 @MainActor
 private struct AccountSettings: View {
+    var firstRow: FocusState<SettingsSection?>.Binding
     @EnvironmentObject var cue: Cue
     @State private var manage = false
 
@@ -213,6 +227,7 @@ private struct AccountSettings: View {
             }
             .padding(.bottom, 26)
             SettingRow(title: "Switch profile", detail: "Watch as someone else in the household.") { cue.switchProfile() }
+                .focused(firstRow, equals: .account)
             SettingRow(title: "Manage profiles and colours", detail: "Add, rename or remove profiles, set PINs, and choose this profile's colours, on your phone.", value: manage ? "Hide code" : "") {
                 manage.toggle()
             }
@@ -276,6 +291,7 @@ private let subtitleChoices: [(String, String)] = [("", "As Apple TV chooses"), 
 
 @MainActor
 private struct PlaybackSettings: View {
+    var firstRow: FocusState<SettingsSection?>.Binding
     @EnvironmentObject var cue: Cue
     @State private var subs = PlaybackPrefs.subtitles
 
@@ -289,6 +305,8 @@ private struct PlaybackSettings: View {
                 subs = subtitleChoices[(i + 1) % subtitleChoices.count].0
                 PlaybackPrefs.subtitles = subs
             }
+            .focused(firstRow, equals: .playback)
+            .accessibilityIdentifier("settings.subtitles")
             if Infuse.installed {
                 SettingRow(title: "MKV files",
                            detail: "Infuse plays them straight from the link, with no converting on your Cue server, so they don't buffer and you can skip anywhere. Where you got to stays in Infuse.",
@@ -308,6 +326,7 @@ private struct PlaybackSettings: View {
 
 @MainActor
 private struct AboutSettings: View {
+    var firstRow: FocusState<SettingsSection?>.Binding
     @EnvironmentObject var cue: Cue
     @State private var serverVersion = ""
 
@@ -321,6 +340,7 @@ private struct AboutSettings: View {
             SettingRow(title: "How Cue works", detail: "The short tour of the remote and the player.") {
                 cue.touring = true
             }
+            .focused(firstRow, equals: .about)
         }
         .task {
             struct Answer: Decodable { let version: String? }

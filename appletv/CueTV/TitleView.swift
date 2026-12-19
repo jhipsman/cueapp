@@ -88,13 +88,15 @@ struct TitleView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: 300)
             TitleLogo(kind: t.kind, tmdbId: t.tmdbId, title: t.title, known: t.logoUrl ?? "", size: 96, maxWidth: 760, maxHeight: 220)
+                .traceFrame(.titleLogo)
             FactsLine(rating: t.rating, parts: [t.year.map(String.init) ?? "", t.certification ?? "", runtimeText(t.runtime),
                                                 t.genres?.prefix(2).joined(separator: ", ") ?? ""])
+                .traceFrame(.titleFacts)
                 .padding(.top, 28)
             ScoresLine(ratings: t.ratings).padding(.top, 14)
             if let o = t.overview, !o.isEmpty {
                 Text(o).font(.system(size: 24)).foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(3).lineSpacing(8)
+                    .lineLimit(3).lineSpacing(8).traceFrame(.titleText)
                     .frame(width: 1100, alignment: .leading)
                     .padding(.top, 20)
             }

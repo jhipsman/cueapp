@@ -133,11 +133,22 @@ struct SideMenu: View {
         .disabled(!open && page != p)
         .focused(focus, equals: p)
         .onMoveCommand { direction in
-            if direction == .right && focus.wrappedValue == p { pick(p) }
+            guard focus.wrappedValue == p else { return }
+            // The page changes width and contents during a rail preview.
+            // Keep vertical moves on the rail even during those transitions.
+            let items = Page.menu + [.profile]
+            guard let index = items.firstIndex(of: p) else { return }
+            switch direction {
+            case .up where index > 0: focus.wrappedValue = items[index - 1]
+            case .down where index + 1 < items.count: focus.wrappedValue = items[index + 1]
+            case .right: pick(p)
+            default: break
+            }
         }
     }
 
     private func pick(_ p: Page) {
+        CueTrace.note(.pick)
         page = p
         onPick()
     }

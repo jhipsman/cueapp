@@ -93,18 +93,19 @@ struct LiveView: View {
                     }
                 }
                 if let ch {
-                    Text((ch.num > 0 ? "\(ch.num)  " : "") + ch.name)
+                    Text((ch.num > 0 ? "\(ch.num)  " : "") + ch.name).lineLimit(1)
                         .font(.system(size: 22, weight: .medium)).foregroundStyle(Look.dim)
                 }
             }
             Text(show?.title ?? ch?.name ?? "")
                 .font(.system(size: 64, weight: .bold))
-                .lineLimit(1)
+                .lineLimit(1).traceFrame(.liveTitle)
             Text(showTimes(show, live: live))
                 .font(.system(size: 22)).foregroundStyle(.white.opacity(0.75))
+                .traceFrame(.liveTime)
             Text(show?.desc ?? " ")
                 .font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
-                .lineLimit(2).frame(width: 1100, alignment: .leading)
+                .lineLimit(2).traceFrame(.liveDetail).frame(width: 1100, alignment: .leading)
             if live, let show {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.2))
@@ -117,7 +118,7 @@ struct LiveView: View {
         .padding(.leading, Look.gutter)
         .padding(.top, 50)
         .frame(height: 380, alignment: .topLeading)
-        .animation(.easeInOut(duration: 0.25), value: show?.title)
+        .animation(nil, value: show?.title)
     }
 
     private func showTimes(_ p: Programme?, live: Bool) -> String {
@@ -251,7 +252,8 @@ struct LiveView: View {
                 .padding(.bottom, 60)
                 .padding(.trailing, 40)
             }
-            .scrollClipDisabled()
+            .scrollClipDisabled(false)
+            .clipped()
             .overlay(alignment: .topLeading) { nowLine(height: geo.size.height) }
             .onAppear { spanMinutes = Double(timeline / LiveView.perMinute) }
             .onChange(of: timeline) { _, w in spanMinutes = Double(w / LiveView.perMinute) }
@@ -489,7 +491,9 @@ struct GuideStyle: ButtonStyle {
                 .foregroundStyle(focused ? Look.ink : .white.opacity(live ? 0.95 : 0.7))
                 .background(shape.fill(focused ? Color.white : Color.white.opacity(live ? 0.09 : 0.05)))
                 .overlay(shape.strokeBorder(Color.white.opacity(focused ? 0 : 0.1), lineWidth: 2))
-                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.03 : 1))
+                // Focus uses the white fill. Expanding a long programme
+                // would cover the text in the neighbouring time slot.
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .animation(Look.settle, value: focused)
         }
     }
@@ -580,7 +584,9 @@ struct ShowCell: View {
                     }
                 }
             }
+            .clipped()
         }
+        .accessibilityLabel(Text(title))
         .buttonStyle(GuideStyle(live: live))
     }
 }

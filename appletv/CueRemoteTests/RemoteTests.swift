@@ -50,6 +50,28 @@ final class RemoteTests: XCTestCase {
         expectFocus("featured.play.movie")
         remote.press(.left)
         expectFocus("rail.Movies")
+        remote.press(.up)
+        expectFocus("rail.Home")
+        remote.press(.up)
+        expectFocus("rail.Search")
+        remote.press(.select)
+        expectFocus("search.ask")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["ask.heading"].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expectFocus("search.ask")
+        remote.press(.menu)
+        expectFocus("rail.Search")
+        for page in ["Home", "Movies", "Shows", "Live TV", "Sports", "Browse", "Profile"] {
+            remote.press(.down)
+            expectFocus("rail." + page)
+        }
+        remote.press(.select)
+        expectFocus("settings.account")
+        remote.press(.down)
+        expectFocus("settings.playback")
+        remote.press(.select)
+        expectFocus("settings.subtitles")
         #endif
     }
 }

@@ -11,7 +11,9 @@ import SwiftUI
 @MainActor
 final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate {
     @Published var player: AVPlayer?
-    @Published var problem = ""
+    @Published var problem = "" {
+        didSet { if !problem.isEmpty { CueTrace.note(.failed) } }
+    }
     @Published var status = "Finding a version…"
 
     private weak var cue: Cue?

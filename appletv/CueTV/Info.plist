@@ -33,6 +33,12 @@
 		<!-- To see whether Infuse is installed, for files Apple's player can't open. -->
 		<string>infuse</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to your home Cue server and, when enabled, the local test viewer.</string>
+	<key>CueTraceHost</key>
+	<string>$(CUE_TRACE_HOST)</string>
+	<key>CueTraceKey</key>
+	<string>$(CUE_TRACE_KEY)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- IPTV providers and a Cue at home are often plain http. -->

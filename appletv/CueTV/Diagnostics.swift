@@ -1,0 +1,220 @@
+import Foundation
+#if !FRAME_TEST
+import SwiftUI
+import UIKit
+#if DEBUG
+import CryptoKit
+#endif
+#endif
+
+// Only fixed codes cross the network. Never accept a title, URL, key value,
+// accessibility label, exception message or other arbitrary string.
+enum CueEvent: String {
+    case up, down, left, right, select, menu, focus, rail, content, pick, enter
+    case search, home, movies, shows, live, sports, browse, profile, push, back
+    case askFocus, askOpen, settingsEnter, playing, stalled, failed, gap, beat, paused
+    case searchOverlap, settingsOverlap, ignoredSelect, bannerOverlap, liveOverlap, titleOverlap, askOverlap, narrow, blocked
+}
+
+enum CueRegion: Int {
+    case banner, facts, synopsis, liveTitle, liveTime, liveDetail
+    case titleLogo, titleFacts, titleText, askTitle, askHint
+    case askButton, queryBox, sections, options
+
+    var warning: CueEvent {
+        switch self {
+        case .banner, .facts, .synopsis: return .bannerOverlap
+        case .liveTitle, .liveTime, .liveDetail: return .liveOverlap
+        case .titleLogo, .titleFacts, .titleText: return .titleOverlap
+        case .askTitle, .askHint: return .askOverlap
+        case .askButton, .queryBox: return .searchOverlap
+        case .sections, .options: return .settingsOverlap
+        }
+    }
+}
+
+extension CueRegion {
+    static func detect(_ frames: [CueRegion: CGRect]) -> Set<CueEvent> {
+        var issues: Set<CueEvent> = []
+        if frames.values.contains(where: { $0.width < 20 || $0.height < 12 }) {
+            issues.insert(.narrow)
+        }
+        for (first, a) in frames {
+            for (second, b) in frames where first.rawValue < second.rawValue &&
+                first.warning == second.warning {
+                let overlap = a.intersection(b)
+                if !overlap.isNull && overlap.width > 8 && overlap.height > 5 {
+                    issues.insert(first.warning)
+                }
+            }
+        }
+        return issues
+    }
+}
+
+#if !FRAME_TEST
+extension View {
+    @MainActor @ViewBuilder
+    func traceFrame(_ region: CueRegion) -> some View {
+        #if DEBUG
+        if CueTrace.enabled {
+            background(TraceBox(region: region).allowsHitTesting(false).accessibilityHidden(true))
+        } else { self }
+        #else
+        self
+        #endif
+    }
+}
+
+@MainActor
+enum CueTrace {
+    static func note(_ event: CueEvent) {
+        #if DEBUG
+        guard enabled, active, queue.count < 80 else { return }
+        // A rail click should dispatch a pick or transfer focus. Don't use
+        // this heuristic on content buttons that toggle a value in place.
+        switch event {
+        case .rail: onRail = true; selection = nil
+        case .content, .push, .paused: onRail = false; selection = nil
+        case .pick, .focus: selection = nil
+        case .select where onRail: selection = ProcessInfo.processInfo.systemUptime
+        default: break
+        }
+        queue.append(event)
+        #endif
+    }
+
+    static func page(_ page: Page) {
+        #if DEBUG
+        if let code = CueEvent(rawValue: String(describing: page)) {
+            currentPage = code
+            note(code)
+        }
+        #endif
+    }
+
+    static func press(_ button: UIPress.PressType) {
+        #if DEBUG
+        switch button {
+        case .upArrow: note(.up)
+        case .downArrow: note(.down)
+        case .leftArrow: note(.left)
+        case .rightArrow: note(.right)
+        case .select: note(.select)
+        case .menu: note(.menu)
+        default: break
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private static let host = Bundle.main.object(forInfoDictionaryKey: "CueTraceHost") as? String ?? ""
+    private static let secret = Bundle.main.object(forInfoDictionaryKey: "CueTraceKey") as? String ?? ""
+    static let enabled = secret.count == 64 && host.split(separator: ".").count == 4 &&
+        host.allSatisfy { $0.isNumber || $0 == "." }
+    static let boxes = NSHashTable<UIView>.weakObjects()
+    private static var onRail = false
+    private static var selection: TimeInterval?
+    private static var active = false
+    private static var currentPage: CueEvent = .home
+    private static var queue: [CueEvent] = []
+    private static var sending = false
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 3
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }()
+
+    static func monitor() async {
+        guard enabled, !active else { return }
+        active = true
+        note(currentPage)
+        defer {
+            note(.paused)
+            flush()
+            active = false
+        }
+        var previous = ProcessInfo.processInfo.systemUptime
+        var previousIssues: Set<CueEvent> = []
+        var reported: Set<CueEvent> = []
+        var tick = 0
+        while !Task.isCancelled {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - previous > 0.65 { note(.gap) }
+            if let pressed = selection, now - pressed > 1 {
+                selection = nil
+                note(.ignoredSelect)
+            }
+            previous = now
+            let issues = inspect()
+            let stable = issues.intersection(previousIssues)
+            for event in stable.subtracting(reported) { note(event) }
+            reported = stable
+            previousIssues = issues
+            if tick % 8 == 0 { note(.beat) }
+            flush()
+            tick += 1
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+    }
+
+    private static func inspect() -> Set<CueEvent> {
+        var frames: [CueRegion: CGRect] = [:]
+        for case let view as RegionView in boxes.allObjects {
+            guard let window = view.window, window.isKeyWindow, !view.bounds.isEmpty else { continue }
+            let rect = view.convert(view.bounds, to: window)
+            guard rect.intersects(window.bounds) else { continue }
+            frames[view.region] = rect
+        }
+        return CueRegion.detect(frames)
+    }
+
+    private static func flush() {
+        guard !sending, !queue.isEmpty, let url = URL(string: "http://\(host):8799/events") else { return }
+        let payload = "\(Int(Date().timeIntervalSince1970)) \(UUID().uuidString) " +
+            queue.map(\.rawValue).joined(separator: " ")
+        queue.removeAll(keepingCapacity: true)
+        let body = Data(payload.utf8)
+        let mac = HMAC<SHA256>.authenticationCode(for: body, using: SymmetricKey(data: Data(secret.utf8)))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(Data(mac).base64EncodedString(), forHTTPHeaderField: "X-Cue-MAC")
+        sending = true
+        session.dataTask(with: request) { _, _, _ in
+            Task { @MainActor in sending = false }
+        }.resume()
+    }
+    #endif
+}
+
+#if DEBUG
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private final class RegionView: UIView {
+    var region: CueRegion = .banner
+}
+
+private struct TraceBox: UIViewRepresentable {
+    let region: CueRegion
+    func makeUIView(context: Context) -> RegionView {
+        let view = RegionView()
+        view.isUserInteractionEnabled = false
+        view.region = region
+        CueTrace.boxes.add(view)
+        return view
+    }
+    func updateUIView(_ view: RegionView, context: Context) { view.region = region }
+}
+#endif
+
+#endif

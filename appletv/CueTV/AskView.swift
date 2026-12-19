@@ -31,8 +31,12 @@ struct AskView: View {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Ask Cue").font(.system(size: 56, weight: .bold))
+                        .accessibilityIdentifier("ask.heading")
+                        .onAppear { CueTrace.note(.askOpen) }
+                        .traceFrame(.askTitle)
                     Text("Ask for anything: a mood, a length, an actor, \"like Severance but funnier\".")
                         .foregroundStyle(.secondary)
+                        .traceFrame(.askHint)
                 }
                 if ready == false {
                     Text("Ask Cue isn't set up on this server yet. It's turned on in Settings on the web.")

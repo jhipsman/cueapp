@@ -103,3 +103,41 @@ live, sports and person. Remove the test arguments before using a real account.
 - Try hidden favorites, a channel switch during a slow tune and a failed
   direct stream with a working server relay. Check for stale audio after
   leaving playback. Verify 4K, HDR, surround sound and Infuse on hardware.
+
+## Remote diagnostics on a trusted home network
+
+1. On the Mac, unzip the project into a writable folder. Open Terminal there and run
+   `bash appletv/Start.command` (or `bash Start.command` inside appletv). Requires Python 3.9+
+   and Xcode with tvOS. Allow inbound connections for Python on your home network.
+   If a VPN hides the Mac's LAN address, append `--ip` and the Mac's Wi-Fi IPv4 address.
+2. Leave Terminal open. The script opens the [local viewer](http://127.0.0.1:8798/)
+   and writes an ignored CueTV/Local.xcconfig. Open CueTV.xcodeproj **after** starting it.
+   Use the CueTV scheme, your usual signing team and bundle ID, and Run in Debug on
+   your Apple TV. Allow Local Network if prompted. A signed-in, foreground session
+   sends a heartbeat about every two seconds. No attached debugger is needed.
+3. From Home press Back, Up to Search, Select, then Select on Ask Cue. Return with Back.
+   Move down the side menu to Profile, select it, move down to Playback and press
+   Select. Subtitles should highlight. Repeat the path where controls stop responding.
+4. Save report exports a local JSON file. For optional live review, use the owner-only
+   diagnostics link on the **same Mac** in Chrome. Expand Share in the local viewer,
+   paste the viewer code into that private page and choose Share live. Grant local
+   network access to the page. Never post that code or the local config. Leave the tab
+   open and notify the reviewer. Stop clears the shared feed. Closing the tab stops
+   forwarding and the private workspace discards disconnected feeds after 15 minutes.
+5. Control-C in Terminal stops reception and invalidates the sharing code. For normal
+   builds remove CueTV/Local.xcconfig and rebuild, or use Release. If the Mac address
+   changes, run the script again and rebuild. Do not distribute configured Debug apps.
+
+Only fixed codes are sent. No titles, queries, screenshots, account data, URLs, audio
+or raw device logs. The TV sends signed, unencrypted HTTP events to the Mac on TCP
+8799. Use only on a trusted LAN. Never forward this port. Only loopback can read the
+Mac viewer. It keeps the last 500 events for up to 15 minutes in memory. A page name
+refers to the underlying rail page even when a detail screen covers it.
+
+Treat flags as leads. Three identical presses within four seconds without a focus
+change can indicate a boundary. A missed rail Select or delayed transfer can also be
+loading. Swipes may produce only focus updates. The layout check compares stable
+frames in Home, Live TV, title and Ask Cue headers and the Search and Settings controls. It cannot see every rendered glyph. A main
+thread delay is a late sample, not an FPS measurement. A lost heartbeat can mean
+backgrounding, a network failure, a hang or a crash. Use Xcode device reports for
+crash stacks. There is no automatic screenshot or crash upload.

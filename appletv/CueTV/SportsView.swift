@@ -170,8 +170,11 @@ struct SportsView: View {
                     if let n = b.note, !n.isEmpty {
                         Text(n).font(.system(size: 22)).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1100)
                     }
+                    Button("Refresh Games") { Task { await load() } }
+                        .buttonStyle(PillStyle(primary: true))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else if !problem.isEmpty {
                 VStack(spacing: 30) {
                     Text(problem).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1000)

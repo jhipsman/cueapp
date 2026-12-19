@@ -68,7 +68,9 @@ struct PlayerScreen: View {
 @MainActor
 private final class LivePlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
-    @Published private(set) var problem = ""
+    @Published private(set) var problem = "" {
+        didSet { if !problem.isEmpty { CueTrace.note(.failed) } }
+    }
     private var tune: Task<Void, Never>?
     private let monitor = PlayerMonitor()
     private var resumeObserver: NSKeyValueObservation?
@@ -179,6 +181,7 @@ final class PlayerMonitor {
         current = item
         let fail: @MainActor () -> Void = { [weak self, weak player, weak item] in
             guard let self, let item, item === self.current, item === player?.currentItem else { return }
+            CueTrace.note(.failed)
             self.stop()
             failed()
         }
@@ -197,6 +200,7 @@ final class PlayerMonitor {
         watchdog = Task { [weak player, weak item] in
             var previous = 0.0
             var stalled = 0
+            var started = false
             // Cue can spend 30 seconds waiting for the first HLS segment
             // after probing the stream. Allow that only on initial load.
             var timeout = converted ? 60 : (live ? 18 : 30)
@@ -207,11 +211,14 @@ final class PlayerMonitor {
                 let now = player.currentTime().seconds
                 if now.isFinite && abs(now - previous) > 0.05 {
                     stalled = 0
+                    if !started || stalled >= 6 { CueTrace.note(.playing) }
+                    started = true
                     timeout = live ? 18 : 30
                 } else if player.timeControlStatus == .paused {
                     stalled = 0
                 } else {
                     stalled += 3
+                    if stalled == 6 { CueTrace.note(.stalled) }
                     if stalled >= timeout { fail(); return }
                 }
                 if now.isFinite { previous = now }

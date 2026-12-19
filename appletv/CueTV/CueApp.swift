@@ -101,6 +101,11 @@ struct Root: View {
                 closeSaver()
             }
         }
+        #if DEBUG
+        .task(id: cue.stage == .ready && phase == .active) {
+            if cue.stage == .ready && phase == .active { await CueTrace.monitor() }
+        }
+        #endif
         .task { await watchForIdle() }
         .task { await watchReminders() }
     }

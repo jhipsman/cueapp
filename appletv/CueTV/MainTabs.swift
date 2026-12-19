@@ -28,11 +28,13 @@ struct MainTabs: View {
                 Backdrop(url: page == .home || page == .movies || page == .shows ? backdrop : nil)
                 current
                     .id(page)
-                    .transition(.opacity)
+                    // Never composite the outgoing page's text over the next one.
+                    .transition(.identity)
                     .prefersDefaultFocus(true, in: scope)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     // Keep the two focus sections adjacent. Right must not
                     // land in the old page while a different item is lit.
+                    .clipped()
                     .focusSection()
                     .padding(.leading, menu != nil ? Rail.open : Rail.closed)
                     .disabled(menu != nil && menu != page)
@@ -58,7 +60,7 @@ struct MainTabs: View {
                 .disabled(!menuReady)
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
-            .animation(reduceMotion || pendingEntry != nil ? nil : .easeInOut(duration: 0.2), value: page)
+            .animation(nil, value: page)
             .ignoresSafeArea(edges: .horizontal)
             .focusScope(scope)
             .navigationDestination(for: WatchCard.self) { c in
@@ -67,6 +69,31 @@ struct MainTabs: View {
             .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
         }
         .environmentObject(nav)
+        .onChange(of: page, initial: true) { _, next in CueTrace.page(next) }
+        .onChange(of: nav.path.count) { old, new in CueTrace.note(new > old ? .push : .back) }
+        #if DEBUG
+        .task(id: pendingEntry) {
+            guard CueTrace.enabled else { return }
+            guard pendingEntry != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            if pendingEntry == menu, pendingEntry != nil { CueTrace.note(.blocked) }
+        }
+
+        .task(id: entry) {
+            guard CueTrace.enabled, entry != nil, menu == page else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            if menu == page, nav.path.isEmpty { CueTrace.note(.blocked) }
+        }
+        #endif
+        // resetFocus can run before the new page is enabled. Retry once
+        // after layout, but never take focus from a different selection.
+        .task(id: entry) {
+            guard entry != nil, menu == page else { return }
+            do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
+            guard !Task.isCancelled, menu == page, ready == page, enabled,
+                  nav.path.isEmpty, cue.playing == nil, cue.livePlaying == nil else { return }
+            resetFocus(in: scope)
+        }
         .task(id: menuReady) {
             // A stalled Home must never lock the viewer out of the menu.
             guard !menuReady else { return }
@@ -80,6 +107,7 @@ struct MainTabs: View {
             if launch || (pendingEntry == page && menu == page) { enterPage() }
         }
         .onChange(of: menu) { _, target in
+            CueTrace.note(target == nil ? .content : .rail)
             if target != nil { entry = nil }
             if pendingEntry != target { pendingEntry = nil }
         }
@@ -114,6 +142,7 @@ struct MainTabs: View {
     private func enterPage() {
         pendingEntry = nil
         guard enabled, nav.path.isEmpty, cue.playing == nil, cue.livePlaying == nil else { return }
+        CueTrace.note(.enter)
         entry = UUID()
         resetFocus(in: scope)
     }

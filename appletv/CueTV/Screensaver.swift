@@ -81,6 +81,12 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
             .first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first
         guard let window, window !== installedOn else { return }
         let w = Watcher(target: nil, action: nil)
+        #if DEBUG
+        if CueTrace.enabled {
+            let keys: [UIPress.PressType] = [.upArrow, .downArrow, .leftArrow, .rightArrow, .select, .menu, .playPause]
+            w.allowedPressTypes = keys.map { NSNumber(value: $0.rawValue) }
+        }
+        #endif
         w.cancelsTouchesInView = false
         w.delaysTouchesBegan = false
         w.delaysTouchesEnded = false
@@ -89,7 +95,7 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
         installedOn = window
         // Swipes move the highlight: that's using the remote too.
         NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in Activity.shared.touched() }
+            Task { @MainActor in Activity.shared.touched(); CueTrace.note(.focus) }
         }
     }
 
@@ -99,6 +105,7 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
     private final class Watcher: UIGestureRecognizer {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
             Activity.shared.touched()
+            for press in presses { CueTrace.press(press.type) }
             state = .failed
         }
 

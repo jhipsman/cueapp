@@ -91,7 +91,6 @@ private struct HomeShelves: View {
     @EnvironmentObject var catalog: HomeCatalog
     @EnvironmentObject var nav: Nav
     @Environment(\.setBackdrop) private var setBackdrop
-    @Environment(\.accessibilityReduceMotion) private var still
     let only: String?
     let rows: [WatchRow]
     let featured: WatchCard?
@@ -136,7 +135,9 @@ private struct HomeShelves: View {
                 .padding(.top, 10)
                 .padding(.bottom, 300)
             }
-            .scrollClipDisabled()
+            // Scrolled headings and captions must stay below the fixed banner.
+            .scrollClipDisabled(false)
+            .clipped()
         }
         .environment(\.cardFocus, { spot = $0 })
         .task(id: spot ?? featured) {
@@ -145,7 +146,7 @@ private struct HomeShelves: View {
                 do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
             }
             guard !Task.isCancelled else { return }
-            withAnimation(still ? nil : .easeInOut(duration: 0.22)) { settled = spot }
+            settled = spot
             setBackdrop((spot ?? featured)?.backdropUrl)
         }
         .onReceive(catalog.$home) { newHome in
@@ -161,7 +162,6 @@ private struct HomeShelves: View {
 // before the new ones arrive, so two titles never show at once.
 @MainActor
 struct HomeBanner: View {
-    @Environment(\.accessibilityReduceMotion) private var still
     let card: WatchCard
 
     var body: some View {
@@ -170,19 +170,21 @@ struct HomeBanner: View {
             VStack(alignment: .leading, spacing: 20) {
                 TitleLogo(kind: card.kind, tmdbId: card.tmdbId, title: card.title, known: card.logoUrl,
                           size: 64, maxWidth: 600, maxHeight: 180)
+                    .traceFrame(.banner)
                 FactsLine(rating: card.rating, parts: [card.year.map(String.init) ?? "", card.kind == "tv" ? "Series" : "Movie",
                                                        card.season.flatMap { s in card.episode.map { String(format: "S%02dE%02d", s, $0) } } ?? ""])
+                    .traceFrame(.facts)
                 if let o = card.overview, !o.isEmpty {
                     Text(o).font(.system(size: 24)).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(2).lineSpacing(6)
+                        .lineLimit(2).lineSpacing(6).traceFrame(.synopsis)
                         .frame(width: 880, alignment: .leading)
                 }
             }
             .padding(.leading, Look.gutter + 4)
             .padding(.bottom, 36)
             .id(card.id)
-            .transition(still ? .identity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 20)).animation(.easeOut(duration: 0.35).delay(0.13)),
-                                    removal: .opacity.animation(.easeOut(duration: 0.11))))
+            .transition(.identity)
+            .transaction { $0.animation = nil }
         }
         .frame(height: 452)
         .padding(.top, 16)
@@ -335,7 +337,8 @@ struct OnNowCard: View {
             }
         }
         .padding(18)
-        .frame(width: 520, height: 150, alignment: .leading)
+        .frame(width: 520, alignment: .leading)
+        .frame(minHeight: 150, alignment: .leading)
         .background(channelColor(channel.id).opacity(0.5))
     }
 }
@@ -372,29 +375,51 @@ struct SearchView: View {
     @State private var waiting = false
     @State private var issue = ""
     @State private var retry = 0
+    @Environment(\.pageEntry) private var entry
+    @FocusState private var askFocused: Bool
+    @State private var handledEntry: UUID?
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        ScrollView {
-            if term.isEmpty {
-                // Not sure what to look for: ask.
+        VStack(alignment: .leading, spacing: 32) {
+            // Keep both controls in the page's focus hierarchy. The tvOS
+            // searchable presentation can take over the whole navigation stack.
+            HStack(spacing: 44) {
                 NavigationLink(value: AskRoute()) {
-                    Label("Ask Cue for something to watch", systemImage: "sparkles")
+                    Label("Ask Cue", systemImage: "sparkles")
                 }
                 .buttonStyle(PillStyle(primary: true))
-                .padding(.top, 30)
-            } else if !issue.isEmpty {
-                Text(issue).foregroundStyle(Look.dim)
-                Button("Try Again") { retry += 1 }.buttonStyle(PillStyle())
-            } else if waiting {
-                LoadingMark(size: 48).padding(40)
-            } else if term.count >= 2 && results.isEmpty {
-                Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
+                .focused($askFocused)
+                .accessibilityIdentifier("search.ask")
+                .traceFrame(.askButton)
+                TextField("Movies and shows", text: $query)
+                    .accessibilityIdentifier("search.field")
+                    .traceFrame(.queryBox)
             }
-            PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
+            .padding(.horizontal, Look.gutter)
+            .padding(.top, 64)
+            .focusSection()
+            .task(id: entry) {
+                guard let entry, entry != handledEntry else { return }
+                handledEntry = entry
+                askFocused = true
+            }
+            ScrollView {
+                if !issue.isEmpty {
+                    Text(issue).foregroundStyle(Look.dim)
+                    Button("Try Again") { retry += 1 }.buttonStyle(PillStyle())
+                } else if waiting {
+                    LoadingMark(size: 48).padding(40)
+                } else if term.count >= 2 && results.isEmpty {
+                    Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
+                }
+                PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
+            }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
-        .searchable(text: $query, prompt: "Movies and shows")
+        .onChange(of: askFocused) { _, active in
+            if active { CueTrace.note(.askFocus) }
+        }
         .task(id: "\(retry):\(term)") {
             let q = term
             // Returning from a title must leave the focused result in place.
