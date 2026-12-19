@@ -13,7 +13,7 @@ def failures(log):
     for line in log.splitlines():
         if line.startswith("Checking "):
             stage = line
-        if pattern.search(line):
+        if pattern.search(line) and not line.lstrip().startswith("|"):
             brief = re.sub(r"^.*?/cueapp/cueapp/", "", line.strip())[:600]
             messages[brief] = None
             if len(messages) == 10:

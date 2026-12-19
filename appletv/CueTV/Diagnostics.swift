@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 #if !FRAME_TEST
 import SwiftUI
 import UIKit
