@@ -1,6 +1,6 @@
 # The nightly polish run's recordings: the TV app walked through on an
-# Android TV emulator and the web app walked through in a browser (desktop and
-# phone), with the screen recorded and every transition cut into a contact
+# Android TV emulator, the Apple TV app in the Apple TV simulator, and the web
+# app walked through in a browser (desktop and phone), with the screen recorded and every transition cut into a contact
 # sheet (tools/polish). A morning review compares them with
 # docs/motion-rulebook.md. It records only; it never fails on how things look,
 # only when a walk can't run.
@@ -61,6 +61,32 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  appletv:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode (the newest, for the newest tvOS simulator)
+        run: |
+          pick=$(ls -d /Applications/Xcode_1[5-9]*.app /Applications/Xcode_2*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$pick" ]; then sudo xcode-select -s "$pick"; fi
+          xcodebuild -version
+
+      - name: Install XcodeGen (makes the walk's Xcode project)
+        run: brew install xcodegen
+
+      - name: Walk through the Apple TV app, recording the screen
+        run: bash tools/polish/appletv-walk.sh polish-out/appletv
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polish-appletv
+          path: polish-out
+          retention-days: 14
+          if-no-files-found: ignore
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -106,7 +132,7 @@ jobs:
 
   # One artifact with both walks and the contact sheets, for the review.
   sheets:
-    needs: [tv, web]
+    needs: [tv, appletv, web]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -131,6 +157,9 @@ jobs:
             echo "commit ${GITHUB_SHA}"
             echo "tv walkthrough: $(cat polish-out/tv/walkthrough-status.txt 2>/dev/null || echo 'did not run')  (0 = passed)"
             echo "tv crashes: $( [ -f polish-out/tv/crashes.txt ] && echo yes || echo none )"
+            echo "apple tv walkthrough: $(cat polish-out/appletv/walkthrough-status.txt 2>/dev/null || echo 'did not run')  (0 = passed, 2 = did not build)"
+            echo "apple tv crashes: $( [ -f polish-out/appletv/crashes.txt ] && echo yes || echo none )"
+            echo "apple tv requests the stand-in server doesn't answer: $( [ -f polish-out/appletv/unknown-requests.txt ] && wc -l < polish-out/appletv/unknown-requests.txt | tr -d ' ' || echo 0 )"
             echo "web errors: $(node -e "try{console.log(require('./polish-out/web/errors.json').length)}catch{console.log('did not run')}")"
             echo "$frames"
           } > polish-out/summary.txt
@@ -150,7 +179,7 @@ jobs:
         run: |
           rm -rf /tmp/publish && mkdir -p /tmp/publish && cp -r polish-out/. /tmp/publish/
           cd /tmp/publish
-          find . \( -name '*.mp4' -o -name '*.webm' -o -name 'logcat.txt' \) -delete
+          find . \( -name '*.mp4' -o -name '*.webm' -o -name 'logcat.txt' -o -name '*.ips' \) -delete
           cp "$GITHUB_WORKSPACE/tools/polish/README.md" README.md
           git init -q -b polish-latest
           git -c user.name="Cue polish run" -c user.email="actions@users.noreply.github.com" add -A

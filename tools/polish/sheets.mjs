@@ -6,7 +6,8 @@
 //   node tools/polish/sheets.mjs <polish-out-dir>
 //
 // Reads <dir>/web/marks.json + <dir>/web/<viewport>/walk.webm, and
-// <dir>/tv/steps.txt + <dir>/tv/rec/starts.txt + <dir>/tv/rec/part-NN.mp4.
+// <dir>/tv/steps.txt + <dir>/tv/rec/starts.txt + <dir>/tv/rec/part-NN.mp4
+// (Fire TV), and the same under <dir>/appletv/ (Apple TV).
 // Writes <dir>/sheets/*.jpg and <dir>/sheets/index.json.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -48,11 +49,13 @@ if (existsSync(marksFile)) {
   }
 }
 
-// The TV: each step from the first key press after the step before (the
-// move that led to it) until just after it showed, at most 4 s, at 10 fps.
-const stepsFile = path.join(dir, 'tv', 'steps.txt')
-const startsFile = path.join(dir, 'tv', 'rec', 'starts.txt')
-if (existsSync(stepsFile) && existsSync(startsFile)) {
+// The TVs (Fire TV in tv/, Apple TV in appletv/, both written the same
+// way): each step from the first key press after the step before (the move
+// that led to it) until just after it showed, at most 4 s, at 10 fps.
+for (const app of ['tv', 'appletv']) {
+  const stepsFile = path.join(dir, app, 'steps.txt')
+  const startsFile = path.join(dir, app, 'rec', 'starts.txt')
+  if (!existsSync(stepsFile) || !existsSync(startsFile)) continue
   const parts = readFileSync(startsFile, 'utf8').trim().split('\n').map((l) => {
     const [name, t] = l.trim().split(/\s+/)
     return { name, t: Number(t) }
@@ -73,9 +76,10 @@ if (existsSync(stepsFile) && existsSync(startsFile)) {
     const start = Math.max(firstPress ?? e.t - 2, end - 4)
     firstPress = null
     const part = [...parts].reverse().find((p) => p.t <= start) ?? parts[0]
-    const video = path.join(dir, 'tv', 'rec', part.name + '.mp4')
-    if (!part || !existsSync(video)) continue
-    sheet(video, start - part.t, end - start, 10, 8, 320, `tv-${m[1]}-${slug(m[2])}`, { app: 'tv', step: m[2], startSec: +(start - part.t).toFixed(2), part: part.name })
+    if (!part) continue
+    const video = path.join(dir, app, 'rec', part.name + '.mp4')
+    if (!existsSync(video)) continue
+    sheet(video, start - part.t, end - start, 10, 8, 320, `${app}-${m[1]}-${slug(m[2])}`, { app, step: m[2], startSec: +(start - part.t).toFixed(2), part: part.name })
   }
 }
 
