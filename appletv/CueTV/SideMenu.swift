@@ -1,9 +1,9 @@
 import SwiftUI
 
 // The side menu, as on Fire TV / Google TV: icons down the left; moving onto
-// it opens it over the page (the names fade in and the page dims), and the
-// page follows the highlight. Right goes back into the page, Back from a
-// page comes here.
+// it lands on the page showing and opens it (the names fade in and the
+// page dims and moves over), and the page follows the highlight once it rests.
+// Right goes back into the page, Back from a page comes here.
 
 enum Page: Hashable, CaseIterable {
     case search, home, movies, shows, live, sports, browse, profile
@@ -113,6 +113,11 @@ struct SideMenu: View {
         }
         .buttonStyle(RailStyle(selected: page == p, open: open, accent: cue.accentColor))
         .focused(focus, equals: p)
+        // Right goes into the page showing that item's page, straight away,
+        // even where the page has nothing level with the item.
+        .onMoveCommand { dir in
+            if dir == .right { page = p; onPick() }
+        }
     }
 }
 
