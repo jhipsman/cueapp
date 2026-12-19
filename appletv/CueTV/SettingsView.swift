@@ -21,7 +21,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .account: return "Profile, server, sign-in"
-        case .playback: return "Subtitles, MKV files"
+        case .playback: return "Player, subtitles, reminders"
         case .about: return "Version, how Cue works"
         }
     }
@@ -294,12 +294,15 @@ private struct PlaybackSettings: View {
     var firstRow: FocusState<SettingsSection?>.Binding
     @EnvironmentObject var cue: Cue
     @State private var subs = PlaybackPrefs.subtitles
+    @AppStorage("showReleaseReminders") private var showReleases = true
+    @AppStorage("nativePlayer") private var nativePlayer = false
+    @AppStorage("autoNext") private var autoNext = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Heading(text: "Playback on this Apple TV")
             SettingRow(title: "Subtitles",
-                       detail: "What a new episode or film starts with. You can still change them while watching: swipe down.",
+                       detail: "Choose the starting subtitles for movies and episodes.",
                        value: subtitleChoices.first { $0.0 == subs }?.1 ?? subs.uppercased()) {
                 let i = subtitleChoices.firstIndex { $0.0 == subs } ?? 0
                 subs = subtitleChoices[(i + 1) % subtitleChoices.count].0
@@ -307,6 +310,13 @@ private struct PlaybackSettings: View {
             }
             .focused(firstRow, equals: .playback)
             .accessibilityIdentifier("settings.subtitles")
+            SettingRow(title: "Player controls", detail: "For movies and episodes played in Cue.",
+                       value: nativePlayer ? "Apple TV" : "Cue") { nativePlayer.toggle() }
+            SettingRow(title: "Autoplay next episode", detail: "Start the next episode at the credits.",
+                       value: autoNext ? "On" : "Off") { autoNext.toggle() }
+            SettingRow(title: "Release reminders", detail: "Show the Out now row on this Apple TV. Your saved reminders stay on your profile.",
+                       value: showReleases ? "On" : "Off") { showReleases.toggle() }
+                .accessibilityIdentifier("settings.releases")
             if Infuse.installed {
                 SettingRow(title: "MKV files",
                            detail: "Infuse plays them straight from the link, with no converting on your Cue server, so they don't buffer and you can skip anywhere. Where you got to stays in Infuse.",

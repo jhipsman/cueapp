@@ -11,6 +11,8 @@ gradient of its own colour. Anything else gets a 404, and is logged.
 import colorsys
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
+import re
 import struct
 import sys
 import zlib
@@ -174,9 +176,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def sample(self):
+        # Local 90-second H.264 timer with an English mov_text track.
+        data = Path(__file__).with_name("clock.mp4").read_bytes()
+        start, end, status = 0, len(data) - 1, 200
+        requested = self.headers.get("Range")
+        if requested:
+            match = re.fullmatch(r"bytes=(\d+)-(\d*)", requested)
+            if not match:
+                return self.send(416, {})
+            start, status = int(match[1]), 206
+            if match[2]:
+                end = min(end, int(match[2]))
+            if start > end:
+                return self.send(416, {})
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data[start:end+1])
+
+    def reminded(self):
+        return self.headers.get("X-Cue-Profile") == "shots" and getattr(self.server, "reminding", True)
+
+    def catalog(self):
+        data = home()
+        if self.reminded():
+            data["rows"].append({"key": "out-now", "title": "Out now", "items": [card(2, "movie")]})
+        return data
+
     def stream_home(self):
         print("progressive Home", flush=True)
-        complete = home()
+        complete = self.catalog()
         rows = {row["key"]: row for row in complete["rows"]}
         resume = rows["continue"]
         movies = rows["trending-movies"]
@@ -203,6 +238,24 @@ class Handler(BaseHTTPRequestHandler):
         p, q = u.path, parse_qs(u.query)
         m = self.command
         parts = p.strip("/").split("/")
+        if p == "/clock.mp4":
+            return self.sample()
+        if p.startswith("/api/play/tmdb/"):
+            return self.send(200, {"url": BASE + "/clock.mp4", "option": int(q.get("option", ["1"])[0]), "options": 2})
+        if p.startswith("/api/watch/progress/") and m == "GET":
+            return self.send(200, {"position": 0, "duration": 90, "finished": False})
+        if p.startswith("/api/watch/skips/"):
+            return self.send(200, {"intro": {"start": 20, "end": 35}, "creditsStart": 65})
+        if len(parts) == 5 and parts[:3] == ["api", "watch", "tv"] and parts[4] == "next":
+            season, episode = int(q["season"][0]), int(q["episode"][0])
+            if 0 < episode < 6:
+                return self.send(200, episodes(season)[episode])
+            return self.send(404, {"error": "End of series"})
+        if p == "/api/watch/remind/movie/102" and m in ("PUT", "DELETE"):
+            if self.headers.get("X-Cue-Profile") != "shots":
+                return self.send(403, {})
+            self.server.reminding = m == "PUT"
+            return self.send(200, {"reminding": self.server.reminding})
         if p.startswith("/art/"):
             kind, n = parts[1], int(parts[2].removesuffix(".png"))
             key = (kind, n)
@@ -218,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/watch/home":
             if m == "GET" and q.get("progressive", [""])[0] == "1":
                 return self.stream_home()
-            return self.send(200, home())
+            return self.send(200, self.catalog())
         if p.startswith("/api/watch/logo/"):
             return self.send(200, {"url": ""})
         if p.startswith("/api/watch/extras/"):
@@ -228,7 +281,10 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["api", "watch"] and parts[2] in ("movie", "tv") and parts[3].isdigit():
             if p == "/api/watch/movie/100":
                 print("featured title loaded", flush=True)
-            return self.send(200, title(parts[2], int(parts[3])))
+            result = title(parts[2], int(parts[3]))
+            if p == "/api/watch/movie/102":
+                result["reminding"] = self.reminded()
+            return self.send(200, result)
         if p == "/api/watch/browse":
             return self.send(200, browse())
         if p == "/api/watch/top":
@@ -261,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
         print("not in the stand-in:", m, p, flush=True)
         return self.send(404, {"error": "Not in the stand-in server."})
 
-    do_GET = do_PUT = do_POST = do_DELETE = answer
+    do_HEAD = do_GET = do_PUT = do_POST = do_DELETE = answer
 
 
 if __name__ == "__main__":

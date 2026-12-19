@@ -440,8 +440,19 @@ final class Cue: ObservableObject {
     }
 
     // Tells this profile when a title not out yet comes out (or stops).
-    func setRemind(_ kind: String, _ id: Int, _ on: Bool) async throws {
-        let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/remind/\(kind)/\(id)", body: nil)
+    func setRemind(_ kind: String, _ id: Int, _ on: Bool, session: UUID) async -> Bool {
+        guard stage == .ready, session == sessionID else { return false }
+        do {
+            let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/remind/\(kind)/\(id)", body: nil)
+            guard session == sessionID else { return false }
+            homeChanges += 1
+            if !on { catalog.dismissRelease(kind, id) }
+            say(on ? "Reminder set." : "Reminder dismissed.")
+            return true
+        } catch {
+            if session == sessionID { say("Couldn’t update the reminder. Try again.") }
+            return false
+        }
     }
 
     // Top 10 now: kind is "all", "movie" or "tv".
@@ -587,6 +598,10 @@ final class HomeCatalog: ObservableObject {
     private var revision = -1
     private var completed: Date?
     private var worker: Task<Void, Never>?
+
+    func dismissRelease(_ kind: String, _ id: Int) {
+        home = home?.dismissingRelease(kind, id)
+    }
 
     func fresh(revision: Int) -> WatchHome? {
         guard revision == self.revision, let completed, Date().timeIntervalSince(completed) < 45 else { return nil }

@@ -196,7 +196,7 @@ struct PosterCard: View {
     var wide = false
     // On Continue Watching and New Episodes: press and hold to take it off.
     var removable = false
-    var onOpen: (WatchCard) -> Void
+    var releaseReminder = false
     @FocusState private var focused: Bool
     @State private var logo: (id: String, url: String)?
 
@@ -204,75 +204,78 @@ struct PosterCard: View {
         let w: CGFloat = wide ? 448 : 224
         let logoURL = card.logoUrl ?? (logo?.id == card.id ? logo?.url : nil)
         let h: CGFloat = wide ? 252 : 336
-        VStack(alignment: .leading, spacing: 0) {
-            Button { onOpen(card) } label: {
-                ZStack(alignment: .bottomLeading) {
-                    Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, label: card.title, card: true)
-                        .frame(width: w, height: h)
-                        .clipped()
-                    if wide {
-                        LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
-                        // A failed or slow logo must not hide the episode number.
-                        ArtworkImage(url: focused ? logoURL : nil, edge: 260) { image in
-                            if let image {
-                                image.resizable().scaledToFit()
-                                    .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
-                                    .shadow(color: .black.opacity(0.5), radius: 8)
-                                    .padding(.leading, 20).padding(.bottom, 26)
-                            } else if let s = card.season, let e = card.episode {
-                                Chip(text: String(format: "S%02dE%02d", s, e))
-                                    .padding(.leading, 16).padding(.bottom, 20)
-                            }
+        // One focusable link owns both the artwork and caption. A short
+        // Select opens the destination and a long press retains the menu.
+        NavigationLink(value: card) {
+            ZStack(alignment: .bottomLeading) {
+                Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, card: true)
+                    .frame(width: w, height: h)
+                    .clipped()
+                if wide {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.6), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                    // A failed or slow logo must not hide the episode number.
+                    ArtworkImage(url: focused ? logoURL : nil, edge: 260) { image in
+                        if let image {
+                            image.resizable().scaledToFit()
+                                .frame(maxWidth: 260, maxHeight: 80, alignment: .bottomLeading)
+                                .shadow(color: .black.opacity(0.5), radius: 8)
+                                .padding(.leading, 20).padding(.bottom, 26)
+                        } else if let s = card.season, let e = card.episode {
+                            Chip(text: String(format: "S%02dE%02d", s, e))
+                                .padding(.leading, 16).padding(.bottom, 20)
                         }
                     }
-                    if let p = card.progress, p > 0 {
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(cue.accentColor).frame(width: (w - 32) * min(p, 1))
-                        }
-                        .frame(height: 6)
-                        .padding(.horizontal, 16).padding(.bottom, 10)
-                    }
-                    badges.frame(width: w, height: h, alignment: .top)
                 }
-                .frame(width: w, height: h)
-                .background(Look.panel)
+                if let p = card.progress, p > 0 {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(cue.accentColor).frame(width: (w - 32) * min(p, 1))
+                    }
+                    .frame(height: 6)
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+                }
+                badges.frame(width: w, height: h, alignment: .top)
             }
-            .buttonStyle(LiftStyle(scale: wide ? 1.09 : 1.11))
-            .focused($focused)
-            .accessibilityLabel(Text(card.title + (card.episodeLine.isEmpty ? "" : ", " + card.episodeLine)))
-            .contextMenu {
-                if removable {
-                    Button(role: .destructive) {
-                        Task { try? await cue.hideFromContinue(card.kind, card.tmdbId) }
-                    } label: {
-                        Label("Remove from Continue Watching", systemImage: "xmark.circle")
-                    }
-                }
+            .frame(width: w, height: h)
+            .background(Look.panel)
+            .traceFrame(.posterImage, when: focused)
+        }
+        .buttonStyle(PosterLinkStyle(scale: wide ? 1.09 : 1.11, caption: caption(width: w)))
+        .accessibilityIdentifier(wide ? "poster.wide" : "poster.standard")
+        .focused($focused)
+        .accessibilityLabel(Text(card.title + (card.episodeLine.isEmpty ? "" : ", " + card.episodeLine)))
+        .contextMenu {
+            if releaseReminder {
                 Button {
-                    Task { try? await cue.setThumb(card.kind, card.tmdbId, "down") }
+                    Task { [session = cue.sessionID] in
+                        _ = await cue.setRemind(card.kind, card.tmdbId, false, session: session)
+                    }
                 } label: {
-                    Label("Not for Me", systemImage: "hand.thumbsdown")
+                    Label("Dismiss Reminder", systemImage: "bell.slash")
                 }
             }
-            Text(card.title)
-                .font(.system(size: wide ? 24 : 22, weight: .medium))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(width: w, alignment: .leading)
-                .padding(.top, 18)
-                .opacity(focused ? 1 : 0.82)
-                .offset(y: focused && !still ? 12 : 0)
-            if wide, let ep = card.episodeTitle {
-                Text(ep).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
-                    .frame(width: w, alignment: .leading)
-                    .offset(y: focused && !still ? 12 : 0)
+            if removable {
+                Button(role: .destructive) {
+                    Task { try? await cue.hideFromContinue(card.kind, card.tmdbId) }
+                } label: {
+                    Label("Remove from Continue Watching", systemImage: "xmark.circle")
+                }
+            }
+            Button {
+                Task { try? await cue.setThumb(card.kind, card.tmdbId, "down") }
+            } label: {
+                Label("Not for Me", systemImage: "hand.thumbsdown")
             }
         }
         .zIndex(focused ? 1 : 0)
         .animation(still ? nil : Look.settle, value: focused)
-        .onChange(of: focused) { if focused { cardFocus?(card) } }
+        .onChange(of: focused) { _, isFocused in
+            if isFocused {
+                CueTrace.note(wide ? .wideFocus : .posterFocus)
+                cardFocus?(card)
+            }
+        }
         .task(id: wide && focused ? card.id : nil) {
             guard wide, focused, logoURL == nil else { return }
             // Skip titles passed over while holding down the remote.
@@ -280,6 +283,26 @@ struct PosterCard: View {
             guard !Task.isCancelled else { return }
             let url = await cue.logo(card.kind, card.tmdbId)
             if !Task.isCancelled { logo = (card.id, url) }
+        }
+    }
+
+    private func caption(width w: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(card.title)
+                .font(.system(size: wide ? 24 : 22, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(width: w, alignment: .leading)
+                .traceFrame(.posterTitle, when: focused)
+                .padding(.top, 22)
+                .opacity(focused ? 1 : 0.82)
+                .offset(y: focused && !still ? 12 : 0)
+            if wide, let ep = card.episodeTitle {
+                Text(ep).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
+                    .frame(width: w, alignment: .leading)
+                    .traceFrame(.posterEpisode, when: focused)
+                    .offset(y: focused && !still ? 12 : 0)
+            }
         }
     }
 
@@ -300,6 +323,25 @@ struct PosterCard: View {
     }
 }
 
+// Lift only the image, keeping caption space in the link's layout.
+private struct PosterLinkStyle<Caption: View>: ButtonStyle {
+    let scale: CGFloat
+    let caption: Caption
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LiftStyle(scale: scale).makeBody(configuration: configuration)
+            caption
+        }
+        .contentShape(Rectangle())
+        #if DEBUG
+        .onChange(of: configuration.isPressed) { _, pressed in
+            if pressed { Task { @MainActor in CueTrace.note(.posterPressed) } }
+        }
+        #endif
+    }
+}
+
 // A titled row that scrolls sideways.
 @MainActor
 struct CardRow: View {
@@ -307,7 +349,7 @@ struct CardRow: View {
     let items: [WatchCard]
     var wide = false
     var removable = false
-    var onOpen: (WatchCard) -> Void
+    var releaseReminder = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -318,7 +360,7 @@ struct CardRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 32) {
                     ForEach(items) { c in
-                        PosterCard(card: c, wide: wide, removable: removable, onOpen: onOpen)
+                        PosterCard(card: c, wide: wide, removable: removable, releaseReminder: releaseReminder)
                     }
                 }
                 .padding(.horizontal, Look.gutter)

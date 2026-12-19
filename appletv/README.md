@@ -20,12 +20,41 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 - **Ask Cue**, from the top of Search: ask for something to watch.
 - **Thumbs** on a title's page; press and hold a card on Continue Watching
   to remove it, or Not for Me on any card.
-- **Playing in Apple's own player**, with Skip Intro and Skip Recap, Up
-  Next at the credits (the picture steps aside and the next episode counts
-  down from 20), speeds and Other Version. Files Apple's player
-  can't open (MKV) are converted by your Cue server as they play, keeping
-  4K, HDR, Dolby Vision and surround; it resumes where you left off and
-  plays the next episode at the end.
+- **Release reminders**. Hold Select on a movie in Out now and choose
+  **Dismiss Reminder**, or use the same button on the title page. This
+  clears the current profile’s reminder across Cue and leaves My List,
+  viewing progress and ratings alone. **Profile → Playback → Release
+  reminders** hides the Out now row for all profiles on just this Apple TV.
+  This preference leaves phone and live channel notifications alone.
+
+## Watching movies and episodes
+
+Cue’s controls run on top of AVPlayer. To use the standard tvOS controls,
+choose **Profile → Playback → Player controls → Apple TV** before opening
+a movie or episode. Live TV, recordings and external Infuse playback keep
+their own controls.
+
+| On the Siri Remote | What happens in Cue |
+| --- | --- |
+| Play/Pause, or Select with the controls hidden | Pause or resume. Controls hide after five seconds of uninterrupted playback. |
+| Down with controls hidden | Show controls. Move between buttons and press Select. |
+| Left or Right with controls hidden | Jump ten seconds. The control bar also has ten-second jumps and Start over. |
+| Up to the timeline, then Left or Right | Preview a position. Repeated moves cover more time. Select jumps there and Back cancels. Images depend on the stream. |
+| Episodes | Choose a season and an aired episode without leaving playback. Selecting the current episode returns to it. |
+| Audio & Subtitles | Choose among tracks in the playing version. The startup preference stays in Playback settings. |
+| Speed or Other version | Choose 0.5× to 2×, or switch source at the current position when another version exists. |
+| Back | Close a menu, cancel a preview, hide the controls or leave playback, one step at a time. |
+
+Skip Intro and Skip Recap need timing information from Cue. At the credits,
+choose the next episode or Watch Credits. Autoplay counts down for up to
+20 seconds of playback, pausing while buffering or using menus. Watch
+Credits lets the episode finish before advancing. Turn off **Profile →
+Playback → Autoplay next episode** to stop when the episode ends.
+
+Cue saves progress periodically and on exit. For files that require
+conversion, Cue uses the actual start of the stream to calculate the
+position. Seeking outside the available video can take a moment while
+your server starts another stream.
 
 ## Installing it (free Apple ID, no paid developer account)
 
@@ -74,7 +103,11 @@ Mac runners. The simulator opens ten screens against a local test server.
 The workflow checks that Home requested the progressive feed and reached
 the featured title. An XCUITest then sends Siri Remote button presses
 through Home, Movies, Shows and title details. It checks the focused
-control after each move, including Back from a title.
+control after each move, including Back from a title to the exact wide or
+standard card that opened it. A second remote test opens a local 90-second
+test video with a visible clock and subtitle track. It checks the seek bar,
+preview cancellation, the track menu and Back. The test server serves this
+file from tools/appletv only. It is excluded from the app target.
 Download `apple-tv-screens` from the workflow run.
 Only a push to main updates the shared `appletv-shots` branch.
 
@@ -103,13 +136,22 @@ live, sports and person. Remove the test arguments before using a real account.
 - Resume a film and an episode. Try a different version, interrupt a
   stream, background while paused, then return. Verify the saved position,
   one Next Episode transition and the selected audio/subtitles.
+- In the stand-in server, hold Select on Signal Fire under Out now.
+  Dismiss the reminder and verify the card remains in Continue Watching.
+  Restart the fixture to restore the reminder. Hide and restore Out now
+  under Profile → Playback and check both Home and Movies.
+- In Cue controls try a long seek on a converted episode, a seek back
+  before the resume time, choosing another season, Watch Credits and
+  autoplay off. Try the Apple TV controls again before promotion.
 - Try hidden favorites, a channel switch during a slow tune and a failed
   direct stream with a working server relay. Check for stale audio after
   leaving playback. Verify 4K, HDR, surround sound and Infuse on hardware.
 
 ## Remote diagnostics on a trusted home network
 
-1. On the Mac, unzip the project into a writable folder. Open Terminal there and run
+1. When updating, stop the old viewer with Control-C first. Use the viewer
+   and app from the same ZIP so both recognize the same events.
+   On the Mac, unzip the project into a writable folder. Open Terminal there and run
    `bash appletv/Start.command` (or `bash Start.command` inside appletv). Requires Python 3.9+
    and Xcode with tvOS. Allow inbound connections for Python on your home network.
    If a VPN hides the Mac's LAN address, append `--ip` and the Mac's Wi-Fi IPv4 address.
@@ -137,10 +179,18 @@ or raw device logs. The TV sends signed, unencrypted HTTP events to the Mac on T
 Mac viewer. It keeps the last 500 events for up to 15 minutes in memory. A page name
 refers to the underlying rail page even when a detail screen covers it.
 
+Look for a wide card or poster focus event, Select, a navigation push, then
+Details opened and Details loaded. The card press signal is optional and can
+also occur during a long press. Details failed to load means the app reached
+the title screen but its request failed. The viewer reports repeated inputs
+once per burst and resets the count on focus changes or observed actions.
+
 Treat flags as leads. Three identical presses within four seconds without a focus
 change can indicate a boundary. A missed rail Select or delayed transfer can also be
 loading. Swipes may produce only focus updates. The layout check compares stable
-frames in Home, Live TV, title and Ask Cue headers and the Search and Settings controls. It cannot see every rendered glyph. A main
-thread delay is a late sample, not an FPS measurement. A lost heartbeat can mean
+frames in Home, Live TV, title and Ask Cue headers, Search and Settings
+controls, the focused poster and its captions, and the player title,
+episode line, timeline, controls and hints. It cannot see every rendered
+glyph. A main thread delay means the app took a late sample. A lost heartbeat can mean
 backgrounding, a network failure, a hang or a crash. Use Xcode device reports for
 crash stacks. There is no automatic screenshot or crash upload.

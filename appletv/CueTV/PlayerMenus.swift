@@ -1,0 +1,219 @@
+import AVKit
+import SwiftUI
+
+enum PlayerPanel: String {
+    case episodes = "Episodes"
+    case tracks = "Audio & Subtitles"
+    case speed = "Playback Speed"
+}
+
+func speedLabel(_ speed: Float) -> String { String(format: "%g×", speed) }
+
+@MainActor
+struct PlayerMenus: View {
+    let panel: PlayerPanel
+    @ObservedObject var playback: Playback
+    let player: AVPlayer
+    let done: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 36) {
+            HStack(spacing: 30) {
+                Text(panel.rawValue).font(.system(size: 46, weight: .bold))
+                Spacer()
+                Button("Done", action: done).buttonStyle(PillStyle())
+                    .accessibilityIdentifier("player.done")
+            }
+            switch panel {
+            case .episodes:
+                EpisodeMenu(request: playback.request) { episode in
+                    if episode.season == playback.request.season && episode.episode == playback.request.episode {
+                        done()
+                    } else {
+                        playback.chooseEpisode(episode, from: player)
+                    }
+                }
+            case .tracks:
+                if let item = player.currentItem {
+                    TrackMenu(item: item, playback: playback)
+                }
+            case .speed:
+                HStack(spacing: 12) {
+                    ForEach([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { speed in
+                        Button(speedLabel(speed)) {
+                            guard player === playback.player else { return }
+                            playback.setSpeed(speed)
+                            done()
+                        }
+                        .buttonStyle(ChoiceStyle(selected: playback.speed == speed, accent: .white))
+                    }
+                }
+                .focusSection()
+            }
+        }
+        .padding(60)
+        .frame(maxWidth: panel == .speed ? 1170 : 1620)
+        .background(.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+@MainActor
+private struct TrackMenu: View {
+    let item: AVPlayerItem
+    @ObservedObject var playback: Playback
+    @State private var sound: AVMediaSelectionGroup?
+    @State private var subtitles: AVMediaSelectionGroup?
+    @State private var selection: AVMediaSelection?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 60) {
+            column("Audio", group: sound, captions: false)
+            column("Subtitles", group: subtitles, captions: true)
+        }
+        .frame(height: 510)
+        .task {
+            let audio = try? await item.asset.loadMediaSelectionGroup(for: .audible)
+            guard !Task.isCancelled else { return }
+            let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+            guard !Task.isCancelled, item === playback.player?.currentItem else { return }
+            sound = audio
+            subtitles = legible
+            selection = item.currentMediaSelection
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.mediaSelectionDidChangeNotification, object: item)) { _ in
+            selection = item.currentMediaSelection
+        }
+    }
+
+    private func column(_ title: String, group: AVMediaSelectionGroup?, captions: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.system(size: 30, weight: .bold))
+            if let group, !group.options.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if captions && group.allowsEmptySelection {
+                            track("Off", option: nil, group: group, captions: true)
+                        }
+                        ForEach(group.options.indices, id: \.self) { index in
+                            let option = group.options[index]
+                            track(option.displayName, option: option, group: group, captions: captions)
+                        }
+                    }
+                    .padding(18)
+                }
+                .focusSection()
+            } else if selection == nil {
+                ProgressView()
+            } else {
+                Text(captions ? "No subtitles for this version." : "Original audio")
+                    .font(.system(size: 26)).foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func track(_ label: String, option: AVMediaSelectionOption?, group: AVMediaSelectionGroup,
+                       captions: Bool) -> some View {
+        let selected = selection?.selectedMediaOption(in: group) == option
+        return Button {
+            playback.selectTrack(option, in: group, for: item, captions: captions)
+            selection = item.currentMediaSelection
+        } label: {
+            HStack {
+                Text(label).lineLimit(1)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
+        .buttonStyle(ChoiceStyle(selected: selected, accent: .white))
+    }
+}
+
+@MainActor
+private struct EpisodeMenu: View {
+    @EnvironmentObject var cue: Cue
+    let request: PlayRequest
+    let select: (WatchEpisode) -> Void
+    @State private var seasons: [SeasonInfo] = []
+    @State private var season: Int?
+    @State private var episodes: [WatchEpisode] = []
+    @State private var message = ""
+    @State private var retry = 0
+    private var number: Int { season ?? request.season }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(seasons, id: \.number) { s in
+                        Button(s.name.isEmpty ? "Season \(s.number)" : s.name) {
+                            guard s.number != number else { return }
+                            episodes = []
+                            message = ""
+                            season = s.number
+                        }
+                        .buttonStyle(ChoiceStyle(selected: s.number == number, accent: .white))
+                    }
+                }
+                .padding(12)
+            }
+            .frame(height: 94)
+            .focusSection()
+            if !message.isEmpty {
+                Text(message).font(.system(size: 28))
+                Button("Retry") { retry += 1 }.buttonStyle(PillStyle())
+            } else if episodes.isEmpty {
+                ProgressView()
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 44) {
+                            ForEach(episodes) { episode in
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text(episode.season == request.season && episode.episode == request.episode
+                                         ? "NOW PLAYING" : "EPISODE \(episode.episode)")
+                                        .font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.8))
+                                    EpisodeCard(episode: episode) {
+                                        guard episode.aired != false, episode.season == number else { return }
+                                        select(episode)
+                                    }
+                                    .disabled(episode.aired == false)
+                                }
+                                .id(episode.id)
+                            }
+                        }
+                        .padding(.horizontal, 26).padding(.vertical, 14)
+                    }
+                    .onAppear {
+                        if number == request.season {
+                            proxy.scrollTo("\(number)-\(request.episode)", anchor: .center)
+                        }
+                    }
+                }
+                .focusSection()
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 614)
+        .task {
+            let fetched = try? await cue.title("tv", request.tmdbId)
+            guard !Task.isCancelled else { return }
+            seasons = fetched?.seasons ?? []
+            if !seasons.contains(where: { $0.number == request.season }) {
+                seasons.append(SeasonInfo(number: request.season, name: "Season \(request.season)", episodes: 0))
+            }
+        }
+        .task(id: "\(number)-\(retry)") {
+            let requested = number
+            message = ""
+            do {
+                let list = try await cue.season(request.tmdbId, requested)
+                guard !Task.isCancelled, number == requested else { return }
+                episodes = list.filter { $0.season == requested }
+                if episodes.isEmpty { message = "No episodes available for this season." }
+            } catch {
+                if !Task.isCancelled, number == requested { message = "Couldn’t load this season." }
+            }
+        }
+    }
+}

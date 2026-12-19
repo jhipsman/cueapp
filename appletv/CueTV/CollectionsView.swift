@@ -185,7 +185,6 @@ struct CollectionsView: View {
 @MainActor
 struct ServiceBrowseView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let service: BrowseHomeData.Service
     @State private var page: BrowseServiceData?
     @State private var problem = ""
@@ -196,7 +195,7 @@ struct ServiceBrowseView: View {
                 Text(service.name).font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4).padding(.top, 30)
                 if let page {
                     ForEach(page.rows) { r in
-                        CardRow(title: r.title, items: r.items) { c in openCard(c, cue: cue, nav: nav) }
+                        CardRow(title: r.title, items: r.items)
                     }
                 } else {
                     Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary).padding(.leading, Look.gutter + 4)
@@ -213,7 +212,6 @@ struct ServiceBrowseView: View {
 @MainActor
 struct BrowseGridView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let title: String
     let blurb: String
     let path: String
@@ -228,7 +226,7 @@ struct BrowseGridView: View {
                 if let items {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
-                            PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                            PosterCard(card: c)
                         }
                     }
                     .padding(.top, 30)

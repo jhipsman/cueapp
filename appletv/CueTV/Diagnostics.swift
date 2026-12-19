@@ -10,9 +10,12 @@ import CryptoKit
 // Only fixed codes cross the network. Never accept a title, URL, key value,
 // accessibility label, exception message or other arbitrary string.
 enum CueEvent: String {
+    case playerAction, playerScrub, playerMenu, playerOverlap
     case up, down, left, right, select, menu, focus, rail, content, pick, enter
     case search, home, movies, shows, live, sports, browse, profile, push, back
     case askFocus, askOpen, settingsEnter, playing, stalled, failed, gap, beat, paused
+    case wideFocus, posterFocus, posterPressed, titleOpen, titleReady, titleError, posterOverlap
+    case playFocus, listFocus, infoFocus, channelFocus, playAction, listAction, infoAction, channelAction
     case searchOverlap, settingsOverlap, ignoredSelect, bannerOverlap, liveOverlap, titleOverlap, askOverlap, narrow, blocked
 }
 
@@ -20,6 +23,8 @@ enum CueRegion: Int {
     case banner, facts, synopsis, liveTitle, liveTime, liveDetail
     case titleLogo, titleFacts, titleText, askTitle, askHint
     case askButton, queryBox, sections, options
+    case posterImage, posterTitle, posterEpisode
+    case playerTitle, playerEpisode, playerTime, playerActions, playerHint
 
     var warning: CueEvent {
         switch self {
@@ -29,6 +34,8 @@ enum CueRegion: Int {
         case .askTitle, .askHint: return .askOverlap
         case .askButton, .queryBox: return .searchOverlap
         case .sections, .options: return .settingsOverlap
+        case .posterImage, .posterTitle, .posterEpisode: return .posterOverlap
+        case .playerTitle, .playerEpisode, .playerTime, .playerActions, .playerHint: return .playerOverlap
         }
     }
 }
@@ -55,10 +62,14 @@ extension CueRegion {
 #if !FRAME_TEST
 extension View {
     @MainActor @ViewBuilder
-    func traceFrame(_ region: CueRegion) -> some View {
+    func traceFrame(_ region: CueRegion, when visible: Bool = true) -> some View {
         #if DEBUG
         if CueTrace.enabled {
-            background(TraceBox(region: region).allowsHitTesting(false).accessibilityHidden(true))
+            // Insert only the measurement view when a poster gains focus.
+            // Switching the content branch here would recreate the artwork.
+            background {
+                if visible { TraceBox(region: region).allowsHitTesting(false).accessibilityHidden(true) }
+            }
         } else { self }
         #else
         self

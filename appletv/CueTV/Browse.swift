@@ -7,14 +7,6 @@ final class Nav: ObservableObject {
     @Published var path = NavigationPath()
 }
 
-// Opening a card opens its page, Continue Watching and new episodes too:
-// Resume (or Play) is there, with the episodes, so nothing starts by
-// surprise.
-@MainActor
-func openCard(_ card: WatchCard, cue: Cue, nav: Nav) {
-    nav.path.append(card)
-}
-
 // A tab's own navigation: its page, and titles opened from it.
 @MainActor
 struct BrowseStack<Content: View>: View {
@@ -38,6 +30,7 @@ struct BrowseStack<Content: View>: View {
 // More Info under it, and the rows sliding up beneath.
 @MainActor
 struct HomeView: View {
+    @AppStorage("showReleaseReminders") private var showReleases = true
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var catalog: HomeCatalog
     @Environment(\.scenePhase) private var phase
@@ -47,7 +40,7 @@ struct HomeView: View {
     var body: some View {
         Group {
             if let home = catalog.home {
-                let rows = home.visibleRows(only: only)
+                let rows = home.visibleRows(only: only, showReleases: showReleases)
                 let featured = home.featured(only: only, in: rows)
                 if !rows.isEmpty || featured != nil {
                     HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true)
@@ -89,7 +82,6 @@ struct HomeView: View {
 private struct HomeShelves: View {
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var catalog: HomeCatalog
-    @EnvironmentObject var nav: Nav
     @Environment(\.setBackdrop) private var setBackdrop
     let only: String?
     let rows: [WatchRow]
@@ -122,9 +114,8 @@ private struct HomeShelves: View {
                     }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                         let wide = r.key == "continue" || r.key == "new-episodes"
-                        CardRow(title: r.title, items: r.items, wide: wide, removable: wide) { c in
-                            openCard(c, cue: cue, nav: nav)
-                        }
+                        CardRow(title: r.title, items: r.items, wide: wide, removable: wide,
+                                releaseReminder: r.key == "out-now")
                         if only == nil && i == 0 { OnNowRow() }
                     }
                     if catalog.problem != nil {
@@ -210,7 +201,7 @@ struct FeaturedActions: View {
 
     var body: some View {
         HStack(spacing: 24) {
-            Button { play() } label: {
+            Button { CueTrace.note(.playAction); play() } label: {
                 Label(card.resumes || (info?.resumePosition ?? 0) > 0 || info?.resumeEpisode != nil ? "Resume" : "Play",
                       systemImage: "play.fill")
             }
@@ -219,6 +210,7 @@ struct FeaturedActions: View {
             .accessibilityIdentifier("featured.play.\(card.kind)")
             Button {
                 guard !editingList else { return }
+                CueTrace.note(.listAction)
                 let want = !inList
                 editingList = true
                 Task {
@@ -239,7 +231,7 @@ struct FeaturedActions: View {
             .focused($focused, equals: 1)
             .accessibilityIdentifier("featured.list")
             .disabled(info == nil)
-            Button("More Info") { nav.path.append(card) }
+            Button("More Info") { CueTrace.note(.infoAction); nav.path.append(card) }
                 .buttonStyle(PillStyle())
                 .focused($focused, equals: 2)
                 .accessibilityIdentifier("featured.info")
@@ -247,7 +239,11 @@ struct FeaturedActions: View {
         .padding(.leading, Look.gutter)
         .padding(.vertical, 16)
         .focusSection()
-        .onChange(of: focused) { if focused != nil { onFocus() } }
+        .onChange(of: focused) { _, control in
+            guard let control else { return }
+            CueTrace.note(control == 0 ? .playFocus : control == 1 ? .listFocus : .infoFocus)
+            onFocus()
+        }
         .task(id: entry) {
             guard let entry, handledEntry != entry else { return }
             handledEntry = entry
@@ -281,6 +277,7 @@ struct FeaturedActions: View {
 struct OnNowRow: View {
     @EnvironmentObject var cue: Cue
     @State private var channels: [Channel] = []
+    @FocusState private var focusedChannel: String?
     @State private var playing: Channel?
 
     var body: some View {
@@ -294,7 +291,8 @@ struct OnNowRow: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 30) {
                             ForEach(channels) { ch in
-                                Button { playing = ch } label: { OnNowCard(channel: ch) }
+                                Button { CueTrace.note(.channelAction); playing = ch } label: { OnNowCard(channel: ch) }
+                                    .focused($focusedChannel, equals: ch.id)
                                     .buttonStyle(LiftStyle(scale: 1.06))
                             }
                         }
@@ -310,6 +308,9 @@ struct OnNowRow: View {
         .task {
             guard channels.isEmpty, let live = try? await cue.channels(), live.configured, !Task.isCancelled else { return }
             channels = live.onNow
+        }
+        .onChange(of: focusedChannel) { _, id in
+            if id != nil { CueTrace.note(.channelFocus) }
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -368,7 +369,6 @@ struct MetaLine: View {
 @MainActor
 struct SearchView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var query = ""
     @State private var results: [WatchCard] = []
     @State private var loadedTerm: String?
@@ -413,7 +413,7 @@ struct SearchView: View {
                 } else if term.count >= 2 && results.isEmpty {
                     Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
                 }
-                PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
+                PosterGrid(items: results)
             }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
@@ -448,7 +448,6 @@ struct SearchView: View {
 @MainActor
 struct MyListView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var items: [WatchCard]?
 
     var body: some View {
@@ -461,7 +460,7 @@ struct MyListView: View {
                     .foregroundStyle(.secondary)
                     .padding(80)
             } else if let items {
-                PosterGrid(items: items) { openCard($0, cue: cue, nav: nav) }
+                PosterGrid(items: items)
             } else {
                 LoadingMark().padding(80)
             }
@@ -479,12 +478,11 @@ struct MyListView: View {
 @MainActor
 struct PosterGrid: View {
     let items: [WatchCard]
-    var onOpen: (WatchCard) -> Void
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
             ForEach(items) { c in
-                PosterCard(card: c, onOpen: onOpen)
+                PosterCard(card: c)
             }
         }
         .padding(.horizontal, Look.gutter)

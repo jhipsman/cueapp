@@ -75,7 +75,7 @@ struct AskView: View {
             .padding(.horizontal, Look.gutter)
             .padding(.top, 30)
             if let a = answer, !a.cards.isEmpty {
-                CardRow(title: a.heading ?? "For you", items: a.cards) { openCard($0, cue: cue, nav: nav) }
+                CardRow(title: a.heading ?? "For you", items: a.cards)
                     .padding(.top, 20)
                     .transition(.opacity)
             }
@@ -137,7 +137,7 @@ struct AskView: View {
                 // "Play X" or "Open X": its page (Play is there; nothing starts by surprise).
                 if let t = a.play ?? a.open {
                     let card = a.cards.first { $0.kind == t.kind && $0.tmdbId == t.tmdbId }
-                    if let card { openCard(card, cue: cue, nav: nav) }
+                    if let card { nav.path.append(card) }
                 }
             } catch {
                 guard !Task.isCancelled, identity == cue.sessionID else { return }

@@ -171,14 +171,26 @@ struct WatchHome: Decodable {
 
     // Each snapshot replaces the previous one. Keep IDs stable within a
     // strip, and allow the same movie to appear on different shelves.
-    func visibleRows(only: String?) -> [WatchRow] {
+    func visibleRows(only: String?, showReleases: Bool = true) -> [WatchRow] {
         var keys = Set<String>()
         return rows.compactMap { row in
+            guard showReleases || row.key != "out-now" else { return nil }
             var seen = Set<String>()
             let items = row.items.filter { (only == nil || $0.kind == only) && seen.insert($0.id).inserted }
             guard !items.isEmpty, keys.insert(row.key).inserted else { return nil }
             return WatchRow(key: row.key, title: row.title, items: items)
         }
+    }
+
+    // Apply an acknowledged dismissal immediately, even if the subsequent
+    // catalog refresh is slow. A title can still belong to several shelves.
+    func dismissingRelease(_ kind: String, _ id: Int) -> WatchHome {
+        let remaining = rows.compactMap { row -> WatchRow? in
+            guard row.key == "out-now" else { return row }
+            let kept = row.items.filter { $0.kind != kind || $0.tmdbId != id }
+            return kept.isEmpty ? nil : WatchRow(key: row.key, title: row.title, items: kept)
+        }
+        return WatchHome(hero: hero, rows: remaining, partial: partial)
     }
 
     func featured(only: String?, in visible: [WatchRow]) -> WatchCard? {

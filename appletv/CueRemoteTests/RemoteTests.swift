@@ -15,8 +15,15 @@ final class RemoteTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
         let remote = XCUIRemote.shared
-        func expectFocus(_ id: String, line: UInt = #line) {
-            let element = app.buttons[id].firstMatch
+        func expectFocus(_ id: String, label: String? = nil, line: UInt = #line) {
+            let element: XCUIElement
+            if let label {
+                // The same fixture title can occur in more than one row.
+                element = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", id, label)).firstMatch
+            } else {
+                element = app.buttons[id].firstMatch
+            }
             let focused = NSPredicate { _, _ in element.exists && element.hasFocus }
             let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
             if outcome != .completed {
@@ -25,7 +32,23 @@ final class RemoteTests: XCTestCase {
             }
         }
 
+        func openAndReturn(_ id: String, _ label: String) {
+            expectFocus(id, label: label)
+            remote.press(.select)
+            expectFocus("title.play")
+            remote.press(.menu)
+            expectFocus(id, label: label)
+        }
+
         XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
+        if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
+        expectFocus("rail.Home")
+        remote.press(.select)
+        expectFocus("featured.play.movie")
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.right)
+        openAndReturn("poster.wide", "Signal Fire")
         remote.press(.menu)
         expectFocus("rail.Home")
         remote.press(.down)
@@ -42,6 +65,18 @@ final class RemoteTests: XCTestCase {
         expectFocus("title.play")
         remote.press(.menu)
         expectFocus("featured.info")
+        remote.press(.left)
+        expectFocus("featured.list")
+        remote.press(.left)
+        expectFocus("featured.play.tv")
+        remote.press(.down)
+        openAndReturn("poster.wide", "Paper Moons")
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Quiet Hours")
+        remote.press(.down)
+        expectFocus("poster.standard", label: "Northbound")
+        remote.press(.right)
+        openAndReturn("poster.standard", "Copper Sky")
         remote.press(.menu)
         expectFocus("rail.Shows")
         remote.press(.up)
@@ -72,6 +107,59 @@ final class RemoteTests: XCTestCase {
         expectFocus("settings.playback")
         remote.press(.select)
         expectFocus("settings.subtitles")
+        for _ in 0..<3 { remote.press(.down) }
+        expectFocus("settings.releases")
+        #endif
+    }
+
+    @MainActor
+    func testPlayerRemoteAndSubtitles() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The video fixture is simulator-only.")
+        #else
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-server", "http://127.0.0.1:8899", "-profileToken", "shots",
+                               "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        func expect(_ name: String, line: UInt = #line) {
+            let button = app.buttons[name].firstMatch
+            let focused = NSPredicate { _, _ in button.exists && button.hasFocus }
+            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: button)], timeout: 10)
+            XCTAssertEqual(result, .completed, "Expected focus on " + name, line: line)
+        }
+        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
+        if app.buttons["rail.Home"].hasFocus { remote.press(.select) }
+        expect("featured.play.movie")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        remote.press(.playPause)
+        expect("player.play")
+        remote.press(.up)
+        expect("player.timeline")
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["Select to jump   ·   Back to cancel"].waitForExistence(timeout: 3))
+        remote.press(.menu)
+        expect("player.timeline")
+        remote.press(.right)
+        remote.press(.select)
+        expect("player.timeline")
+        remote.press(.down)
+        expect("player.play")
+        for control in ["rewind", "forward", "start", "tracks"] {
+            remote.press(.right)
+            expect("player." + control)
+        }
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["player.done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Subtitles"].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expect("player.tracks")
+        remote.press(.menu)
+        remote.press(.menu)
+        expect("featured.play.movie")
         #endif
     }
 }

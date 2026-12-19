@@ -8,7 +8,6 @@ import SwiftUI
 @MainActor
 struct TopTenView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var kind = "all"
     @State private var page: TopPage?
     @State private var problem = ""
@@ -35,7 +34,7 @@ struct TopTenView: View {
                                         .foregroundStyle(.white.opacity(0.18))
                                         .fixedSize()
                                         .offset(y: 30)
-                                    PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                                    PosterCard(card: c)
                                 }
                             }
                         }
@@ -67,7 +66,6 @@ struct TopTenView: View {
 @MainActor
 struct ComingSoonView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var items: [WatchCard]?
     @State private var problem = ""
 
@@ -81,7 +79,7 @@ struct ComingSoonView: View {
                 } else if let items {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
-                            PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                            PosterCard(card: c)
                         }
                     }
                     .padding(.top, 30)
@@ -155,7 +153,6 @@ struct PersonPage: Decodable {
 @MainActor
 struct PersonView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let person: PersonRoute
     @State private var page: PersonPage?
     @State private var problem = ""
@@ -187,7 +184,7 @@ struct PersonView: View {
                 if let credits = page?.credits, !credits.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Known For").font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
-                        PosterGrid(items: credits) { openCard($0, cue: cue, nav: nav) }
+                        PosterGrid(items: credits)
                     }
                 } else if !problem.isEmpty {
                     Text(problem).foregroundStyle(Look.dim).padding(.leading, Look.gutter)

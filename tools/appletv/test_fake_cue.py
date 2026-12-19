@@ -90,6 +90,33 @@ class ScreenshotServerTests(unittest.TestCase):
                 self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertEqual(struct.unpack(">II", png[16:24]), size)
 
+    def test_player_fixture(self):
+        answer = self.get_json("/api/play/tmdb/tv/101/2/4?option=1&client=web")
+        self.assertEqual(answer["options"], 2)
+        with urlopen(Request(answer["url"], headers={"Range": "bytes=0-7"}), timeout=5) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.read()[4:], b"ftyp")
+        with urlopen(Request(answer["url"], method="HEAD"), timeout=5) as response:
+            self.assertEqual(response.headers["Accept-Ranges"], "bytes")
+            self.assertGreater(int(response.headers["Content-Length"]), 1000)
+        self.assertEqual(self.get_json("/api/watch/tv/101/next?season=2&episode=4")["episode"], 5)
+        self.assertEqual(self.get_json("/api/watch/skips/tv/101")["intro"]["end"], 35)
+
+    def test_remove_release_reminder(self):
+        def update(method):
+            req = Request(self.base + "/api/watch/remind/movie/102", method=method,
+                          headers={"X-Cue-Profile": "shots"})
+            with urlopen(req, timeout=5) as response:
+                self.assertEqual(json.load(response)["reminding"], method == "PUT")
+
+        self.addCleanup(update, "PUT")
+        before = self.get_json("/api/watch/movie/102")
+        self.assertTrue(before["reminding"])
+        self.assertTrue(any(row["key"] == "out-now" for row in self.get_json("/api/watch/home")["rows"]))
+        update("DELETE")
+        self.assertEqual(self.get_json("/api/watch/movie/102"), before | {"reminding": False})
+        self.assertFalse(any(row["key"] == "out-now" for row in self.get_json("/api/watch/home")["rows"]))
+
     def test_live_guide_and_sports(self):
         channels = self.get_json("/api/live/channels")["channels"]
         game = self.get_json("/api/live/sports")["big"]

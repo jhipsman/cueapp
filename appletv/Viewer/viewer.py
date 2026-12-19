@@ -20,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 CONFIG = HERE.parent / 'CueTV' / 'Local.xcconfig'
 EVENTS = set("""up down left right select menu focus rail content pick enter search home movies
 shows live sports browse profile push back askFocus askOpen settingsEnter playing stalled failed
+wideFocus posterFocus posterPressed titleOpen titleReady titleError playFocus listFocus infoFocus channelFocus playAction listAction infoAction channelAction posterOverlap
+playerAction playerScrub playerMenu playerOverlap
 gap beat paused searchOverlap settingsOverlap ignoredSelect bannerOverlap liveOverlap titleOverlap askOverlap narrow blocked""".split())
 PAGES = set("search home movies shows live sports browse profile".split())
 ORIGIN = re.compile(r'https://[a-z0-9-]+--preview\.chatgpt\.site')
@@ -62,12 +64,20 @@ def receive(body, signature):
                 continue
             if code in PAGES:
                 page = code
-            if code in ('focus', 'push', 'back', 'enter', 'rail', 'content', 'askOpen', 'settingsEnter', 'paused'):
+            if code in ('focus', 'push', 'back', 'enter', 'rail', 'content', 'askOpen', 'settingsEnter',
+                        'paused', 'playAction', 'listAction', 'infoAction', 'channelAction', 'titleOpen',
+                        'playerAction', 'playerScrub', 'playerMenu') or code.endswith('Focus'):
                 recent.clear()
             repeat = False
             if code in ('up', 'down', 'left', 'right', 'select'):
+                # One alert per burst. Count a new burst after an action,
+                # direction change or pause, even if the control keeps focus.
+                if recent and (recent[-1][1] != code or now - recent[-1][0] > 4):
+                    recent.clear()
                 recent.append((now, code))
-                repeat = len(recent) >= 3 and now - recent[-3][0] <= 4 and recent[-3][1] == recent[-2][1] == code
+                if len(recent) == 3 and now - recent[0][0] > 4:
+                    recent.popleft()
+                repeat = len(recent) == 3
             for event in ([code, 'repeat'] if repeat else [code]):
                 serial += 1
                 rows.append([serial, now, page, event])

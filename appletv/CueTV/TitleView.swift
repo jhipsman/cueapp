@@ -28,6 +28,7 @@ struct TitleView: View {
     @State private var inList = false
     @State private var thumb = ""
     @State private var reminding = false
+    @State private var updatingReminder = false
     @State private var caption = ""
 
     var body: some View {
@@ -56,7 +57,7 @@ struct TitleView: View {
                             castRow(people)
                         }
                         if let more = t.more, !more.isEmpty {
-                            CardRow(title: "More Like This", items: Array(more.prefix(18))) { openCard($0, cue: cue, nav: nav) }
+                            CardRow(title: "More Like This", items: Array(more.prefix(18)))
                         }
                     }
                     .padding(.bottom, 120)
@@ -75,6 +76,7 @@ struct TitleView: View {
         }
         .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: title == nil)
+        .onAppear { CueTrace.note(.titleOpen) }
         .onChange(of: title != nil) { _, available in
             if available { primaryFocused = true }
         }
@@ -112,12 +114,7 @@ struct TitleView: View {
             HStack(spacing: 24) {
                 if t.notOut?.isEmpty == false {
                     // Not out to stream yet: nothing to play, so be told when it is.
-                    Button {
-                        Task {
-                            let on = !reminding
-                            if (try? await cue.setRemind(t.kind, t.tmdbId, on)) != nil { reminding = on }
-                        }
-                    } label: {
+                    Button { changeReminder(t, on: !reminding) } label: {
                         Label(reminding ? "Reminding You" : "Remind Me", systemImage: reminding ? "bell.fill" : "bell")
                     }
                     .buttonStyle(PillStyle(primary: true))
@@ -127,6 +124,13 @@ struct TitleView: View {
                         .buttonStyle(PillStyle(primary: true))
                         .focused($primaryFocused)
                         .accessibilityIdentifier("title.play")
+                    if reminding {
+                        Button { changeReminder(t, on: false) } label: {
+                            Label("Dismiss Reminder", systemImage: "bell.slash")
+                        }
+                        .buttonStyle(PillStyle())
+                        .accessibilityIdentifier("title.dismissReminder")
+                    }
                 }
                 round(inList ? "In My List" : "Add to My List", inList ? "checkmark" : "plus", on: inList) {
                     Task {
@@ -143,6 +147,18 @@ struct TitleView: View {
                 .frame(height: 28).padding(.top, 14).padding(.leading, 8)
         }
         .padding(.leading, Look.gutter + 4)
+    }
+
+    private func changeReminder(_ t: WatchTitle, on: Bool) {
+        guard !updatingReminder else { return }
+        updatingReminder = true
+        Task { [session = cue.sessionID] in
+            defer { updatingReminder = false }
+            if await cue.setRemind(t.kind, t.tmdbId, on, session: session), session == cue.sessionID {
+                reminding = on
+                if !on { primaryFocused = true }
+            }
+        }
     }
 
     private func round(_ label: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -264,6 +280,7 @@ struct TitleView: View {
             let t = try await cue.title(kind, tmdbId)
             guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session,
                   revision == cue.playbackChanges else { return }
+            if title == nil { CueTrace.note(.titleReady) }
             title = t
             loadedRevision = revision
             inList = t.inList ?? false
@@ -278,7 +295,7 @@ struct TitleView: View {
             }
         } catch {
             guard !Task.isCancelled, cue.stage == .ready, cue.sessionID == session else { return }
-            if title == nil { problem = error.localizedDescription }
+            if title == nil { CueTrace.note(.titleError); problem = error.localizedDescription }
             else { cue.say("Couldn’t refresh the resume position.") }
         }
     }

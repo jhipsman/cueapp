@@ -50,6 +50,16 @@ class ReceiverTests(unittest.TestCase):
             self.assertTrue(viewer.receive(*self.signed('focus ' * 80)))
         self.assertEqual(len(viewer.rows), 500)
 
+    def test_one_warning_per_unanswered_burst(self):
+        for events in ['shows wideFocus select posterPressed select select select select',
+                       'right focus posterFocus select push titleOpen titleReady back',
+                       'home focus down focus posterFocus select select select',
+                       'left playerScrub left playerScrub left playerScrub select playerMenu',
+                       'playFocus select playAction select playAction select playAction']:
+            self.assertTrue(viewer.receive(*self.signed(events)))
+        self.assertEqual([r[2] for r in viewer.rows if r[3] == 'repeat'], ['shows', 'home'])
+        self.assertTrue(bridge.valid(viewer.snapshot()))
+
     def test_preview_origin(self):
         self.assertTrue(viewer.ORIGIN.fullmatch("https://test--3000--preview.chatgpt.site"))
         self.assertFalse(viewer.ORIGIN.fullmatch("https://test--3000--preview.chatgpt.site.example.org"))

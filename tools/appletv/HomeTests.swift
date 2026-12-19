@@ -13,6 +13,7 @@ struct HomeTests {
 
     @MainActor
     static func main() async throws {
+        checkPlayer()
         let card = #"{"kind":"movie","title":"Café 🎞","tmdbId":10,"backdropUrl":"/image"}"#
         let show = #"{"kind":"tv","title":"Series","tmdbId":2,"backdropUrl":"/image"}"#
         let quiet = #"{"kind":"movie","title":"Private","tmdbId":99,"backdropUrl":"/image","quiet":true}"#
@@ -36,6 +37,20 @@ struct HomeTests {
         precondition(home.featured(only: "tv", in: shows)?.tmdbId == 2)
         let movies = home.visibleRows(only: "movie")
         precondition(movies.count == 1 && movies[0].items.count == 3)
+        let releases = WatchHome(hero: nil, rows: [
+            WatchRow(key: "out-now", title: "Out now", items: movies[0].items), movies[0]
+        ], partial: false)
+        precondition(releases.visibleRows(only: nil).count == 2)
+        for kind in [nil, "movie"] as [String?] {
+            let hidden = releases.visibleRows(only: kind, showReleases: false)
+            precondition(hidden.count == 1 && hidden[0].key == "list" && hidden[0].items == movies[0].items)
+        }
+        let dismissed = releases.dismissingRelease("movie", 10)
+        precondition(dismissed.rows[0].items.map(\.tmdbId) == [99, 100])
+        precondition(dismissed.rows[1].items == movies[0].items)
+        precondition(dismissed.dismissingRelease("tv", 99).rows[0].items.count == 2)
+        let cleared = dismissed.dismissingRelease("movie", 99).dismissingRelease("movie", 100)
+        precondition(cleared.rows.map(\.key) == ["list"])
         let legacy = try await HomeStream.read(lines(["{", "\"hero\":" + quiet + ",", "\"rows\":[" + row + "]", "}"]),
                                                streaming: false) { _ in preconditionFailure() }
         precondition(legacy.featured(only: nil, in: legacy.rows)?.tmdbId == 10)
@@ -82,4 +97,31 @@ struct HomeTests {
         precondition(listing.onNow.map(\.num) == [2, 4, 1])
         print("Movie resume, season zero and visible favorite order passed")
     }
+}
+
+private func checkPlayer() {
+    let skips = Skips(intro: Segment(start: 40, end: 80), recap: Segment(start: 0, end: 40),
+                      creditsStart: 1300, creditsFromEnd: 30)
+    let timeline = PlayerTimeline(position: 45, duration: 1400, offset: 42)
+    precondition(timeline.prompt(skips) == .init(label: "Skip Intro", end: 80))
+    precondition(timeline.credits(skips) == 1300)
+    precondition(timeline.credits(nil) == 1360)
+    precondition(timeline.itemTime(80) == 38 && timeline.itemTime(41) == nil)
+    precondition(timeline.itemTime(42) == 0 && timeline.target(-5) == 0 && timeline.target(1800) == 1399)
+    precondition(PlayerTimeline(position: 0, duration: 100).prompt(skips)?.label == "Skip Recap")
+    precondition(PlayerTimeline(position: 79, duration: 100).prompt(skips) == nil)
+    precondition(PlayerTimeline(position: 100, duration: 100).credits(skips) == 70)
+    precondition(PlayerTimeline(position: 0, duration: 20).credits(nil) == 18)
+    let unknown = PlayerTimeline(position: .nan, duration: .infinity)
+    precondition(unknown.credits(nil) == nil && unknown.fraction == 0 && unknown.position == 0)
+    precondition(PlayerTimeline.time(3665) == "1:01:05" && PlayerTimeline.time(65.9) == "1:05")
+    var countdown = NextCountdown()
+    countdown.tick(at: 0, running: true)
+    countdown.tick(at: 1, running: true)
+    countdown.tick(at: 2, running: false)
+    countdown.tick(at: 190, running: true)
+    precondition(countdown.remaining == 19)
+    for i in 191...212 { countdown.tick(at: Double(i), running: true) }
+    precondition(countdown.remaining == 0)
+    print("Title and HLS time, skip prompts, credits and autoplay countdown passed")
 }

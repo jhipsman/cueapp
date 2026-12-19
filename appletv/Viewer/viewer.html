@@ -15,7 +15,8 @@ button,input,code{font:inherit;background:#eee;border:none;border-radius:8px;pad
 <script>
 const $=s=>document.querySelector(s),local=location.hostname==='127.0.0.1'
 $('#local').hidden=!local;$('#cloud').hidden=local
-const labels={searchOverlap:'Search controls overlap',settingsOverlap:'Settings columns overlap',ignoredSelect:'Select without a menu action',gap:'Main thread delay',repeat:'Repeated input without focus change',blocked:'Menu entry delayed',failed:'Playback failed',stalled:'Playback waiting ≥6s',narrow:'Unusually small text area',bannerOverlap:'Home banner overlap',titleOverlap:'Title header overlap',liveOverlap:'Live guide overlap',askOverlap:'Ask Cue overlap'}
+const actions={playerAction:'Player control activated',playerScrub:'Timeline moved',playerMenu:'Player menu opened',wideFocus:'Wide card focused',posterFocus:'Poster focused',posterPressed:'Card received press',titleOpen:'Details opened',titleReady:'Details loaded',playFocus:'Play focused',listFocus:'My List focused',infoFocus:'More Info focused',channelFocus:'On Now focused',playAction:'Play activated',listAction:'My List activated',infoAction:'More Info activated',channelAction:'Channel activated'}
+const labels={playerOverlap:'Player text or controls overlap',posterOverlap:'Focused card caption overlap',titleError:'Details failed to load',searchOverlap:'Search controls overlap',settingsOverlap:'Settings columns overlap',ignoredSelect:'Select without a menu action',gap:'Main thread delay',repeat:'Repeated input without focus change',blocked:'Menu entry delayed',failed:'Playback failed',stalled:'Playback waiting ≥6s',narrow:'Unusually small text area',bannerOverlap:'Home banner overlap',titleOverlap:'Title header overlap',liveOverlap:'Live guide overlap',askOverlap:'Ask Cue overlap'}
 let run=0,data={rows:[]}
 function display(d){
  data=d
@@ -25,7 +26,7 @@ function display(d){
  $('ol').replaceChildren(...d.rows.slice(-70).reverse().map(([,ts,page,event])=>{
  const li=document.createElement('li')
  if(labels[event])li.className='warn'
- for(const [tag,text] of [['time',new Date(ts*1000).toTimeString().slice(0,8)],['span',page],['b',labels[event]||event]]){
+ for(const [tag,text] of [['time',new Date(ts*1000).toTimeString().slice(0,8)],['span',page],['b',labels[event]||actions[event]||event]]){
  const el=document.createElement(tag);el.textContent=text;li.append(el)
  }return li}))
 }
