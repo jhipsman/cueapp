@@ -22,7 +22,7 @@ EVENTS = set("""up down left right select menu focus rail content pick enter sea
 shows live sports browse profile push back askFocus askOpen settingsEnter playing stalled failed
 gap beat paused searchOverlap settingsOverlap ignoredSelect bannerOverlap liveOverlap titleOverlap askOverlap narrow blocked""".split())
 PAGES = set("search home movies shows live sports browse profile".split())
-ORIGIN = re.compile(r'https://[a-z0-9-]+\.preview\.chatgpt\.site')
+ORIGIN = re.compile(r'https://[a-z0-9-]+--preview\.chatgpt\.site')
 LOCK = threading.Lock()
 SHARE = secrets.token_urlsafe(18)
 KEY = secrets.token_hex(32)

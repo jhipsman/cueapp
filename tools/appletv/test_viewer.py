@@ -49,3 +49,7 @@ class ReceiverTests(unittest.TestCase):
         for _ in range(8):
             self.assertTrue(viewer.receive(*self.signed('focus ' * 80)))
         self.assertEqual(len(viewer.rows), 500)
+
+    def test_preview_origin(self):
+        self.assertTrue(viewer.ORIGIN.fullmatch("https://test--3000--preview.chatgpt.site"))
+        self.assertFalse(viewer.ORIGIN.fullmatch("https://test--3000--preview.chatgpt.site.example.org"))
