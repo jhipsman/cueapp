@@ -1,0 +1,174 @@
+{
+  "desktop": [
+    {
+      "step": "home",
+      "start": 0,
+      "end": 3.154,
+      "url": "/watch"
+    },
+    {
+      "step": "close-the-tour",
+      "start": 3.154,
+      "end": 5.091,
+      "url": "/watch"
+    },
+    {
+      "step": "movies",
+      "start": 5.091,
+      "end": 7.006,
+      "url": "/watch/movies"
+    },
+    {
+      "step": "shows",
+      "start": 7.006,
+      "end": 8.989,
+      "url": "/watch/shows"
+    },
+    {
+      "step": "open-a-title",
+      "start": 8.989,
+      "end": 10.913,
+      "url": "/watch/tv/10500"
+    },
+    {
+      "step": "back",
+      "start": 10.913,
+      "end": 12.763,
+      "url": "/watch/shows"
+    },
+    {
+      "step": "live-tv",
+      "start": 12.763,
+      "end": 14.627,
+      "url": "/watch/live"
+    },
+    {
+      "step": "browse",
+      "start": 14.627,
+      "end": 16.463,
+      "url": "/watch/browse"
+    },
+    {
+      "step": "a-service",
+      "start": 16.463,
+      "end": 18.231,
+      "url": "/watch/browse/service/netflix"
+    },
+    {
+      "step": "my-list",
+      "start": 18.231,
+      "end": 19.923,
+      "url": "/watch/list"
+    },
+    {
+      "step": "search",
+      "start": 19.923,
+      "end": 21.711,
+      "url": "/watch/search"
+    },
+    {
+      "step": "ask-cue",
+      "start": 21.711,
+      "end": 23.414,
+      "url": "/watch/ask"
+    },
+    {
+      "step": "settings",
+      "start": 23.414,
+      "end": 25.087,
+      "url": "/watch/settings/playback"
+    },
+    {
+      "step": "open-a-menu",
+      "start": 25.087,
+      "end": 26.856,
+      "url": "/watch/settings/playback"
+    }
+  ],
+  "phone": [
+    {
+      "step": "home",
+      "start": 0,
+      "end": 2.881,
+      "url": "/watch"
+    },
+    {
+      "step": "close-the-tour",
+      "start": 2.881,
+      "end": 4.598,
+      "url": "/watch"
+    },
+    {
+      "step": "movies",
+      "start": 4.598,
+      "end": 6.317,
+      "url": "/watch/movies"
+    },
+    {
+      "step": "shows",
+      "start": 6.317,
+      "end": 8.053,
+      "url": "/watch/shows"
+    },
+    {
+      "step": "open-a-title",
+      "start": 8.053,
+      "end": 9.769,
+      "url": "/watch/tv/10500"
+    },
+    {
+      "step": "back",
+      "start": 9.769,
+      "end": 11.483,
+      "url": "/watch/shows"
+    },
+    {
+      "step": "live-tv",
+      "start": 11.483,
+      "end": 13.142,
+      "url": "/watch/live"
+    },
+    {
+      "step": "browse",
+      "start": 13.142,
+      "end": 14.852,
+      "url": "/watch/browse"
+    },
+    {
+      "step": "a-service",
+      "start": 14.852,
+      "end": 16.528,
+      "url": "/watch/browse/service/netflix"
+    },
+    {
+      "step": "my-list",
+      "start": 16.528,
+      "end": 18.2,
+      "url": "/watch/list"
+    },
+    {
+      "step": "search",
+      "start": 18.2,
+      "end": 19.894,
+      "url": "/watch/search"
+    },
+    {
+      "step": "ask-cue",
+      "start": 19.894,
+      "end": 21.562,
+      "url": "/watch/ask"
+    },
+    {
+      "step": "settings",
+      "start": 21.562,
+      "end": 23.209,
+      "url": "/watch/settings/playback"
+    },
+    {
+      "step": "open-a-menu",
+      "start": 23.209,
+      "end": 24.893,
+      "url": "/watch/settings/playback"
+    }
+  ]
+}

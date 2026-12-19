@@ -1,0 +1,227 @@
+{
+  "commit": "9bacc38a291d65736a71881a90e714da58f4afce",
+  "overallJankyPct": 100,
+  "stretches": [
+    {
+      "stretch": "home",
+      "frames": 14,
+      "janky": 14,
+      "jankyPct": 100,
+      "p50ms": 250,
+      "p90ms": 1400,
+      "p99ms": 1500,
+      "jankyPctBefore": 100,
+      "p90msBefore": 1300
+    },
+    {
+      "stretch": "side-menu",
+      "frames": 0,
+      "janky": 0,
+      "jankyPct": 0,
+      "p50ms": 4950,
+      "p90ms": 4950,
+      "p99ms": 4950,
+      "jankyPctBefore": 0,
+      "p90msBefore": 4950
+    },
+    {
+      "stretch": "movies",
+      "frames": 10,
+      "janky": 10,
+      "jankyPct": 100,
+      "p50ms": 125,
+      "p90ms": 550,
+      "p99ms": 550,
+      "jankyPctBefore": 100,
+      "p90msBefore": 300
+    },
+    {
+      "stretch": "shows",
+      "frames": 8,
+      "janky": 8,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 300,
+      "p99ms": 300,
+      "jankyPctBefore": 100,
+      "p90msBefore": 300
+    },
+    {
+      "stretch": "live-tv",
+      "frames": 11,
+      "janky": 11,
+      "jankyPct": 100,
+      "p50ms": 250,
+      "p90ms": 450,
+      "p99ms": 600,
+      "jankyPctBefore": 100,
+      "p90msBefore": 300
+    },
+    {
+      "stretch": "browse",
+      "frames": 7,
+      "janky": 7,
+      "jankyPct": 100,
+      "p50ms": 250,
+      "p90ms": 400,
+      "p99ms": 400,
+      "jankyPctBefore": 100,
+      "p90msBefore": 300
+    },
+    {
+      "stretch": "browse-in",
+      "frames": 5,
+      "janky": 5,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 250,
+      "p99ms": 250,
+      "jankyPctBefore": 100,
+      "p90msBefore": 200
+    },
+    {
+      "stretch": "service-page",
+      "frames": 23,
+      "janky": 23,
+      "jankyPct": 100,
+      "p50ms": 129,
+      "p90ms": 150,
+      "p99ms": 200,
+      "jankyPctBefore": 100,
+      "p90msBefore": 150
+    },
+    {
+      "stretch": "title",
+      "frames": 9,
+      "janky": 9,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 400,
+      "p99ms": 400,
+      "jankyPctBefore": 100,
+      "p90msBefore": 350
+    },
+    {
+      "stretch": "back-to-browse",
+      "frames": 23,
+      "janky": 23,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 250,
+      "p99ms": 300,
+      "jankyPctBefore": 100,
+      "p90msBefore": 200
+    },
+    {
+      "stretch": "search",
+      "frames": 36,
+      "janky": 36,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 300,
+      "p99ms": 500,
+      "jankyPctBefore": 100,
+      "p90msBefore": 250
+    },
+    {
+      "stretch": "ask-cue",
+      "frames": 12,
+      "janky": 12,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 200,
+      "p99ms": 200,
+      "jankyPctBefore": 100,
+      "p90msBefore": 150
+    },
+    {
+      "stretch": "ask-cue-answer",
+      "frames": 2,
+      "janky": 2,
+      "jankyPct": 100,
+      "p50ms": 113,
+      "p90ms": 113,
+      "p99ms": 113,
+      "jankyPctBefore": 100,
+      "p90msBefore": 81
+    },
+    {
+      "stretch": "home-again",
+      "frames": 21,
+      "janky": 21,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 200,
+      "p99ms": 300,
+      "jankyPctBefore": 100,
+      "p90msBefore": 200
+    },
+    {
+      "stretch": "settings",
+      "frames": 30,
+      "janky": 30,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 250,
+      "p99ms": 300,
+      "jankyPctBefore": 100,
+      "p90msBefore": 200
+    },
+    {
+      "stretch": "settings-playback",
+      "frames": 29,
+      "janky": 29,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 200,
+      "p99ms": 250,
+      "jankyPctBefore": 100,
+      "p90msBefore": 150
+    },
+    {
+      "stretch": "settings-problems",
+      "frames": 9,
+      "janky": 9,
+      "jankyPct": 100,
+      "p50ms": 113,
+      "p90ms": 200,
+      "p99ms": 200,
+      "jankyPctBefore": 100,
+      "p90msBefore": 129
+    },
+    {
+      "stretch": "settings-about",
+      "frames": 10,
+      "janky": 10,
+      "jankyPct": 100,
+      "p50ms": 109,
+      "p90ms": 200,
+      "p99ms": 200,
+      "jankyPctBefore": 100,
+      "p90msBefore": 150
+    },
+    {
+      "stretch": "light-movies",
+      "frames": 27,
+      "janky": 27,
+      "jankyPct": 100,
+      "p50ms": 150,
+      "p90ms": 250,
+      "p99ms": 350,
+      "jankyPctBefore": 100,
+      "p90msBefore": 200
+    },
+    {
+      "stretch": "light-home",
+      "frames": 14,
+      "janky": 14,
+      "jankyPct": 100,
+      "p50ms": 125,
+      "p90ms": 200,
+      "p99ms": 250,
+      "jankyPctBefore": 100,
+      "p90msBefore": 150
+    }
+  ],
+  "worse": []
+}
