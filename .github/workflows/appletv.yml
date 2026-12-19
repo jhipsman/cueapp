@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -62,7 +62,11 @@ jobs:
       - name: Check catalog, progress, profile and fixture behavior
         run: |
           xcodebuild -version
-          sh tools/appletv/check.sh
+          sh tools/appletv/check.sh 2>&1 | tee checks.log || {
+            python3 tools/appletv/report_failure.py checks.log
+            exit 1
+          }
+        shell: bash
 
       - name: Create a disposable Apple TV 4K simulator
         run: |
@@ -76,7 +80,7 @@ jobs:
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
             -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
             build-for-testing > build.log 2>&1 || {
-            grep -E "error:|warning: .*(will be an error)" build.log | sort -u | head -60
+            python3 tools/appletv/report_failure.py build.log
             tail -40 build.log
             exit 1
           }
@@ -111,7 +115,7 @@ jobs:
           grep -E '^(progressive Home|featured title loaded)$' /tmp/fake-cue.log > "$RUNNER_TEMP/shot-events" || true
           shasum shots/*.png
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: apple-tv-screens
           path: shots/*.png
@@ -120,10 +124,14 @@ jobs:
 
       - name: Navigate with the Siri Remote in the simulator
         timeout-minutes: 5
+        shell: bash
         run: |
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
             -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
-            -parallel-testing-enabled NO test-without-building
+            -parallel-testing-enabled NO test-without-building 2>&1 | tee remote.log || {
+            python3 tools/appletv/report_failure.py remote.log
+            exit 1
+          }
 
       - name: Verify startup and all ten captures
         if: "!cancelled() && steps.capture.outcome == 'success'"
