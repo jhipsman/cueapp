@@ -46,7 +46,10 @@ on Ventura, 16.2 on Sonoma) rather than the Mac App Store.
 4. On the Apple TV: Settings > Remotes and Devices > Remote App and Devices.
    With the Mac on the same network, Xcode > Window > Devices and Simulators
    shows the Apple TV: click Pair and type the code the TV shows.
-5. Pick the Apple TV at the top of Xcode's window and press Run (▶).
+5. Choose Product > Scheme > CueTV and select your Apple TV as the destination.
+   Press Command-R to install and open Cue. In this project, Run also launches
+   Cue if Xcode happens to select CueRemoteTests. Use that scheme with
+   Command-U only for the simulator checks below.
 
 With a free Apple ID the app stops opening after 7 days: open the project
 and press Run again to renew it. To update, Integrate > Pull (or download

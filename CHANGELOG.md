@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV installation.** Xcode now includes a shared CueTV scheme. Run launches Cue even when Xcode selects CueRemoteTests.
 - **Apple TV remote.** Ask Cue stays beside the search field even with results. Vertical moves stay in the open side menu and selecting a Settings section enters its first row. An optional Debug viewer helps reproduce missed selections, text overlaps and playback stalls.
 - **Apple TV Home Screen.** Cue now includes its layered app icon and standard and wide Top Shelf artwork.
 - **Household Apple TV.** Home shows available titles while the catalog loads. Artwork loads at display size. Back returns to the active menu item and Search keeps its results when you return from a title. Leaving Ask Cue stops late answers from opening a title. Switching profiles clears personal results.
