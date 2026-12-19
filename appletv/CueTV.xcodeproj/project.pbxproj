@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CC3083E29A8F41F2B89A0112 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CC3083E29A8F41F2B89A0111 /* Assets.xcassets */; };
 		7C92A101C8E3A60F74D00A21 /* RemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C92A101C8E3A60F74D00A22 /* RemoteTests.swift */; };
 		9C759035C22B10B5754128C7 /* CueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372DA0F39CC3485F7D292076 /* CueApp.swift */; };
 		65E5BEB2E01545F228D80DCD /* Cue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6168B6A53A493AC49FD9F223 /* Cue.swift */; };
@@ -49,6 +50,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		CC3083E29A8F41F2B89A0111 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7C92A101C8E3A60F74D00A22 /* RemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueRemoteTests/RemoteTests.swift; sourceTree = "<group>"; };
 		7C92A101C8E3A60F74D00A24 /* CueRemoteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CueRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F5BF48AA40CAD7891EB709FC /* Cue.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cue.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -115,6 +117,7 @@
 		BB02FE6C4678B79B215868AF /* CueTV */ = {
 			isa = PBXGroup;
 			children = (
+				CC3083E29A8F41F2B89A0111 /* Assets.xcassets */,
 				372DA0F39CC3485F7D292076 /* CueApp.swift */,
 				6168B6A53A493AC49FD9F223 /* Cue.swift */,
 				74A5E9BA8482415525970AE5 /* Models.swift */,
@@ -226,6 +229,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CC3083E29A8F41F2B89A0112 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -357,6 +361,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CueTV/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -374,6 +379,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CueTV/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";

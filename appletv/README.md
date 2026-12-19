@@ -87,6 +87,8 @@ live, sports and person. Remove the test arguments before using a real account.
 
 ## Device checks before promotion
 
+- Return to the Apple TV Home Screen. Check the Cue mark with and without focus, then move Cue to the top row and check the Top Shelf artwork.
+
 - Launch with a saved profile, an expired PIN token and an offline server.
   Check Retry and Change Server. Verify that other profiles never see
   the previous profile's titles, reminders or search results.

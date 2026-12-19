@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV Home Screen.** Cue now includes its layered app icon and standard and wide Top Shelf artwork.
 - **Household Apple TV.** Home shows available titles while the catalog loads. Artwork loads at display size. Back returns to the active menu item and Search keeps its results when you return from a title. Leaving Ask Cue stops late answers from opening a title. Switching profiles clears personal results.
 - **Apple TV playback.** Movies resume from Home, including when reopened while progress is saving. Resume follows Up Next to the latest episode. Converted streams account for the actual video start time. Live TV retries a failed direct stream through Cue. Episode actions follow the selected season and hidden channels stay out of On Now and Multiview.
 - **Home after sign-in.** Household Watch shows eligible Continue Watching titles and the first available shelf while the rest of the catalog loads. It keeps visible titles usable if a later request stalls. The browser downloads fewer posters and waits to load management screens until you open them.
