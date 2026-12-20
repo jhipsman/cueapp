@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -33,6 +33,12 @@
 		<!-- To see whether Infuse is installed, for files Apple's player can't open. -->
 		<string>infuse</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to your home Cue server and, when enabled, the local test viewer.</string>
+	<key>CueTraceHost</key>
+	<string>$(CUE_TRACE_HOST)</string>
+	<key>CueTraceKey</key>
+	<string>$(CUE_TRACE_KEY)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- IPTV providers and a Cue at home are often plain http. -->

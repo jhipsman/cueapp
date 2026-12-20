@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # to publish the APK as a release
+  contents: read
 
 concurrency:
   group: tv-app-${{ github.ref }}
@@ -51,45 +51,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cue-tv
-          path: cue-tv.apk
+          path: |
+            cue-tv.apk
+            cue-tv.version
 
       - uses: actions/upload-artifact@v4
         with:
           name: cue-home
-          path: cue-home.apk
-
-      - name: Publish as the tv-latest release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: tv-latest
-          name: Cue for TV (latest)
-          body: |
-            The latest build of Cue for Fire TV, Google TV and Android TV (build ${{ github.run_number }}).
-            On the TV, install it with the Downloader app from http://<your Cue server>:8264/tv.apk or this release's cue-tv.apk link.
-          prerelease: true
-          make_latest: false
-          files: |
-            cue-tv.apk
-            cue-tv.version
-
-      - name: Publish as the home-latest release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: home-latest
-          name: Cue Home (latest)
-          body: |
-            The latest build of Cue Home, Cue as the home screen of a Google TV or Android TV (build ${{ github.run_number }}).
-            On the TV, install it with the Downloader app from http://<your Cue server>:8264/home.apk or this release's cue-home.apk link, then make it the home screen (android/README.md, Cue Home).
-          prerelease: true
-          make_latest: false
-          files: |
+          path: |
             cue-home.apk
             cue-home.version
 
-      # After publishing, so a lint error shows red without holding back the
-      # APK on main; on a pull request it is the check.
       - name: Lint
         working-directory: android
         run: ./gradlew --no-daemon lintTvRelease lintHomeRelease
@@ -180,3 +152,45 @@ jobs:
             walkthrough
             android/app/build/reports/androidTests
           if-no-files-found: ignore
+
+  # Publish the exact tested build only after both flavors and the remote walk pass.
+  publish:
+    needs: [build, walkthrough]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cue-tv
+      - uses: actions/download-artifact@v4
+        with:
+          name: cue-home
+      - name: Publish as the tv-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-latest
+          name: Cue for TV (latest)
+          body: |
+            The latest build of Cue for Fire TV, Google TV and Android TV (build ${{ github.run_number }}).
+            On the TV, install it with the Downloader app from http://<your Cue server>:8264/tv.apk or this release's cue-tv.apk link.
+          prerelease: true
+          make_latest: false
+          files: |
+            cue-tv.apk
+            cue-tv.version
+
+      - name: Publish as the home-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: home-latest
+          name: Cue Home (latest)
+          body: |
+            The latest build of Cue Home, Cue as the home screen of a Google TV or Android TV (build ${{ github.run_number }}).
+            On the TV, install it with the Downloader app from http://<your Cue server>:8264/home.apk or this release's cue-home.apk link, then make it the home screen (android/README.md, Cue Home).
+          prerelease: true
+          make_latest: false
+          files: |
+            cue-home.apk
+            cue-home.version

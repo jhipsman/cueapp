@@ -23,3 +23,7 @@ web/dist
 docs/
 
 website/
+
+# The standalone player and demo have separate build contexts.
+public-tv/
+public-site/

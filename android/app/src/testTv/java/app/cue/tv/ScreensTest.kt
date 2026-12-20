@@ -119,6 +119,70 @@ class ScreensTest {
     }
 
     @Test
+    fun browseBackReturnsToCardThenServiceTileBeforeRail() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        see("Streaming services")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Prime Video")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // FakeCue serves the same shelves for every service.
+        see("Netflix originals")
+        focusedOn("Paper Moons")
+        // Move beyond the initial viewport before opening the title.
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 8)
+        focusedOn("Orbit")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Add to My List")
+        compose.mainClock.advanceTimeBy(800)
+        press(KeyEvent.KEYCODE_BACK)
+        see("Netflix originals")
+        focusedOn("Orbit")
+        press(KeyEvent.KEYCODE_BACK)
+        see("Streaming services")
+        focusedOn("Prime Video")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Browse")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+    }
+
+    @Test
+    fun backOnRailGoesHomeEvenWhenAskCueIsStillVisible() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_SEARCH)
+        see("Search from your phone")
+        focusedOn("Search")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Ask Cue")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Something funny for tonight")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Ask Cue")
+        // Re-open straight away. Once the suggestion has focus the
+        // viewer must be able to move straight back to the rail.
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Something funny for tonight")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        focusedOn("Search")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        see("Continue watching")
+    }
+
+    @Test
     fun screens() {
         compose.mainClock.autoAdvance = false
         scenario = ActivityScenario.launch(HomeActivity::class.java)

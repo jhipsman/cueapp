@@ -1,7 +1,8 @@
 # Checks that Cue's Apple TV app compiles, then photographs its screens in
 # the Apple TV simulator against a stand-in server (tools/appletv/
 # fake_cue.py) and publishes them on the appletv-shots branch, where a cloud
-# review session can fetch them. It can't be signed or installed from here:
+# review session can fetch them. Development screenshots stay with their run.
+# It cannot be signed or installed from here:
 # that's done on a Mac with Xcode (see appletv/README.md).
 name: Apple TV app
 
@@ -19,60 +20,206 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # The standard Intel pool has the same tvOS runtime and stays
+    # available when hosted Arm Macs cannot acquire development jobs.
+    runs-on: ${{ github.ref == 'refs/heads/codex/cue-household' && 'macos-26-intel' || 'macos-latest' }}
     permissions:
-      contents: write # to publish the screenshots on the appletv-shots branch
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - name: Pick Xcode (the oldest 15 or later, nearest what a 2017 Mac runs)
+      - name: Match Xcode to an installed tvOS simulator
         run: |
-          ls -d /Applications/Xcode_*.app || true
-          pick=$(ls -d /Applications/Xcode_1[5-9]*.app /Applications/Xcode_2*.app 2>/dev/null | sort -V | head -1)
-          if [ -n "$pick" ]; then sudo xcode-select -s "$pick"; fi
+          # xcodebuild test needs a compatible destination. The oldest
+          # installed Xcode may have an SDK but no corresponding runtime.
+          xcrun simctl list runtimes tvOS
+          xcrun simctl list runtimes tvOS -j > "$RUNNER_TEMP/tvos.json"
+          python3 - "$RUNNER_TEMP/tvos.json" <<'PY' >> "$GITHUB_ENV"
+          import json, os, pathlib, subprocess, sys
+          with open(sys.argv[1]) as f:
+              installed = {r["version"]: r["identifier"] for r in json.load(f)["runtimes"] if r["isAvailable"]}
+          choices = [pathlib.Path("/Applications/Xcode.app"), *sorted(pathlib.Path("/Applications").glob("Xcode_*.app"), reverse=True)]
+          seen = set()
+          for xc in choices:
+              dev = xc.resolve() / "Contents/Developer"
+              if not dev.is_dir() or dev in seen:
+                  continue
+              seen.add(dev)
+              sdk = subprocess.run(["xcrun", "--sdk", "appletvsimulator", "--show-sdk-version"],
+                                   env={**os.environ, "DEVELOPER_DIR": str(dev)}, text=True, capture_output=True)
+              version = sdk.stdout.strip()
+              runtime = next((v for k,v in installed.items() if k.split(".")[:2] == version.split(".")[:2]), None)
+              if runtime:
+                  print(f"DEVELOPER_DIR={dev}")
+                  print(f"CUE_TVOS_RUNTIME={runtime}")
+                  break
+          else:
+              raise SystemExit("No installed Xcode and tvOS runtime pair found")
+          PY
+
+      - name: Check catalog, progress, profile and fixture behavior
+        run: |
           xcodebuild -version
+          sh tools/appletv/check.sh 2>&1 | tee checks.log || {
+            python3 tools/appletv/report_failure.py checks.log
+            exit 1
+          }
+        shell: bash
 
-      - name: Build for the simulator (no signing)
+      - name: Create a disposable Apple TV 4K simulator
         run: |
-          xcodebuild -project appletv/CueTV.xcodeproj -target CueTV -configuration Debug \
-            -sdk appletvsimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build-sim" build > build.log 2>&1 || {
-            grep -E "error:|warning: .*(will be an error)" build.log | sort -u | head -60
+          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if "Apple TV 4K" in x["name"]]; print(d[-1]["identifier"])')
+          udid=$(xcrun simctl create shots "$device" "$CUE_TVOS_RUNTIME")
+          echo "CUE_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+
+      - name: Build Cue and the remote tests for the simulator
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            build-for-testing > build.log 2>&1 || {
+            python3 tools/appletv/report_failure.py build.log
             tail -40 build.log
             exit 1
           }
           tail -5 build.log
 
       - name: Photograph the screens in the Apple TV simulator
+        id: capture
         run: |
           python3 tools/appletv/fake_cue.py 8899 > /tmp/fake-cue.log 2>&1 &
-          # Where Xcode put the app (it says; newer Xcodes don't use SYMROOT alone).
-          dir=$(xcodebuild -project appletv/CueTV.xcodeproj -target CueTV -configuration Debug -sdk appletvsimulator \
-            SYMROOT="$PWD/build-sim" -showBuildSettings 2>/dev/null | awk -F' = ' '/ TARGET_BUILD_DIR = /{print $2; exit}')
-          app="$dir/Cue.app"
-          [ -d "$app" ] || app=$(find build-sim appletv ~/Library/Developer/Xcode/DerivedData -name Cue.app -type d 2>/dev/null | grep -i appletvsimulator | head -1)
-          test -n "$app" && [ -d "$app" ] || { echo "No Cue.app found (Xcode said $dir)"; exit 1; }
-          echo "Installing $app"
-          runtime=$(xcrun simctl list runtimes tvOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
-          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if "Apple TV 4K" in x["name"]]; print(d[-1]["identifier"])')
-          udid=$(xcrun simctl create shots "$device" "$runtime")
-          xcrun simctl boot "$udid"
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8899/api/profiles > /dev/null
+          app="$RUNNER_TEMP/cue-sim/Build/Products/Debug-appletvsimulator/Cue.app"
+          udid="$CUE_SIMULATOR"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl install "$udid" "$app"
+          data=$(xcrun simctl get_app_container "$udid" me.cuetv.appletv data)
+          layout_log="$RUNNER_TEMP/shot-layout"
+          : > "$layout_log"
           mkdir -p shots
           for shot in home title browse top10 coming ask upnext live sports person; do
             xcrun simctl terminate "$udid" me.cuetv.appletv 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.appletv -server http://127.0.0.1:8899 \
-              -profileToken shots -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
-            sleep 10
+              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" -checkLayout YES > /dev/null
+            # A fresh simulator can take longer than a warm one to launch.
+            if [ "$shot" = home ]; then
+              for i in $(seq 1 30); do
+                grep -q '^featured title loaded$' /tmp/fake-cue.log && break
+                sleep 1
+              done
+            fi
+            sleep 6
             xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
+            case "$shot" in
+              home|title|ask|live)
+                measured=$(cat "$data/Library/Caches/CueLayout.txt" 2>/dev/null || echo missing)
+                if [ "$measured" != "$shot" ]; then
+                  echo "$shot reported $measured" >> "$layout_log"
+                fi
+                ;;
+            esac
           done
-          cp /tmp/fake-cue.log shots/server.log
-          ls -la shots
+          # Keep evidence of this launch separate from the remote test.
+          grep -E '^(progressive Home|featured title loaded)$' /tmp/fake-cue.log > "$RUNNER_TEMP/shot-events" || true
+          shasum shots/*.png
+
+      - name: Navigate with the Siri Remote in the simulator
+        # The full suite also scrolls deep shelves, switches seasons and
+        # exercises delayed responses on a single, serial tvOS simulator.
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            -resultBundlePath "$RUNNER_TEMP/Remote.xcresult" \
+            -parallel-testing-enabled NO test-without-building 2>&1 | tee remote.log || {
+            python3 tools/appletv/report_failure.py remote.log
+            exit 1
+          }
+          # A green build must include the remote walkthroughs. Report
+          # totals only, never publish a device log or result bundle.
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Remote.xcresult" > "$RUNNER_TEMP/remote.json"
+          python3 - "$RUNNER_TEMP/remote.json" <<'PY'
+          import json, pathlib, re, sys
+          results = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          tests = pathlib.Path("appletv/CueRemoteTests/RemoteTests.swift").read_text()
+          expected = len(re.findall(r"^\s*func test\w+\(\)", tests, re.MULTILINE))
+          passed = results["passedTests"]
+          total = results["totalTestCount"]
+          skipped = results["skippedTests"]
+          print(f"::notice::Siri Remote on tvOS: {passed}/{total} passed, {skipped} skipped, {expected} expected")
+          if skipped or passed != total or total < expected or expected == 0:
+              print("::error::Incomplete Siri Remote test run")
+              sys.exit(1)
+          PY
+
+      - name: Verify startup and all ten captures
+        if: "!cancelled() && steps.capture.outcome == 'success'"
+        run: |
+          grep -Fx 'progressive Home' "$RUNNER_TEMP/shot-events" || { echo "::error::Home never requested the progressive catalog"; exit 1; }
+          grep -Fx 'featured title loaded' "$RUNNER_TEMP/shot-events" || { echo "::error::Featured controls never loaded"; exit 1; }
+          unique=$(shasum shots/*.png | cut -d' ' -f1 | sort -u | wc -l)
+          echo "$unique distinct simulator screenshots"
+          test "$unique" -eq 10
+          if [ -s "$RUNNER_TEMP/shot-layout" ]; then
+            while read -r issue; do echo "::error::Simulator layout check failed. $issue"; done < "$RUNNER_TEMP/shot-layout"
+            exit 1
+          fi
+
+      - name: Build the unsigned CueTV simulator app without Debug features
+        if: github.ref == 'refs/heads/codex/cue-household'
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueTV -sdk appletvsimulator -configuration Release \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            CODE_SIGNING_ALLOWED=NO build > simulator-release.log 2>&1 || {
+            python3 tools/appletv/report_failure.py simulator-release.log
+            tail -40 simulator-release.log
+            exit 1
+          }
+          python3 - "$RUNNER_TEMP/cue-sim/Build/Products/Release-appletvsimulator/Cue.app" <<'PY'
+          import pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          if info["CFBundleIdentifier"] != "me.cuetv.appletv" or not (app / info["CFBundleExecutable"]).is_file():
+              raise SystemExit("::error::Expected the CueTV app and executable")
+          if not info.get("CFBundleVersion", "").isdigit() or not info.get("CFBundleShortVersionString", "")[:1].isdigit():
+              raise SystemExit("::error::Missing CueTV version or build")
+          print(f"::notice::CueTV {info['CFBundleShortVersionString']} (build {info['CFBundleVersion']})")
+          if not (app / "Assets.car").is_file():
+              raise SystemExit("::error::Missing the compiled Apple TV artwork")
+          if info.get("CueTraceHost") or info.get("CueTraceKey") or any(app.rglob("clock.mp4")):
+              raise SystemExit("::error::The simulator app contains a test fixture or viewer configuration")
+          PY
+
+      # Artifact storage can be unavailable even when the simulator works.
+      # Keep the captures on test failure, and run the checks before upload.
+      - name: Upload simulator screenshots
+        if: "!cancelled() && steps.capture.outcome == 'success'"
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: apple-tv-screens
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-tv-screens
+          path: shots
 
       # The screenshots as the one commit of the appletv-shots branch,
       # replaced each run.
       - name: Publish on the appletv-shots branch
-        if: github.event_name != 'pull_request'
         run: |
           cd shots
           echo "Apple TV screenshots for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}" > README.md

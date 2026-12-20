@@ -184,8 +184,9 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     }
     val countryName = l.countries.firstOrNull { it.first == place }?.second ?: "Every country"
     // Back closes the country tabs, or the search for a game, first.
-    BackHandler(enabled = picking) { picking = false }
-    BackHandler(enabled = find.isNotEmpty() && !picking) { find = "" }
+    val pageActive = LocalPageActive.current
+    BackHandler(enabled = pageActive && picking) { picking = false }
+    BackHandler(enabled = pageActive && find.isNotEmpty() && !picking) { find = "" }
 
     // The guide's two hours start at the half hour before now.
     // Tonight: the guide opens at the evening's first show.
@@ -223,7 +224,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // Held OK on a channel: its options, in a panel on the right.
     var options by remember { mutableStateOf<Channel?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    BackHandler(enabled = options != null) { options = null }
+    BackHandler(enabled = pageActive && options != null) { options = null }
     fun change(id: String, f: (Channel) -> Channel) {
         live = live?.let { it.copy(channels = it.channels.map { c -> if (c.id == id) f(c) else c }) }
         options = options?.let { o -> live?.channels?.firstOrNull { it.id == o.id } }

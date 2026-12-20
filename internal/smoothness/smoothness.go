@@ -6,6 +6,7 @@
 package smoothness
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -50,11 +51,11 @@ type Row struct {
 	P99ms    int     `json:"p99ms"`
 }
 
-// Device is one TV's screens, roughest first.
+// Device holds screens for one TV model, app and build, roughest first.
 type Device struct {
 	Device  string    `json:"device"`
 	App     string    `json:"app"`
-	Version string    `json:"version"` // of its latest report
+	Version string    `json:"version"`
 	LastAt  time.Time `json:"lastAt"`
 	Screens []Row     `json:"screens"`
 }
@@ -113,11 +114,11 @@ func (s *Store) Record(r Report) error {
 	return tx.Commit()
 }
 
-// Since is every device's screens from reports since t, each device's
-// roughest screen (most janky) first, and devices most recent first.
+// Since keeps different apps and builds separate even on the same TV model.
+// Most recent groups come first, each with its roughest screen first.
 func (s *Store) Since(t time.Time) ([]Device, error) {
 	rows, err := s.db.Query(`SELECT app, version, device, screen, frames, janky, p50_ms, p90_ms, p99_ms, at
-		FROM tv_frames WHERE at >= ? ORDER BY at`, t.UTC().Format(timeFormat))
+		FROM tv_frames WHERE at >= ?`, t.UTC().Format(timeFormat))
 	if err != nil {
 		return nil, fmt.Errorf("read frames: %w", err)
 	}
@@ -126,28 +127,29 @@ func (s *Store) Since(t time.Time) ([]Device, error) {
 		frames, janky    int
 		p50w, p90w, p99w int64 // frame-weighted sums
 	}
-	devs := map[string]*Device{}
-	accs := map[string]map[string]*acc{}
+	type group struct{ device, app, version string }
+	devs := map[group]*Device{}
+	accs := map[group]map[string]*acc{}
 	for rows.Next() {
 		var app, version, device, screen, at string
 		var frames, janky, p50, p90, p99 int
 		if err := rows.Scan(&app, &version, &device, &screen, &frames, &janky, &p50, &p90, &p99, &at); err != nil {
 			return nil, err
 		}
-		d := devs[device]
+		key := group{device, app, version}
+		d := devs[key]
 		if d == nil {
-			d = &Device{Device: device}
-			devs[device] = d
-			accs[device] = map[string]*acc{}
+			d = &Device{Device: device, App: app, Version: version}
+			devs[key] = d
+			accs[key] = map[string]*acc{}
 		}
-		d.App, d.Version = app, version
 		if when, err := time.Parse(timeFormat, at); err == nil && when.After(d.LastAt) {
 			d.LastAt = when
 		}
-		a := accs[device][screen]
+		a := accs[key][screen]
 		if a == nil {
 			a = &acc{}
-			accs[device][screen] = a
+			accs[key][screen] = a
 		}
 		a.frames += frames
 		a.janky += janky
@@ -159,8 +161,8 @@ func (s *Store) Since(t time.Time) ([]Device, error) {
 		return nil, err
 	}
 	out := make([]Device, 0, len(devs))
-	for name, d := range devs {
-		for screen, a := range accs[name] {
+	for key, d := range devs {
+		for screen, a := range accs[key] {
 			f := int64(max(a.frames, 1))
 			d.Screens = append(d.Screens, Row{
 				Screen: screen, Frames: a.frames,
@@ -176,7 +178,11 @@ func (s *Store) Since(t time.Time) ([]Device, error) {
 		})
 		out = append(out, *d)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].LastAt.After(out[j].LastAt) })
+	sort.Slice(out, func(i, j int) bool {
+		a, b := &out[i], &out[j]
+		return cmp.Or(b.LastAt.Compare(a.LastAt), cmp.Compare(a.Device, b.Device),
+			cmp.Compare(a.App, b.App), cmp.Compare(a.Version, b.Version)) < 0
+	})
 	return out, nil
 }
 
@@ -185,7 +191,8 @@ func (s *Store) Since(t time.Time) ([]Device, error) {
 func Text(devs []Device, days int, serverVersion string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Cue TV smoothness, last %d days (server %s).\n", days, serverVersion)
-	fmt.Fprintf(&b, "Per screen: frames drawn, janky %% (late frames, Android's judgement), and frame times p50/p90/p99 in ms (16 ms = 60 fps).\n")
+	b.WriteString("Grouped by TV model, app and build. Janky frames are frames Android marked late.\n")
+	b.WriteString("Frame times in ms are frame-weighted averages of each report's p50, p90 and p99 estimates.\n")
 	if len(devs) == 0 {
 		b.WriteString("\nNo reports yet.\n")
 	}

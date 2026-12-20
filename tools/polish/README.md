@@ -73,6 +73,11 @@ node tools/polish/web-walk.mjs http://localhost:8264 polish-out/web && node tool
    settling, clipping, misalignment, and phone width. Note each finding with the
    rule, the sheet and the frame number.
    **Smoothness:** read the `tv frames` line in `summary.txt` and `tv/frames.json`.
+   Require 20 or more frames in both samples and two known, different
+   commits. Check `skipped` for missing data and `compared` for coverage.
+   Use `slowUi`, `slowUploads` and `missedDeadlines` to choose what to trace.
+   Zero-frame percentiles are invalid. A missing overall rate is written as
+   null. Run `node --test tools/polish/frames.test.mjs` after parser changes.
    A stretch named "worse than last night" (at least 10 points more janky frames,
    or a 90th percentile half as long again and at least 150 ms longer) is a
    finding: say which change since last night's commit could have caused it.

@@ -141,11 +141,12 @@ class FocusMemory {
     // laid out, so it goes straight back to it (it used to land on the
     // first row while the page started again from the top).
     val page = androidx.compose.foundation.lazy.LazyListState()
+    val grid by lazy { androidx.compose.foundation.lazy.grid.LazyGridState() }
     private val rows = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
     fun row(k: String) = rows.getOrPut(k) { androidx.compose.foundation.lazy.LazyListState() }
     fun restore(fallback: String?): Boolean {
         val k = key ?: fallback ?: return false
-        return runCatching { requester(k).requestFocus() }.isSuccess
+        return runCatching { requester(k).requestFocus(FocusDirection.Enter) }.getOrDefault(false)
     }
 }
 
@@ -169,8 +170,12 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(CardCorner)
     val api = LocalApi.current
-    val ex = if (wide && api != null) rememberExtras(api, card.kind, card.tmdbId, ask = focused) else null
-    val showLogo = focused && !ex?.logo.isNullOrEmpty()
+    // Share the banner's 220 ms settling window. Holding a direction skips
+    // uncached logos on the way, while a return to a cached card is instant.
+    val logo = if (wide && focused && api != null) {
+        card.logo ?: rememberExtras(api, card.kind, card.tmdbId, settleMs = 220)?.logo
+    } else null
+    val showLogo = !logo.isNullOrEmpty()
     // Drawn above its neighbours while it's lifted.
     Column(Modifier.width(w).zIndex(if (focused) 1f else 0f)) {
         Card(
@@ -199,7 +204,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                     if (!showLogo) epCode(card.season, card.episode)?.let { Chip(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 10.dp)) }
                     if (showLogo) {
                         AsyncImage(
-                            model = ex?.logo, contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                            model = logo, contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
                             modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 14.dp)
                                 .widthIn(max = 130.dp).heightIn(max = 40.dp),
                         )

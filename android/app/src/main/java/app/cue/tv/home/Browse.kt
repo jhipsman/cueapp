@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,9 +24,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -118,7 +121,9 @@ class BrowseState {
     // had it is gone), so the menu doesn't flash open. Cleared by the main
     // screen once the page has the highlight.
     var handing by mutableStateOf(false)
-    // The open page's own memory (a new page starts on its first title).
+    // Keep the menu and open page scroll positions separate. Opening
+    // another page starts on its first title.
+    val menuMemory = FocusMemory()
     var pageMemory = FocusMemory()
         private set
 
@@ -132,6 +137,7 @@ class BrowseState {
     fun back() {
         at = null
         cameBack = true
+        handing = true
     }
 }
 
@@ -143,10 +149,11 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
     // highlight back on the menu. (Arriving from the side menu, the menu
     // doesn't take the highlight: moving down the side menu past Browse
     // mustn't pull the remote into it.)
-    BackHandler(enabled = state.at != null) { state.back() }
+    val active = LocalPageActive.current
+    BackHandler(enabled = active && state.at != null) { state.back() }
     val page = state.pageMemory
     when (val a = state.at) {
-        null -> BrowseMenu(api, takeFocus = state.cameBack, returnTo = state.openedFrom, tookFocus = { state.cameBack = false }) { state.open(it) }
+        null -> BrowseMenu(api, state.menuMemory, takeFocus = active && state.cameBack, returnTo = state.openedFrom, tookFocus = { state.cameBack = false }) { state.open(it) }
         BrowseAt.Soon -> ComingSoonScreen(api, onCard)
         BrowseAt.Top -> TopScreen(api, memory, onCard)
         BrowseAt.MyList -> MyListScreen(api, page, true, {}, onCard)
@@ -157,7 +164,7 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
 }
 
 @Composable
-private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookFocus: () -> Unit, open: (BrowseAt) -> Unit) {
+private fun BrowseMenu(api: CueApi, memory: FocusMemory, takeFocus: Boolean, returnTo: String?, tookFocus: () -> Unit, open: (BrowseAt) -> Unit) {
     var home by remember { mutableStateOf(browseCache) }
     var problem by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -171,20 +178,20 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
     // that was opened.
     val tiles = remember { mutableMapOf<String, FocusRequester>() }
     val tile = { key: String -> tiles.getOrPut(key) { FocusRequester() } }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(takeFocus) {
         if (!takeFocus) return@LaunchedEffect
         // Back here: the highlight on the tile that was opened (asked a few
         // times while the rows come in), else on the first tile.
         var landed = false
         for (i in 0 until 8) {
             delay(if (i == 0) 120L else 100L)
-            val target = returnTo?.let { tiles[it] } ?: break
-            if (runCatching { target.requestFocus() }.isSuccess) { landed = true; break }
+            val target = returnTo?.let { tiles[it] } ?: continue
+            if (runCatching { target.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) { landed = true; break }
         }
         if (!landed) runCatching { first.requestFocus() }
         tookFocus() // once: coming here from the side menu later mustn't take it
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = memory.page, contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item(key = "head") {
             Column(Modifier.padding(horizontal = Gutter)) {
                 Text("Browse", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -202,17 +209,17 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
             return@LazyColumn
         }
         if (h.services.isNotEmpty()) item(key = "services") {
-            Section("Streaming services") {
+            Section("Streaming services", memory.row("services")) {
                 items(h.services, key = { it.key }) { s -> ServiceTile(s, Modifier.focusRequester(tile("svc-${s.key}"))) { open(BrowseAt.Service(s)) } }
             }
         }
         if (h.collections.isNotEmpty()) item(key = "collections") {
-            Section("Collections") {
+            Section("Collections", memory.row("collections")) {
                 items(h.collections, key = { it.key }) { c -> CollectionTile(c, Modifier.focusRequester(tile("col-${c.key}"))) { open(BrowseAt.Collection(c)) } }
             }
         }
         if (h.franchises.isNotEmpty()) item(key = "franchises") {
-            Section("Film series") {
+            Section("Film series", memory.row("franchises")) {
                 items(h.franchises, key = { it.id }) { f -> FranchiseTile(f, Modifier.focusRequester(tile("fr-${f.id}"))) { open(BrowseAt.Franchise(f)) } }
             }
         }
@@ -220,10 +227,10 @@ private fun BrowseMenu(api: CueApi, takeFocus: Boolean, returnTo: String?, tookF
 }
 
 @Composable
-private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Section(title: String, state: LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, bottom = 8.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        LazyRow(state = state, contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
@@ -299,6 +306,23 @@ private fun FranchiseTile(f: BrowseFranchise, modifier: Modifier = Modifier, onC
     }
 }
 
+// Restore as soon as cached cards are laid out. Refreshing the same page
+// mustn't move focus a second time, or reclaim it from the rail.
+@Composable
+private fun RestoreBrowseCard(memory: FocusMemory, first: String?) {
+    val active by rememberUpdatedState(LocalPageActive.current)
+    val fallback by rememberUpdatedState(first)
+    LaunchedEffect(memory, first != null) {
+        if (first == null) return@LaunchedEffect
+        repeat(8) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (!active || memory.restore(fallback)) return@LaunchedEffect
+        }
+        // The saved title may have left the catalog.
+        fallback?.let { runCatching { memory.requester(it).requestFocus() } }
+    }
+}
+
 // A service's page: its rows, as on Home.
 @Composable
 private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCard: (Tile) -> Unit) {
@@ -310,16 +334,11 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
         runCatching { api.browseService(s.key) }
             .onSuccess { rows = it }
             .onFailure { if (rows == null) problem = it.message ?: "Couldn't load ${s.name}." }
-        // The highlight onto the first title (the tile that opened this is gone).
-        rows?.firstOrNull()?.let { r ->
-            r.items.firstOrNull()?.let { c ->
-                delay(150)
-                memory.restore("${r.key}/${c.key}")
-            }
-        }
     }
     val r = rows
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    RestoreBrowseCard(memory, r?.firstOrNull { it.items.isNotEmpty() }?.let { "${it.key}/${it.items.first().key}" })
+    val scroll = if (r.isNullOrEmpty()) androidx.compose.foundation.lazy.rememberLazyListState() else memory.page
+    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item(key = "head") {
             Row(Modifier.padding(horizontal = Gutter), verticalAlignment = Alignment.CenterVertically) {
                 if (s.logo != null) {
@@ -339,7 +358,7 @@ private fun ServicePage(api: CueApi, s: BrowseService, memory: FocusMemory, onCa
         when {
             r == null -> item(key = "wait") { Waiting(problem) }
             r.isEmpty() -> item(key = "none") { Text("Nothing to show for ${s.name} right now.", color = Dim, modifier = Modifier.padding(horizontal = Gutter)) }
-            else -> items(r, key = { it.key }) { shelf -> CardRow(shelf, memory, onClick = onCard) }
+            else -> items(r, key = { it.key }) { shelf -> CardRow(shelf, memory, keepPlace = true, onClick = onCard) }
         }
     }
 }
@@ -354,11 +373,8 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
         runCatching { load() }
             .onSuccess { items = it }
             .onFailure { if (items == null) problem = it.message ?: "Couldn't load $title." }
-        items?.firstOrNull()?.let { c ->
-            delay(150)
-            memory.restore("$key/${c.key}")
-        }
     }
+    RestoreBrowseCard(memory, items?.firstOrNull()?.let { "$key/${it.key}" })
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
         Column(Modifier.padding(horizontal = Gutter)) {
             Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -371,7 +387,7 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
         when {
             list == null -> Waiting(problem, modifier = Modifier.padding(top = 20.dp))
             list.isEmpty() -> Box(Modifier.padding(horizontal = Gutter, vertical = 20.dp)) { Text("Nothing here right now.", color = Dim) }
-            else -> PosterGrid(list, memory, key, onCard)
+            else -> PosterGrid(list, memory, key, onCard, state = memory.grid)
         }
     }
 }

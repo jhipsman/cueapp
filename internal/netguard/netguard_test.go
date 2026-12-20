@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +176,25 @@ func TestRedirectOnTheSameHostKeepsHeaders(t *testing.T) {
 	resp.Body.Close()
 	if got.Get("X-Plex-Token") != "SECRETTOKEN" {
 		t.Errorf("the token was lost on a redirect within the same host: %v", got)
+	}
+}
+
+func TestTransportChecksLiteralBeforeSelectingProxy(t *testing.T) {
+	// Exercise proxy selection alone. No connections or DNS requests.
+	proxy := &url.URL{Scheme: "http", Host: "proxy.invalid"}
+	calls := 0
+	selectProxy := guardedProxy(func(*http.Request) (*url.URL, error) {
+		calls++
+		return proxy, nil
+	})
+	for _, host := range []string{"169.254.169.254", "[fd00:ec2::254]", "[::ffff:169.254.169.254]"} {
+		req := &http.Request{URL: &url.URL{Scheme: "https", Host: host}}
+		if got, err := selectProxy(req); !errors.Is(err, ErrBlocked) || got != nil || calls != 0 {
+			t.Fatalf("expected refusal before proxy selection, got %v, %v, calls=%d", got, err, calls)
+		}
+	}
+	req := &http.Request{URL: &url.URL{Scheme: "https", Host: "provider.invalid"}}
+	if got, err := selectProxy(req); err != nil || got != proxy || calls != 1 {
+		t.Fatalf("normal proxy selection changed: %v, %v, calls=%d", got, err, calls)
 	}
 }

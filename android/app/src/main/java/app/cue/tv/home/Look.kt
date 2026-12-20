@@ -109,7 +109,7 @@ fun AmbientBackground(url: String?) {
     Box(Modifier.fillMaxSize().background(Background)) {
         // Light mode: no picture behind (a full-screen blur is costly to draw).
         val light = lightMode()
-        Crossfade(targetState = if (light) null else tiny(url), animationSpec = tween(700), label = "ambient") { u ->
+        if (!light) Crossfade(targetState = tiny(url), animationSpec = tween(700), label = "ambient") { u ->
             if (u != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current).data(u).crossfade(false).build(),
@@ -123,12 +123,16 @@ fun AmbientBackground(url: String?) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99000000), 0.45f to shade(0.80f), 1f to shade(0.95f))))
         // With no picture (Live TV, Search, the profile): a soft glow of the
         // profile's colour from the top left instead.
-        val glow by androidx.compose.animation.core.animateFloatAsState(if (url == null) 1f else 0.75f, tween(700), label = "accent-glow")
-        if (glow > 0f) {
+        // Glow defaults to off. Don't animate tint or paint a transparent
+        // full-screen gradient on each frame for those profiles.
+        val amount = GlowAmount
+        if (amount > 0f) {
+            val strength = if (url == null) 1f else 0.75f
+            val glow = if (light) strength else androidx.compose.animation.core.animateFloatAsState(strength, tween(700), label = "accent-glow").value
             val accent = tint()
             Box(Modifier.fillMaxSize().drawBehind {
                 drawRect(Brush.radialGradient(
-                    listOf(accent.copy(alpha = (0.18f * glow * GlowAmount).coerceAtMost(1f)), Color.Transparent),
+                    listOf(accent.copy(alpha = (0.18f * glow * amount).coerceAtMost(1f)), Color.Transparent),
                     center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f),
                     radius = size.width * 0.6f,
                 ))
@@ -160,11 +164,13 @@ private object ExtrasStore {
 }
 
 @Composable
-fun rememberExtras(api: CueApi, kind: String, tmdbId: Int, ask: Boolean = true): Extras? {
+fun rememberExtras(api: CueApi, kind: String, tmdbId: Int, ask: Boolean = true, settleMs: Long = 0): Extras? {
     val k = "${api.server}/$kind/$tmdbId"
     val result = remember(k) { mutableStateOf(ExtrasStore.cache.peek(k)) }
-    LaunchedEffect(k, ask) {
-        if (ask) result.value = try {
+    LaunchedEffect(k, ask, settleMs) {
+        if (!ask) return@LaunchedEffect
+        if (settleMs > 0 && result.value == null) kotlinx.coroutines.delay(settleMs)
+        result.value = try {
             ExtrasStore.load(api, kind, tmdbId, k)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -188,6 +194,7 @@ val LocalTint = compositionLocalOf { mutableStateOf<Color?>(null) }
 @Composable
 fun tint(): Color {
     val t = LocalTint.current.value ?: LocalAccent.current
+    if (lightMode()) return t
     return androidx.compose.animation.animateColorAsState(t, tween(800), label = "tint").value
 }
 
@@ -198,13 +205,20 @@ fun tint(): Color {
 fun TitleMark(title: String, logo: String?, maxWidth: Dp, maxHeight: Dp, fontSize: TextUnit) {
     when {
         logo == null -> Box(Modifier.heightIn(min = maxHeight * 0.6f))
-        logo.isNotEmpty() -> AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(logo).crossfade(250).build(),
-            contentDescription = title,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            modifier = Modifier.widthIn(max = maxWidth).heightIn(max = maxHeight),
-        )
+        logo.isNotEmpty() -> {
+            val ctx = LocalContext.current
+            val light = lightMode()
+            val request = remember(ctx, logo, light) {
+                ImageRequest.Builder(ctx).data(logo).crossfade(if (light) 0 else 250).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier.widthIn(max = maxWidth).heightIn(max = maxHeight),
+            )
+        }
         else -> Text(title, fontFamily = Type.display(), fontSize = fontSize, letterSpacing = (-0.85).sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fontSize * 1.08f, modifier = Modifier.widthIn(max = maxWidth))
     }
@@ -369,21 +383,29 @@ val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f,
 // raised, with a shadow under it.
 @Composable
 fun Modifier.lift(focused: Boolean, scale: Float, shape: androidx.compose.ui.graphics.Shape): Modifier {
+    // No animation state, coroutine or shadow subscriptions per visible tile
+    // on built-in TVs. Keep the same layer as focus moves.
+    if (lightMode()) {
+        val size = if (focused) scale else 1f
+        return graphicsLayer(scaleX = size, scaleY = size)
+    }
     // A short glide, no spring: a TV's processor keeps up with it, and the
     // highlight lands where the remote put it at once.
     val s by androidx.compose.animation.core.animateFloatAsState(if (focused) scale else 1f,
-        if (LightMode.now) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(190, easing = Settle), label = "lift")
+        tween(190, easing = Settle), label = "lift")
     // The shadow glows in the picture's colour. It's read as the frame is
     // drawn, so a new colour doesn't rebuild every card on the screen.
     val tintState = LocalTint.current
     val accent = LocalAccent.current
-    val light = lightMode() // a slow TV: no soft shadow (costly to draw)
     return this.graphicsLayer {
-        val glow = tintState.value ?: accent
-        // The theme's glow: none (a plain shadow), soft, or strong.
-        val g = GlowAmount
-        spotShadowColor = if (g == 0f) Color.Black else glow.copy(alpha = (0.55f * g).coerceAtMost(1f))
-        ambientShadowColor = if (g == 0f) Color.Black else glow.copy(alpha = (0.35f * g).coerceAtMost(1f))
+        // Only the highlighted card can cast a shadow. Avoid invalidating the
+        // other cards' layers when a new backdrop supplies a different tint.
+        val g = if (focused) GlowAmount else 0f
+        if (g > 0f) {
+            val glow = tintState.value ?: accent
+            spotShadowColor = glow.copy(alpha = (0.55f * g).coerceAtMost(1f))
+            ambientShadowColor = glow.copy(alpha = (0.35f * g).coerceAtMost(1f))
+        }
         scaleX = s
         scaleY = s
         // No rise: a highlighted card moved up counts its neighbours in the
@@ -391,7 +413,7 @@ fun Modifier.lift(focused: Boolean, scale: Float, shape: androidx.compose.ui.gra
         // The shadow steps on with the highlight rather than growing frame by
         // frame (redrawing a big soft shadow every frame is what makes a
         // Fire TV stutter).
-        shadowElevation = if (focused && !light) 18.dp.toPx() else 0f
+        shadowElevation = if (focused) 18.dp.toPx() else 0f
         this.shape = shape
         clip = false
     }
@@ -401,12 +423,17 @@ fun Modifier.lift(focused: Boolean, scale: Float, shape: androidx.compose.ui.gra
 // light that sweeps across it once as the highlight arrives.
 @Composable
 fun Sheen(focused: Boolean, modifier: Modifier = Modifier) {
-    val light = lightMode() // a slow TV: the shine, without the moving band
+    if (lightMode()) {
+        if (focused) Box(modifier.fillMaxSize().background(
+            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.45f to Color.Transparent),
+        ))
+        return
+    }
     val sweep = remember { androidx.compose.animation.core.Animatable(-1f) }
     val glow by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f,
         androidx.compose.animation.core.tween(300), label = "glow")
     LaunchedEffect(focused) {
-        if (focused && !light) {
+        if (focused) {
             sweep.snapTo(-0.5f)
             sweep.animateTo(1.5f, androidx.compose.animation.core.tween(1100, easing = Settle))
         } else {

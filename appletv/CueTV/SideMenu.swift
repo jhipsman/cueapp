@@ -1,13 +1,10 @@
 import SwiftUI
 
-// The side menu, as on Fire TV / Google TV: icons down the left; moving onto
-// it lands on the page showing and opens it (the names fade in and the
-// page dims and moves over), and the page follows the highlight once it rests.
-// Right goes back into the page, Back from a page comes here.
+// Left opens the menu on the current page’s item. Moving through the menu
+// previews a page once the highlight settles. Right and Select enter that
+// page when its controls are ready, even if the preview hasn’t started.
 
-enum Page: Hashable, CaseIterable {
-    case search, home, movies, shows, live, sports, browse, profile
-
+extension Page {
     var name: String {
         switch self {
         case .search: return "Search"
@@ -33,8 +30,6 @@ enum Page: Hashable, CaseIterable {
         case .profile: return "person.crop.circle"
         }
     }
-
-    static let menu: [Page] = [.search, .home, .movies, .shows, .live, .sports, .browse]
 }
 
 // For a page to put a title's picture behind the whole screen (Home does).
@@ -42,12 +37,23 @@ private struct BackdropKey: EnvironmentKey {
     static let defaultValue: (String?) -> Void = { _ in }
 }
 
-// For the first page to say it has something to highlight.
+// A page calls this as its controls appear, including a retry button.
 private struct PageReadyKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
 
+// A one-shot request to focus page controls, distinct from previewing
+// a page while the viewer is still moving through the menu.
+private struct PageEntryKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
 extension EnvironmentValues {
+    var pageEntry: UUID? {
+        get { self[PageEntryKey.self] }
+        set { self[PageEntryKey.self] = newValue }
+    }
+
     var pageReady: () -> Void {
         get { self[PageReadyKey.self] }
         set { self[PageReadyKey.self] = newValue }
@@ -64,21 +70,49 @@ enum Rail {
     static let open: CGFloat = 424
 }
 
+// Simple pages and retry buttons have one unambiguous remote landing
+// point. Returning from a detail screen must not replay an old request.
+private struct EntryControl: ViewModifier {
+    @Environment(\.pageEntry) private var entry
+    @State private var handled: UUID?
+    @FocusState private var focused: Bool
+    let first: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .task(id: entry) {
+                guard first, let entry, handled != entry else { return }
+                handled = entry
+                focused = true
+            }
+    }
+}
+
+extension View {
+    func entryControl(_ first: Bool = true) -> some View {
+        modifier(EntryControl(first: first))
+    }
+}
+
 @MainActor
 struct SideMenu: View {
     @EnvironmentObject var cue: Cue
-    @Binding var page: Page
+    let page: Page
     var focus: FocusState<Page?>.Binding
     let open: Bool
-    var onPick: () -> Void = {}
+    let pending: Page?
+    let onPick: (Page) -> Void
 
     var body: some View {
         ZStack(alignment: .leading) {
-            // Closed: dark at the menu, fading out to the right.
+            // The closed rail's gradient ends before the page starts.
             LinearGradient(colors: [Look.background.opacity(0.95), Look.background.opacity(0.55), .clear],
                            startPoint: .leading, endPoint: .trailing)
-                .frame(width: Rail.open)
+                .frame(width: Rail.closed)
                 .opacity(open ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 CueMark().padding(.leading, 28).padding(.bottom, 56)
                 ForEach(Page.menu, id: \.self) { p in
@@ -95,29 +129,52 @@ struct SideMenu: View {
             .padding(.horizontal, 20)
             .padding(.top, 40)
             .padding(.bottom, 36)
-            .frame(width: Rail.open, alignment: .leading)
+            .frame(width: open ? Rail.open : Rail.closed, alignment: .leading)
         }
         .frame(maxHeight: .infinity)
         .focusSection()
     }
 
     private func item<Icon: View>(_ p: Page, @ViewBuilder icon: () -> Icon) -> some View {
-        Button { page = p; onPick() } label: {
+        let namedProfile = p == .profile && !cue.profileName.isEmpty
+        return Button { pick(p) } label: {
             HStack(spacing: 32) {
                 icon().frame(width: 44)
-                Text(p == .profile ? (cue.profileName.isEmpty ? "Profile" : cue.profileName) : p.name)
+                Text(namedProfile ? cue.profileName : p.name)
                     .font(.system(size: 28, weight: page == p ? .bold : .medium))
                     .lineLimit(1)
                     .opacity(open ? 1 : 0)
+                if open && pending == p {
+                    ProgressView().tint(Look.ink).accessibilityHidden(true)
+                }
             }
         }
         .buttonStyle(RailStyle(selected: page == p, open: open, accent: cue.accentColor))
+        .accessibilityLabel(Text(namedProfile ? "Profile, \(cue.profileName)" : p.name))
+        .accessibilityIdentifier("rail.\(p.name)")
+        .accessibilityValue(pending == p ? "Loading" : "")
+        .accessibilityAddTraits(page == p ? .isSelected : [])
+        // From anywhere on the page, Left must land on its own item.
+        .disabled(!open && page != p)
         .focused(focus, equals: p)
-        // Right goes into the page showing that item's page, straight away,
-        // even where the page has nothing level with the item.
-        .onMoveCommand { dir in
-            if dir == .right { page = p; onPick() }
+        .onMoveCommand { direction in
+            guard focus.wrappedValue == p else { return }
+            // tvOS can already have made this move. Only the button
+            // receiving the original press may advance focus.
+            let items = Page.menu + [.profile]
+            guard let index = items.firstIndex(of: p) else { return }
+            switch direction {
+            case .up where index > 0: focus.wrappedValue = items[index - 1]
+            case .down where index + 1 < items.count: focus.wrappedValue = items[index + 1]
+            case .right: pick(p)
+            default: break
+            }
         }
+    }
+
+    private func pick(_ p: Page) {
+        CueTrace.note(.pick)
+        onPick(p)
     }
 }
 

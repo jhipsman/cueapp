@@ -13,7 +13,7 @@ struct CueError: LocalizedError {
 
 @MainActor
 final class Cue: ObservableObject {
-    enum Stage { case starting, signIn, profiles, ready }
+    enum Stage { case starting, unavailable, signIn, profiles, ready }
 
     @Published var stage: Stage = .starting
     @Published var server: String
@@ -35,6 +35,7 @@ final class Cue: ObservableObject {
     @Published var liveSwitch: Channel?
     @Published var livePlaying: Channel?
     var liveOpen = 0
+    var auxiliaryPlayers = 0 // Multiview and the recordings player also suppress idle slides.
     private var noticeClear: Task<Void, Never>?
 
     func say(_ s: String) {
@@ -50,6 +51,8 @@ final class Cue: ObservableObject {
     // Goes up when what Home shows has changed here (a title taken off
     // Continue Watching, a thumb): Home loads again.
     @Published var homeChanges = 0
+    let catalog = HomeCatalog()
+    private(set) var sessionID = UUID()
     // Files Apple's player can't open (MKV) play in Infuse, when it's
     // installed, instead of being converted by Cue as they play.
     @Published var useInfuse: Bool {
@@ -59,6 +62,7 @@ final class Cue: ObservableObject {
 
     static let userAgent = "CueAppleTV/1"
     private let defaults = UserDefaults.standard
+    private let replies = ReplyDecoder()
 
     init() {
         let saved = UserDefaults.standard
@@ -91,21 +95,30 @@ final class Cue: ObservableObject {
     // phone since. Asked whenever Cue comes back to the front.
     func refreshTheme() async {
         guard stage == .ready, let all = try? await profiles() else { return }
-        let mine = all.profiles.first { profileId != 0 ? $0.id == profileId : $0.name == profileName }
-        if let mine { keepTheme(mine.theme) }
+        guard let mine = all.profiles.first(where: { $0.id == all.active }),
+              profileId == 0 || profileId == mine.id else { switchProfile(); return }
+        keepTheme(mine.theme)
     }
 
-    // On opening: signed in already, and on a profile?
-    // The launch logo has its moment meanwhile, rather than flashing past.
+    // A saved token may have expired or been invalidated by a PIN change.
+    // The profiles request checks both sign-in and the token in one trip.
     func start() async {
-        let began = Date()
-        var next = Stage.signIn
-        if !server.isEmpty, (try? await get("/api/auth/me") as Me) != nil {
-            next = profileToken.isEmpty ? .profiles : .ready
+        guard !server.isEmpty else { stage = .signIn; return }
+        do {
+            if profileToken.isEmpty {
+                let _: Me = try await get("/api/auth/me")
+                stage = .profiles
+                return
+            }
+            let all = try await profiles()
+            guard let mine = all.profiles.first(where: { $0.id == all.active }),
+                  profileId == 0 || profileId == mine.id else { switchProfile(); return }
+            remember(mine)
+            stage = .ready
+        } catch {
+            guard !Task.isCancelled, stage == .starting else { return }
+            stage = .unavailable
         }
-        let left = 1.1 - Date().timeIntervalSince(began)
-        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
-        stage = next
     }
 
     // What people type, as a base address (as Fire TV's Server.normalize).
@@ -131,6 +144,7 @@ final class Cue: ObservableObject {
 
     // Change server: check the address really is a Cue, then keep it.
     func useServer(_ typed: String) async throws {
+        let identity = sessionID
         let address = Cue.tidy(typed)
         guard !address.isEmpty, let u = URL(string: address + "/api/onboarding/status") else {
             throw CueError(message: "Type your server's address first.")
@@ -148,6 +162,9 @@ final class Cue: ObservableObject {
         guard code == 200, String(decoding: data, as: UTF8.self).contains("firstRunNeeded") else {
             throw CueError(message: "That address answered, but it isn't Cue (status \(code)).")
         }
+        try Task.checkCancellation()
+        guard identity == sessionID, stage == .signIn else { throw CancellationError() }
+        if server != address { clearProfile() }
         server = address
         defaults.set(server, forKey: "server")
     }
@@ -159,6 +176,7 @@ final class Cue: ObservableObject {
         if me.twoStep == true {
             throw CueError(message: "This account uses two-step sign-in. Choose \"Sign in with your phone\" and scan the code instead.")
         }
+        guard stage == .signIn else { throw CancellationError() }
         stage = .profiles
     }
 
@@ -176,6 +194,7 @@ final class Cue: ObservableObject {
     }
 
     func linkSignedIn() {
+        guard stage == .signIn, !Task.isCancelled else { return }
         defaults.set(server, forKey: "server")
         stage = .profiles
     }
@@ -184,36 +203,92 @@ final class Cue: ObservableObject {
 
     func choose(_ p: Profile, pin: String = "") async throws {
         let picked: Picked = try await send("POST", "/api/profiles/\(p.id)/select", body: ["pin": pin])
+        guard stage == .profiles else { throw CancellationError() }
+        guard picked.profile.id == p.id, !picked.token.isEmpty else {
+            throw CueError(message: "Couldn't confirm this profile. Please choose again.")
+        }
+        sessionID = UUID()
+        catalog.clear()
         profileToken = picked.token
-        profileName = picked.profile.name
-        profileId = picked.profile.id
-        profileAvatar = picked.profile.avatar
         defaults.set(profileToken, forKey: "profileToken")
-        defaults.set(profileName, forKey: "profileName")
-        defaults.set(profileId, forKey: "profileId")
-        defaults.set(profileAvatar, forKey: "profileAvatar")
-        keepTheme(picked.profile.theme)
+        remember(picked.profile)
         stage = .ready
     }
 
-    func switchProfile() {
+    private func remember(_ profile: Profile) {
+        profileName = profile.name
+        profileId = profile.id
+        profileAvatar = profile.avatar
+        defaults.set(profileName, forKey: "profileName")
+        defaults.set(profileId, forKey: "profileId")
+        defaults.set(profileAvatar, forKey: "profileAvatar")
+        keepTheme(profile.theme)
+    }
+
+    private func clearProfile() {
+        sessionID = UUID()
+        catalog.clear()
+        playing = nil
+        livePlaying = nil
+        liveSwitch = nil
+        notice = nil
+        noticeClear?.cancel()
+        colours.removeAll()
+        logos.removeAll()
         profileToken = ""
-        defaults.removeObject(forKey: "profileToken")
+        profileName = ""
+        profileAvatar = ""
+        profileId = 0
+        for key in ["profileToken", "profileName", "profileId", "profileAvatar"] { defaults.removeObject(forKey: key) }
+        keepTheme(nil)
+    }
+
+    func switchProfile() {
+        clearProfile()
         stage = .profiles
     }
 
+    func changeServer() {
+        clearProfile()
+        askServer = true
+        stage = .signIn
+    }
+
     func signOut() async {
+        let identity = sessionID
         let _: Empty? = try? await send("POST", "/api/auth/logout", body: [:])
+        guard identity == sessionID else { return }
         HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
-        switchProfile()
-        // Signing in again is in Cue's own colours, not the last profile's.
-        keepTheme(nil)
+        clearProfile()
         stage = .signIn
     }
 
     // ---- Movies and shows (Watch) ----
 
-    func home() async throws -> WatchHome { try await get("/api/watch/home") }
+    func home() async throws -> WatchHome {
+        if let complete = catalog.fresh(revision: homeChanges) { return complete }
+        return try await get("/api/watch/home")
+    }
+
+    func homeUpdates(preview: @MainActor @Sendable (WatchHome) -> Void) async throws -> WatchHome {
+        let identity = sessionID
+        let path = "/api/watch/home?progressive=1"
+        let req = try request("GET", path, body: nil)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        defer { bytes.task.cancel() }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(status) {
+            var data = Data()
+            for try await b in bytes {
+                if data.count >= 8192 { break }
+                data.append(b)
+            }
+            guard identity == sessionID else { throw CancellationError() }
+            try checkStatus(status, path: path, data: data)
+        }
+        let streaming = response.mimeType == "application/x-ndjson"
+        return try await HomeStream.read(bytes.lines, streaming: streaming, preview: preview)
+    }
 
     func search(_ q: String) async throws -> [WatchCard] { try await get("/api/watch/search?q=\(query(q))") }
 
@@ -230,6 +305,7 @@ final class Cue: ObservableObject {
         let p = a.colour.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard p.count == 3 else { return nil }
         let c = Color(red: p[0] / 255, green: p[1] / 255, blue: p[2] / 255)
+        if colours.count >= 128 { colours.removeAll(keepingCapacity: true) }
         colours[key] = c
         return c
     }
@@ -241,6 +317,7 @@ final class Cue: ObservableObject {
         if let u = logos[key] { return u }
         struct Answer: Decodable { let url: String }
         guard let a: Answer = try? await get("/api/watch/logo/\(kind)/\(id)") else { return "" }
+        if logos.count >= 256 { logos.removeAll(keepingCapacity: true) }
         logos[key] = a.url
         return a.url
     }
@@ -258,36 +335,104 @@ final class Cue: ObservableObject {
         return try await get("\(path)?option=\(option)&client=web")
     }
 
-    func progress(_ r: PlayRequest) async -> WatchProgress? {
-        try? await get("/api/watch/progress/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)")
+    // A dismissed player can still be saving when the same title opens
+    // again. Serialize all its episode writes in order, keeping each pending
+    // position available for immediate resume in the same profile session.
+    @Published var playbackChanges = 0
+
+    private struct ProgressTitle: Hashable {
+        let session: UUID
+        let kind: String
+        let tmdbId: Int
     }
 
-    func skips(_ r: PlayRequest) async -> Skips? {
-        try? await get("/api/watch/skips/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)&duration=0")
+    private struct ProgressKey: Hashable {
+        let title: ProgressTitle
+        let season: Int
+        let episode: Int
+    }
+
+    private var pendingProgress: [ProgressKey: (id: UUID, value: WatchProgress?)] = [:]
+    private var progressTail: [ProgressTitle: (id: UUID, task: Task<Void, Error>)] = [:]
+
+    private func progressKey(_ r: PlayRequest) -> ProgressKey {
+        let title = ProgressTitle(session: sessionID, kind: r.kind, tmdbId: r.tmdbId)
+        return ProgressKey(title: title, season: r.season, episode: r.episode)
+    }
+
+    func progress(_ r: PlayRequest) async -> WatchProgress? {
+        if let pending = pendingProgress[progressKey(r)] { return pending.value }
+        return try? await get("/api/watch/progress/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)")
     }
 
     func convertInfo(_ token: String) async throws -> ConvertInfo { try await get("/api/play/convert?u=\(query(token))") }
 
-    func saveProgress(_ r: PlayRequest, position: Double, duration: Double) async {
-        let body: [String: Any] = ["kind": r.kind, "tmdbId": r.tmdbId, "season": r.season, "episode": r.episode,
-                                   "position": position, "duration": duration]
-        let _: Empty? = try? await send("PUT", "/api/watch/progress", body: body)
+    // Copied video starts at a preceding keyframe. Keep the requested
+    // time in the HLS address, but use this actual time for the player clock.
+    func convertStart(_ token: String, seconds: Int) async -> Double {
+        struct Reply: Decodable { let start: Double }
+        let requested = Double(seconds)
+        let path = "/api/play/convert/start?u=\(query(token))&t=\(seconds)&apple=1&hls=1"
+        guard let result: Reply = try? await get(path),
+              result.start >= 0, result.start <= requested + 0.05 else { return requested }
+        return result.start
     }
 
-    // An episode marked watched (saved as played to its end) or not watched again.
+    func saveProgress(_ r: PlayRequest, position: Double, duration: Double, refresh: Bool) {
+        let key = progressKey(r)
+        // Drop periodic samples on a slow connection, never a final write.
+        guard refresh || pendingProgress[key] == nil else { return }
+        // Mirror internal/watch.Progress.Finished while the PUT is pending.
+        let fraction = position / duration
+        let finished = fraction >= 0.92 || (r.kind == "movie" && duration >= 3600 && fraction >= 0.90 && duration - position <= 600)
+        let value = WatchProgress(position: position, duration: duration, finished: finished)
+        _ = queueProgress(key, value: value, refresh: refresh, playback: true)
+    }
+
+    // Marking an episode by hand shares the player's write order. A nil
+    // position removes it. The UI awaits the change so it can report errors.
     func setEpisodeWatched(_ id: Int, season: Int, episode: Int, runtime: Int?, _ on: Bool) async throws {
-        if on {
-            let secs = Double(max((runtime ?? 0) * 60, 60))
-            let body: [String: Any] = ["kind": "tv", "tmdbId": id, "season": season, "episode": episode, "position": secs, "duration": secs]
-            let _: Empty? = try await send("PUT", "/api/watch/progress", body: body)
-        } else {
-            let _: Empty? = try await send("DELETE", "/api/watch/progress/tv/\(id)?season=\(season)&episode=\(episode)", body: nil)
+        let title = ProgressTitle(session: sessionID, kind: "tv", tmdbId: id)
+        let key = ProgressKey(title: title, season: season, episode: episode)
+        let secs = Double(max(runtime ?? 0, 1)) * 60
+        let value = on ? WatchProgress(position: secs, duration: secs, finished: true) : nil
+        try await queueProgress(key, value: value, refresh: true, playback: false).value
+    }
+
+    private func queueProgress(_ key: ProgressKey, value: WatchProgress?, refresh: Bool, playback: Bool) -> Task<Void, Error> {
+        let title = key.title
+        let previous = progressTail[title]?.task
+        let id = UUID()
+        pendingProgress[key] = (id, value)
+        let task = Task<Void, Error> { [weak self] in
+            // A failed write must not block the next one.
+            _ = try? await previous?.value
+            guard let self else { throw CancellationError() }
+            defer {
+                if self.pendingProgress[key]?.id == id { self.pendingProgress[key] = nil }
+                if self.progressTail[title]?.id == id { self.progressTail[title] = nil }
+            }
+            guard self.sessionID == title.session else { throw CancellationError() }
+            if let value {
+                let body: [String: Any] = ["kind": title.kind, "tmdbId": title.tmdbId, "season": key.season,
+                                           "episode": key.episode, "position": value.position, "duration": value.duration]
+                let _: Empty? = try await self.send("PUT", "/api/watch/progress", body: body)
+            } else {
+                let path = "/api/watch/progress/tv/\(title.tmdbId)?season=\(key.season)&episode=\(key.episode)"
+                let _: Empty? = try await self.send("DELETE", path, body: nil)
+            }
+            if refresh, self.sessionID == title.session {
+                self.homeChanges += 1
+                if playback { self.playbackChanges += 1 }
+            }
         }
-        homeChanges += 1
+        progressTail[title] = (id, task)
+        return task
     }
 
     func setInList(_ kind: String, _ id: Int, _ on: Bool) async throws {
         let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/list/\(kind)/\(id)", body: nil)
+        homeChanges += 1
     }
 
     // This profile's thumb on a title: "up", "down" (Not for me: off Home) or "".
@@ -303,8 +448,19 @@ final class Cue: ObservableObject {
     }
 
     // Tells this profile when a title not out yet comes out (or stops).
-    func setRemind(_ kind: String, _ id: Int, _ on: Bool) async throws {
-        let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/remind/\(kind)/\(id)", body: nil)
+    func setRemind(_ kind: String, _ id: Int, _ on: Bool, session: UUID) async -> Bool {
+        guard stage == .ready, session == sessionID else { return false }
+        do {
+            let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/remind/\(kind)/\(id)", body: nil)
+            guard session == sessionID else { return false }
+            homeChanges += 1
+            if !on { catalog.dismissRelease(kind, id) }
+            say(on ? "Reminder set." : "Reminder dismissed.")
+            return true
+        } catch {
+            if session == sessionID { say("Couldn’t update the reminder. Try again.") }
+            return false
+        }
     }
 
     // Top 10 now: kind is "all", "movie" or "tv".
@@ -378,43 +534,60 @@ final class Cue: ObservableObject {
         s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s
     }
 
-    func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, body: nil) }
+    func get<T: Decodable & Sendable>(_ path: String) async throws -> T { try await send("GET", path, body: nil) }
 
-    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+    private func request(_ method: String, _ path: String, body: [String: Any]?) throws -> URLRequest {
         guard let u = url(path) else { throw CueError(message: "That server address doesn't look right.") }
-        var req = URLRequest(url: u, timeoutInterval: 30)
+        let longRequest = path.hasPrefix("/api/play/tmdb/") || (path == "/api/watch/ask" && method == "POST")
+        var req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: longRequest ? 95 : 30)
         req.httpMethod = method
-        headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        if !profileToken.isEmpty && !path.hasPrefix("/api/auth/") {
+            req.setValue(profileToken, forHTTPHeaderField: "X-Cue-Profile")
+        }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        return req
+    }
+
+    private func checkStatus(_ code: Int, path: String, data: Data) throws {
+        try Task.checkCancellation()
+        guard !(200..<300).contains(code) else { return }
+        let msg = (try? JSONDecoder().decode(Problem.self, from: data))?.error
+        if code == 401 && path != "/api/auth/login" {
+            clearProfile()
+            stage = .signIn
+        } else if HomeStream.needsProfile(status: code, message: msg) {
+            switchProfile()
+        }
+        throw CueError(message: msg ?? "Cue answered \(code).", code: code)
+    }
+
+    func send<T: Decodable & Sendable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+        try Task.checkCancellation()
+        let identity = sessionID
+        let req = try request(method, path, body: body)
         let data: Data
         let resp: URLResponse
         do {
             (data, resp) = try await URLSession.shared.data(for: req)
         } catch {
+            guard !Task.isCancelled, identity == sessionID else { throw CancellationError() }
             throw CueError(message: "Couldn't reach Cue at \(server).")
         }
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 401 && path != "/api/auth/login" && stage != .starting {
-            stage = .signIn
-        }
-        if code == 403, path != "/api/profiles", (try? JSONDecoder().decode(Problem.self, from: data))?.error.lowercased().contains("profile") == true {
-            switchProfile()
-        }
-        guard (200..<300).contains(code) else {
-            let msg = (try? JSONDecoder().decode(Problem.self, from: data))?.error
-            throw CueError(message: msg ?? "Cue answered \(code).", code: code)
-        }
+        guard identity == sessionID else { throw CancellationError() }
+        try checkStatus((resp as? HTTPURLResponse)?.statusCode ?? 0, path: path, data: data)
         if T.self == Empty?.self || data.isEmpty || data == Data("null".utf8) {
             if let none = Empty?.none as? T { return none }
         }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw CueError(message: "Couldn't read Cue's answer.")
-        }
+        let decoded = await replies.read(T.self, from: data)
+        // The user may have left this screen or switched profiles while
+        // the response was waiting its turn to decode.
+        guard !Task.isCancelled, identity == sessionID else { throw CancellationError() }
+        guard let decoded else { throw CueError(message: "Couldn't read Cue's answer.") }
+        return decoded
     }
 }
 
@@ -424,4 +597,66 @@ struct Me: Decodable { let username: String?; let twoStep: Bool? }
 struct Picked: Decodable {
     let token: String
     let profile: Profile
+}
+
+// Home, Movies and Shows share one in-memory request and one complete
+// snapshot. Only catalog observers redraw as rows arrive.
+@MainActor
+final class HomeCatalog: ObservableObject {
+    @Published private(set) var home: WatchHome?
+    @Published private(set) var problem: String?
+    private var revision = -1
+    private var completed: Date?
+    private var worker: Task<Void, Never>?
+
+    func dismissRelease(_ kind: String, _ id: Int) {
+        home = home?.dismissingRelease(kind, id)
+    }
+
+    func fresh(revision: Int) -> WatchHome? {
+        guard revision == self.revision, let completed, Date().timeIntervalSince(completed) < 45 else { return nil }
+        return home
+    }
+
+    func refresh(_ cue: Cue, retry: Bool = false) {
+        guard cue.stage == .ready else { return }
+        let version = cue.homeChanges
+        if !retry && revision == version && (worker != nil || fresh(revision: version) != nil) { return }
+        worker?.cancel()
+        revision = version
+        completed = nil
+        problem = nil
+        let identity = cue.sessionID
+        // A refresh must not collapse a complete, focused shelf to six cards.
+        let canPreview = home == nil || home?.partial == true
+        worker = Task { [weak self, weak cue] in
+            guard let self, let cue else { return }
+            defer { if !Task.isCancelled { self.worker = nil } }
+            do {
+                let final = try await cue.homeUpdates { frame in
+                    guard !Task.isCancelled, identity == cue.sessionID, version == cue.homeChanges, canPreview else { return }
+                    self.home = frame
+                }
+                guard !Task.isCancelled, identity == cue.sessionID, version == cue.homeChanges else { return }
+                self.home = final
+                self.completed = Date()
+            } catch {
+                guard !Task.isCancelled, identity == cue.sessionID, version == cue.homeChanges else { return }
+                self.problem = error.localizedDescription
+            }
+        }
+    }
+
+    func pause() {
+        worker?.cancel()
+        worker = nil
+    }
+
+    func clear() {
+        pause()
+        completed = nil
+        home = nil
+        problem = nil
+        revision = -1
+    }
 }

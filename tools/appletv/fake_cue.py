@@ -11,17 +11,22 @@ gradient of its own colour. Anything else gets a 404, and is logged.
 import colorsys
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
+import re
 import struct
 import sys
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event
+from time import sleep
 from urllib.parse import urlparse, parse_qs
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8899
+PORT = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv) > 1 else 8899
 BASE = f"http://127.0.0.1:{PORT}"
 NAMES = ["Night Harbor", "Paper Moons", "Signal Fire", "Glass Rivers", "Northbound", "Copper Sky",
          "Quiet Hours", "Last Light", "Marigold", "Orbit", "Dispatch", "The Valley"]
 STORY = "A story told over one long summer in a small coastal town."
+CAST = [("Ana Reyes", "Captain Rhee"), ("Tom Hale", "Jonah"), ("Mira Osei", "Dr. Lane"), ("Sam Ortiz", "The Keeper")]
 
 
 def card(i, kind=None):
@@ -34,6 +39,12 @@ def card(i, kind=None):
 
 def cards(count, start=0, kind=None):
     return [card(start + i, kind) for i in range(count)]
+
+
+def shelf_card(i):
+    # Unique titles let the remote tests check which details page opened,
+    # including beyond the first screenful of a horizontally scrolling row.
+    return card(100 + i, "movie") | {"title": f"Reel {i:02d}"}
 
 
 def home():
@@ -51,8 +62,7 @@ def title(kind, tmdb):
         "logoUrl": "", "genres": ["Drama"], "runtime": 112, "tagline": "Some tides bring things back.",
         "certification": "TV-14", "more": cards(8, 3), "thumb": "up", "inList": True,
         "directors": ["Ana Reyes"],
-        "people": [{"id": 500 + i, "name": n, "character": c} for i, (n, c) in enumerate(
-            [("Ana Reyes", "Captain Rhee"), ("Tom Hale", "Jonah"), ("Mira Osei", "Dr. Lane"), ("Sam Ortiz", "The Keeper")])]}
+        "people": [{"id": 500 + i, "name": n, "character": c} for i, (n, c) in enumerate(CAST)]}
     if kind == "tv":
         t |= {"seasons": [{"number": 1, "name": "Season 1", "episodes": 6}, {"number": 2, "name": "Season 2", "episodes": 6}],
               "resumeSeason": 2, "resumeEpisode": 4}
@@ -85,13 +95,14 @@ def png(kind, i):
     hue = (i * 47 % 360) / 360
     deep = colorsys.hsv_to_rgb(hue, 0.55, 0.32)
     bright = colorsys.hsv_to_rgb((hue + 30 / 360) % 1, 0.45, 0.78)
+    # Every row is a shifted slice of the same gradient. Build that strip
+    # once so drawing a shelf of posters doesn't hold up the Home stream.
+    strip = bytes(int(255 * (deep[k] + (bright[k] - deep[k]) * x / (2 * w)))
+                  for x in range(2 * w) for k in range(3))
     rows = []
     for y in range(h):
-        row = bytearray([0])
-        for x in range(w):
-            t = (x / w + (h - y) / h) / 2
-            row += bytes(int(255 * (deep[k] + (bright[k] - deep[k]) * t)) for k in range(3))
-        rows.append(bytes(row))
+        offset = 3 * round(w * (h - y) / h)
+        rows.append(b"\0" + strip[offset:offset + 3 * w])
     raw = zlib.compress(b"".join(rows), 6)
 
     def chunk(tag, data):
@@ -152,8 +163,9 @@ def sports():
 
 
 def person(pid):
-    return {"id": pid, "name": "Ana Reyes", "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
-            "biography": "Ana Reyes is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before her first film.",
+    name = CAST[pid - 500][0] if 500 <= pid < 500 + len(CAST) else "Guest"
+    return {"id": pid, "name": name, "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
+            "biography": f"{name} is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before the first film.",
             "credits": cards(12, 2)}
 
 
@@ -172,11 +184,120 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def sample(self):
+        # Local 90-second H.264 timer with an English mov_text track.
+        data = Path(__file__).with_name("clock.mp4").read_bytes()
+        start, end, status = 0, len(data) - 1, 200
+        requested = self.headers.get("Range")
+        if requested:
+            match = re.fullmatch(r"bytes=(\d+)-(\d*)", requested)
+            if not match:
+                return self.send(416, {})
+            start, status = int(match[1]), 206
+            if match[2]:
+                end = min(end, int(match[2]))
+            if start > end:
+                return self.send(416, {})
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data[start:end+1])
+
+    def reminded(self):
+        return self.headers.get("X-Cue-Profile") == "shots" and getattr(self.server, "reminding", True)
+
+    def catalog(self):
+        data = home()
+        profile = self.headers.get("X-Cue-Profile")
+        if profile == "shelf-shots":
+            data["rows"][2]["items"] = [shelf_card(i) for i in range(1, 21)]
+            for row, length in enumerate([1, 8, 2, 14, 1, 4], start=1):
+                data["rows"].append({"key": f"strip-{row}", "title": f"Collection {row}",
+                                     "items": [shelf_card(row * 20 + i) for i in range(1, length + 1)]})
+        if profile == "refresh-shelves":
+            # The real server puts Out now above Continue Watching. Both
+            # rows carry the same movie but only one carries its progress.
+            data["rows"].insert(0, {"key": "out-now", "title": "Out now", "items": [card(2, "movie")]})
+        if self.reminded():
+            data["rows"].append({"key": "out-now", "title": "Out now", "items": [card(2, "movie")]})
+        return data
+
+    def stream_home(self):
+        print("progressive Home", flush=True)
+        complete = self.catalog()
+        rows = {row["key"]: row for row in complete["rows"]}
+        resume = rows["continue"]
+        movies = rows["trending-movies"]
+        # Like loadWatchHome, send a six-card prefix and keep the banner
+        # stable when the other shelves arrive.
+        early = {"partial": True, "rows": [resume]}
+        leading = {"partial": True, "hero": complete["hero"],
+                   "rows": [resume, movies | {"items": movies["items"][:6]}]}
+        profile = self.headers.get("X-Cue-Profile")
+        gate = None
+        if profile in ("refresh-shelves", "late-hero"):
+            gate = Event()
+            self.server.resume_gates[profile] = gate
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            for frame in (early, leading, complete):
+                self.wfile.write(json.dumps(frame).encode() + b"\n")
+                self.wfile.flush()
+                if gate and frame is (early if profile == "late-hero" else leading):
+                    gate.wait(25)
+                if frame.get("partial"):
+                    sleep(0.15)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Leaving Home cancels the stream.
+        finally:
+            if gate and self.server.resume_gates.get(profile) is gate:
+                self.server.resume_gates.pop(profile, None)
+
     def answer(self):
         u = urlparse(self.path)
         p, q = u.path, parse_qs(u.query)
         m = self.command
         parts = p.strip("/").split("/")
+        if p == "/fixture/hold-browse" and m in ("PUT", "DELETE"):
+            # The simulator can be slower than a fixed delay. Only the
+            # slow-menu fixture waits, and only until the test releases it.
+            previous = self.server.browse_gate
+            self.server.browse_gate = Event() if m == "PUT" else None
+            if previous:
+                previous.set()
+            return self.send(200, {})
+        if p == "/clock.mp4":
+            return self.sample()
+        if p.startswith("/api/play/tmdb/"):
+            if self.headers.get("X-Cue-Profile") == "retry-shots":
+                # A failed request followed by a successful retry, without
+                # changing the behavior of the other simulator profiles.
+                self.server.fail_once = not getattr(self.server, "fail_once", False)
+                if self.server.fail_once:
+                    return self.send(503, {"error": "Fixture stream unavailable"})
+            return self.send(200, {"url": BASE + "/clock.mp4", "option": int(q.get("option", ["1"])[0]), "options": 2})
+        if p.startswith("/api/watch/progress/") and m == "GET":
+            return self.send(200, {"position": 0, "duration": 90, "finished": False})
+        if p.startswith("/api/watch/skips/"):
+            return self.send(200, {"intro": {"start": 20, "end": 35}, "creditsStart": 65})
+        if len(parts) == 5 and parts[:3] == ["api", "watch", "tv"] and parts[4] == "next":
+            season, episode = int(q["season"][0]), int(q["episode"][0])
+            if 0 < episode < 6:
+                return self.send(200, episodes(season)[episode])
+            return self.send(404, {"error": "End of series"})
+        if p == "/api/watch/remind/movie/102" and m in ("PUT", "DELETE"):
+            if self.headers.get("X-Cue-Profile") != "shots":
+                return self.send(403, {})
+            self.server.reminding = m == "PUT"
+            return self.send(200, {"reminding": self.server.reminding})
         if p.startswith("/art/"):
             kind, n = parts[1], int(parts[2].removesuffix(".png"))
             key = (kind, n)
@@ -185,8 +306,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, ART[key], "image/png")
         if p == "/api/auth/me":
             return self.send(200, {"username": "sam", "role": "admin"})
+        if p == "/api/profiles" and m == "GET":
+            profile = {"id": 1, "name": "Sam", "avatar": "teal", "hasPin": False, "main": True,
+                       "theme": {"accent": "#2DD4BF"}}
+            return self.send(200, {"profiles": [profile], "active": 1, "liveTV": True})
         if p == "/api/watch/home":
-            return self.send(200, home())
+            if m == "GET" and q.get("progressive", [""])[0] == "1":
+                return self.stream_home()
+            return self.send(200, self.catalog())
         if p.startswith("/api/watch/logo/"):
             return self.send(200, {"url": ""})
         if p.startswith("/api/watch/extras/"):
@@ -194,9 +321,40 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 6 and parts[:3] == ["api", "watch", "tv"] and parts[4] == "season":
             return self.send(200, episodes(int(parts[5])))
         if len(parts) == 4 and parts[:2] == ["api", "watch"] and parts[2] in ("movie", "tv") and parts[3].isdigit():
-            return self.send(200, title(parts[2], int(parts[3])))
+            if p == "/api/watch/movie/100":
+                print("featured title loaded", flush=True)
+            result = title(parts[2], int(parts[3]))
+            if self.headers.get("X-Cue-Profile") == "shelf-shots" and int(parts[3]) >= 201:
+                result["title"] = shelf_card(int(parts[3]) - 200)["title"]
+            if p == "/api/watch/movie/102":
+                gate = self.server.resume_gates.get(self.headers.get("X-Cue-Profile"))
+                if gate:
+                    gate.set()
+                result["reminding"] = self.reminded()
+            return self.send(200, result)
         if p == "/api/watch/browse":
+            if self.headers.get("X-Cue-Profile") == "slow-menu":
+                # The remote can move away or cancel before Browse arrives.
+                gate = self.server.browse_gate
+                if gate:
+                    gate.wait(45)
+                else:
+                    sleep(4)
+            if self.headers.get("X-Cue-Profile") == "retry-menu":
+                self.server.fail_browse = not getattr(self.server, "fail_browse", False)
+                if self.server.fail_browse:
+                    return self.send(503, {"error": "Fixture collections unavailable"})
             return self.send(200, browse())
+        if p.startswith("/api/watch/browse/service/"):
+            service = next((s for s in browse()["services"] if s["key"] == parts[-1]), None)
+            if not service:
+                return self.send(404, {"error": "Unknown service"})
+            rows = [{"key": f"provider-{n}", "title": f"Collection {n + 1}",
+                     "items": [shelf_card(20 * n + i) for i in range(1, count + 1)]}
+                    for n, count in enumerate([10, 4, 12, 5, 10, 4])]
+            return self.send(200, service | {"rows": rows})
+        if p == "/api/watch/browse/franchise/10":
+            return self.send(200, {"items": [shelf_card(i) for i in range(131, 145)]})
         if p == "/api/watch/top":
             kind = q.get("kind", ["all"])[0]
             name = {"movie": "Top 10 movies", "tv": "Top 10 shows"}.get(kind, "Top 10 today")
@@ -211,6 +369,10 @@ class Handler(BaseHTTPRequestHandler):
                                    "heading": "Funny, under two hours", "cards": cards(8, 1)})
         if p == "/api/live/channels":
             return self.send(200, channels())
+        if p.startswith("/api/live/play/"):
+            if p == "/api/live/play/c2" and self.headers.get("X-Cue-Profile") == "guide-shots":
+                return self.send(503, {"error": "Fixture channel unavailable"})
+            return self.send(200, {"id": parts[-1], "name": "Fixture Live", "url": "/clock.mp4"})
         if p.startswith("/api/live/logo/"):
             key = ("poster", 20 + int(parts[3][1:]))
             if key not in ART:
@@ -227,9 +389,16 @@ class Handler(BaseHTTPRequestHandler):
         print("not in the stand-in:", m, p, flush=True)
         return self.send(404, {"error": "Not in the stand-in server."})
 
-    do_GET = do_PUT = do_POST = do_DELETE = answer
+    do_HEAD = do_GET = do_PUT = do_POST = do_DELETE = answer
+
+
+def make_server(port):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.resume_gates = {}
+    server.browse_gate = None
+    return server
 
 
 if __name__ == "__main__":
     print(f"stand-in Cue on {BASE}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    make_server(PORT).serve_forever()

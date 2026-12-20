@@ -86,6 +86,7 @@ class MultiviewActivity : Activity() {
         val alts = ArrayDeque<String>()
         var started = false
         var retries = 0
+        private val tunes = TuneSequence()
 
         init {
             root.setBackgroundColor(0xFF111216.toInt())
@@ -135,10 +136,11 @@ class MultiviewActivity : Activity() {
             label.text = (if (c.optString("num").isNotEmpty()) c.optString("num") + "  " else "") + c.optString("name") +
                 (if (now.isNotEmpty()) "\n$now" else "")
             note.text = "Tuning in…"
+            val ticket = tunes.advance()
             Thread {
                 val answer = fetch("/api/live/play/" + CueHttp.part(id))
                 runOnUiThread {
-                    if (isFinishing || channel != id) return@runOnUiThread
+                    if (isFinishing || isDestroyed || !tunes.current(ticket)) return@runOnUiThread
                     val direct = answer?.optString("direct").orEmpty()
                     val url = direct.ifEmpty { answer?.optString("url")?.takeIf { it.isNotEmpty() }?.let { server + it }.orEmpty() }
                     if (url.isEmpty()) {
@@ -215,6 +217,8 @@ class MultiviewActivity : Activity() {
         }
 
         fun stop() {
+            // A reply after a layout change must not start a hidden decoder.
+            tunes.advance()
             video.player = null
             player?.release()
             player = null
@@ -267,8 +271,6 @@ class MultiviewActivity : Activity() {
                 if (channels.length() > 1) slots[1] = channels.optJSONObject((i + 1).mod(channels.length()))?.optString("id").orEmpty()
             }
         }
-        if (LIGHT_MAX < layout.size && app.cue.tv.home.LightMode.on(this)) layout = Layouts[0]
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
@@ -283,8 +285,8 @@ class MultiviewActivity : Activity() {
         stage = FrameLayout(this)
         root.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(root)
-        for (k in 0 until MAX) tiles[k] = Tile(k)
         stage.post {
+            if (isFinishing || isDestroyed) return@post
             layoutTiles()
             for (k in 0 until layout.size) tiles[k]?.show(slots[k])
             mark()
@@ -308,10 +310,14 @@ class MultiviewActivity : Activity() {
         val y0 = (h - areaH) / 2
         val gap = px(3)
         stage.removeAllViews()
-        for (k in 0 until MAX) {
-            val t = tiles[k] ?: continue
-            (t.root.parent as? ViewGroup)?.removeView(t.root)
-            if (k >= layout.size) continue
+        // Each tile includes a PlayerView and a video surface. Keep only
+        // the visible layout, especially on two-channel Light mode TVs.
+        for (k in layout.size until MAX) {
+            tiles[k]?.stop()
+            tiles[k] = null
+        }
+        for (k in 0 until layout.size) {
+            val t = tiles[k] ?: Tile(k).also { tiles[k] = it }
             val r = layout.rects[k]
             val lp = FrameLayout.LayoutParams((r[2] * areaW).toInt() - gap * 2, (r[3] * areaH).toInt() - gap * 2).apply {
                 leftMargin = x0 + (r[0] * areaW).toInt() + gap
@@ -386,7 +392,6 @@ class MultiviewActivity : Activity() {
     private fun setLayout(l: Layout) {
         if (l === layout) return
         val before = layout.size
-        for (k in l.size until before) tiles[k]?.stop()
         // New places get the next channels in the list not shown yet.
         if (l.size > before) {
             var from = (0 until channels.length()).indexOfFirst { channels.optJSONObject(it)?.optString("id") == slots[0] }.coerceAtLeast(0)
@@ -466,8 +471,7 @@ class MultiviewActivity : Activity() {
     }
 
     private fun applyScene(o: JSONObject, start: Boolean) {
-        val l = Layouts.firstOrNull { it.key == o.optString("layout") } ?: Layouts[0]
-        if (start) for (k in 0 until MAX) tiles[k]?.stop()
+        val l = sceneLayout(o.optString("layout"), app.cue.tv.home.LightMode.on(this))
         for (k in 0 until MAX) slots[k] = ""
         val ids = o.optJSONArray("slots") ?: JSONArray()
         for (k in 0 until minOf(ids.length(), l.size)) slots[k] = ids.optString(k)
@@ -561,6 +565,11 @@ class MultiviewActivity : Activity() {
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val MAX = 9
         private const val LIGHT_MAX = 2 // Light mode (a slow TV): two at most
+
+        // A scene saved before enabling Light mode can also be opened from
+        // the in-player menu. Leave the saved scene itself intact.
+        internal fun sceneLayout(key: String, light: Boolean): Layout =
+            Layouts.firstOrNull { it.key == key && (!light || it.size <= LIGHT_MAX) } ?: Layouts[0]
 
         private fun r(x: Float, y: Float, w: Float, h: Float) = floatArrayOf(x, y, w, h)
         private const val T = 1f / 3

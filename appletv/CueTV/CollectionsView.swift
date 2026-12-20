@@ -27,15 +27,9 @@ struct BrowseHomeData: Decodable {
 }
 
 struct BrowseServiceData: Decodable {
-    struct Row: Decodable, Identifiable {
-        let key: String
-        let title: String
-        let items: [WatchCard]
-        var id: String { key }
-    }
     let name: String
     let logo: String?
-    let rows: [Row]
+    let rows: [WatchRow]
 }
 
 struct BrowseListData: Decodable {
@@ -55,32 +49,35 @@ enum BrowseTarget: Hashable {
 @MainActor
 struct CollectionsView: View {
     @EnvironmentObject var cue: Cue
+    @EnvironmentObject var nav: Nav
+    @Environment(\.pageReady) private var pageReady
     @State private var home: BrowseHomeData?
     @State private var problem = ""
+    @State private var retry = 0
+    @State private var loading = false
 
     var body: some View {
         Group {
-            if let home {
+            if home != nil || !problem.isEmpty {
+                let home = self.home ?? BrowseHomeData(services: [], collections: [], franchises: [])
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 50) {
                         shelf("Discover") {
-                            NavigationLink(value: BrowseTarget.topTen) {
-                                DiscoverTile(title: "Top 10", blurb: "What everyone's watching today.", icon: "chart.bar.fill",
-                                             colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
-                            }
-                            .buttonStyle(LiftStyle(scale: 1.06))
+                            firstTile
                             NavigationLink(value: BrowseTarget.comingSoon) {
-                                DiscoverTile(title: "Coming Soon", blurb: "Films on their way, with the day they're out.", icon: "calendar",
+                                DiscoverTile(title: "Coming Soon", blurb: "Upcoming films and release dates.", icon: "calendar",
                                              colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.coming")
                             NavigationLink(value: BrowseTarget.myList) {
                                 DiscoverTile(title: "My List", blurb: "Everything you've saved for later.", icon: "plus.square.on.square",
                                              colors: [Color(white: 0.34), Color(white: 0.12)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.list")
                         }
-                        shelf("Streaming services") {
+                        shelf("Streaming services", visible: !home.services.isEmpty) {
                             ForEach(home.services) { s in
                                 NavigationLink(value: BrowseTarget.service(s)) {
                                     VStack(spacing: 14) {
@@ -92,39 +89,45 @@ struct CollectionsView: View {
                                     .frame(width: 220, height: 200)
                                 }
                                 .buttonStyle(LiftStyle(scale: 1.06))
+                                .accessibilityIdentifier("browse.service")
+                                .accessibilityLabel(Text(s.name))
                             }
                         }
-                        shelf("Collections") {
+                        shelf("Collections", visible: !home.collections.isEmpty) {
                             ForEach(home.collections) { c in
                                 NavigationLink(value: BrowseTarget.collection(c)) {
-                                    VStack(alignment: .leading, spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 10) {
                                         Spacer()
-                                        Text(c.title).font(.title3.bold()).lineLimit(1)
-                                        Text(c.blurb).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                                        Text(c.title).font(.system(size: 36, weight: .bold)).lineLimit(2)
+                                            .minimumScaleFactor(0.82)
+                                        Text(c.blurb).font(.system(size: 23)).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
                                     }
-                                    .padding(24)
-                                    .frame(width: 420, height: 200, alignment: .leading)
+                                    .padding(26)
+                                    .frame(width: 448, height: 212, alignment: .leading)
                                     .background(LinearGradient(colors: collectionColors(c.key), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
                                 .buttonStyle(LiftStyle(scale: 1.06))
+                                .accessibilityIdentifier("browse.collection")
                             }
                         }
-                        shelf("Film series") {
+                        shelf("Film series", visible: !home.franchises.isEmpty) {
                             ForEach(home.franchises) { f in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    NavigationLink(value: BrowseTarget.franchise(f)) {
-                                        Artwork(url: f.poster, label: f.name).frame(width: 250, height: 375).clipped()
-                                    }
-                                    .buttonStyle(LiftStyle(scale: 1.06))
-                                    Text(f.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 250, alignment: .leading)
+                                NavigationLink(value: BrowseTarget.franchise(f)) {
+                                    Artwork(url: f.poster, label: f.name).frame(width: 250, height: 375).clipped()
                                 }
+                                .buttonStyle(CaptionedCardStyle(scale: 1.06, caption:
+                                    Text(f.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        .frame(width: 250, alignment: .leading).padding(.top, 22)))
+                                .accessibilityIdentifier("browse.series")
+                                .accessibilityLabel(Text(f.name))
                             }
                         }
                     }
                     .padding(.vertical, 40)
                 }
+                .onAppear { pageReady() }
             } else {
-                Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationDestination(for: BrowseTarget.self) { t in
@@ -137,23 +140,53 @@ struct CollectionsView: View {
             case .myList: MyListView()
             }
         }
-        .task {
-            do { home = try await cue.get("/api/watch/browse") } catch { problem = error.localizedDescription }
+        .task(id: retry) {
+            guard home == nil else { return }
+            loading = true
+            defer { loading = false }
+            do {
+                let result: BrowseHomeData = try await cue.get("/api/watch/browse")
+                guard !Task.isCancelled else { return }
+                home = result
+            } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
         }
     }
 
-    @ViewBuilder
-    private func shelf<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 40) { content() }
-                    .padding(.horizontal, Look.gutter)
-                    .padding(.vertical, 30)
-            }
-            .scrollClipDisabled()
+    // Replace the contents of the retry tile, never the focused button.
+    // Otherwise removing Retry before Top 10 mounts sends focus to the rail.
+    private var firstTile: some View {
+        let ready = home != nil
+        return Button {
+            if ready { nav.path.append(BrowseTarget.topTen) }
+            else if !loading { retry += 1 }
+        } label: {
+            DiscoverTile(title: ready ? "Top 10" : (loading ? "Trying…" : "Try Again"),
+                         blurb: ready ? "What everyone's watching today." : problem,
+                         icon: ready ? "chart.bar.fill" : "arrow.clockwise",
+                         colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
         }
-        .focusSection()
+        .buttonStyle(LiftStyle(scale: 1.06))
+        .accessibilityIdentifier(ready ? "browse.top" : "browse.retry")
+        .entryControl()
+    }
+
+    @ViewBuilder
+    private func shelf<Content: View>(_ title: String, visible: Bool = true,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        if visible {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title).font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 40) { content() }
+                        .padding(.horizontal, Look.gutter)
+                        .padding(.vertical, 30)
+                }
+                .scrollClipDisabled()
+            }
+            .focusSection()
+        }
     }
 
     private func collectionColors(_ key: String) -> [Color] {
@@ -173,26 +206,37 @@ struct CollectionsView: View {
 @MainActor
 struct ServiceBrowseView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let service: BrowseHomeData.Service
     @State private var page: BrowseServiceData?
+    @State private var history = ShelfHistory()
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 30) {
                 Text(service.name).font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4).padding(.top, 30)
-                if let page {
-                    ForEach(page.rows) { r in
-                        CardRow(title: r.title, items: r.items) { c in openCard(c, cue: cue, nav: nav) }
+                if let page, page.rows.allSatisfy({ $0.items.isEmpty }) {
+                    Text("No titles available yet.").foregroundStyle(Look.dim).padding(.leading, Look.gutter)
+                } else if let page {
+                    ForEach(page.rows) { row in
+                        CardRow(title: row.title, items: row.items, remembered: history.remembered[row.id]) { item in
+                            history.select(ShelfPosition(row: row.id, item: item))
+                        }
                     }
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary).padding(.leading, Look.gutter + 4)
+                    CatalogStatus(problem: problem) { retry += 1 }.padding(.leading, Look.gutter)
                 }
             }
         }
-        .task {
-            do { page = try await cue.get("/api/watch/browse/service/\(service.key)") } catch { problem = error.localizedDescription }
+        .task(id: retry) {
+            guard page == nil else { return }
+            problem = ""
+            do {
+                let result: BrowseServiceData = try await cue.get("/api/watch/browse/service/\(service.key)")
+                guard !Task.isCancelled else { return }
+                page = result
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }
@@ -201,37 +245,42 @@ struct ServiceBrowseView: View {
 @MainActor
 struct BrowseGridView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let title: String
     let blurb: String
     let path: String
     @State private var items: [WatchCard]?
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).font(.system(size: 56, weight: .bold))
                 Text(blurb).foregroundStyle(.secondary)
-                if let items {
+                if let items, items.isEmpty {
+                    Text("No titles available yet.").foregroundStyle(Look.dim)
+                } else if let items {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
-                            PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                            PosterCard(card: c)
                         }
                     }
                     .padding(.top, 30)
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                    CatalogStatus(problem: problem) { retry += 1 }
                 }
             }
             .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
-        .task {
+        .task(id: retry) {
+            guard items == nil else { return }
+            problem = ""
             do {
                 let list: BrowseListData = try await cue.get(path)
+                guard !Task.isCancelled else { return }
                 items = list.items
-            } catch { problem = error.localizedDescription }
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }

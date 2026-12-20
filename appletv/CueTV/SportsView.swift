@@ -130,6 +130,7 @@ private struct GuideGame: Decodable {
 @MainActor
 struct SportsView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
     // The game pinned on this Apple TV ("league-id"): its score stays in the corner.
     @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var board: SportsBoard?
@@ -146,8 +147,11 @@ struct SportsView: View {
                         if let g = b.big {
                             BigGame(game: g) { watch(g) }.padding(.horizontal, Look.gutter)
                                 .contextMenu { pinButton(g) }
+                                .accessibilityIdentifier("sports.featured")
+                                .entryControl()
                         }
                         Text(said.isEmpty ? " " : said).font(.system(size: 22)).foregroundStyle(Look.dim)
+                            .accessibilityIdentifier("sports.availability")
                             .padding(.leading, Look.gutter + 4)
                         row("On Now", b.now.filter { $0.id != b.big?.id })
                         row("Coming Up", b.soon.filter { $0.id != b.big?.id })
@@ -162,20 +166,29 @@ struct SportsView: View {
                     .padding(.bottom, 80)
                 }
                 .scrollClipDisabled()
+                .onAppear { pageReady() }
             } else if let b = board {
                 VStack(spacing: 16) {
                     Text("No games on now or in the next day.").font(.system(size: 30, weight: .semibold))
                     if let n = b.note, !n.isEmpty {
                         Text(n).font(.system(size: 22)).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1100)
                     }
+                    Button("Refresh Games") { Task { await load() } }
+                        .buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("sports.refresh")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else if !problem.isEmpty {
                 VStack(spacing: 30) {
                     Text(problem).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1000)
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("sports.retry")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -224,6 +237,8 @@ struct SportsView: View {
                         ForEach(games) { g in
                             GameTile(game: g, pinned: g.id == pinned) { watch(g) }
                                 .contextMenu { pinButton(g) }
+                                .accessibilityIdentifier("sports.game")
+                                .entryControl(board?.big == nil && (board?.now.first ?? board?.soon.first)?.id == g.id)
                         }
                     }
                     .padding(.horizontal, Look.gutter)
@@ -236,17 +251,19 @@ struct SportsView: View {
     }
 }
 
+@MainActor
 private struct TeamLogo: View {
     let team: SportsTeam
     let size: CGFloat
     var body: some View {
-        ZStack {
-            if let s = team.logo, let u = URL(string: s) {
-                AsyncImage(url: u) { img in img.resizable().scaledToFit() } placeholder: { Color.clear }
+        ArtworkImage(url: team.logo, edge: size) { image in
+            if let image {
+                image.resizable().scaledToFit()
             } else {
                 Circle().fill(Color(hex: team.color ?? "") ?? Color.white.opacity(0.12))
                 Text(String(team.abbr ?? String(team.label.prefix(3))).uppercased())
                     .font(.system(size: size * 0.28, weight: .heavy))
+                    .lineLimit(1).minimumScaleFactor(0.65)
             }
         }
         .frame(width: size, height: size)
@@ -360,13 +377,17 @@ private struct GameTile: View {
 // over), it unpins itself. Never takes the highlight.
 struct PinnedScoreView: View {
     static let key = "pinnedGame"
+    var playing = false
+    var visible = true
     @EnvironmentObject var cue: Cue
     @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var game: SportsGame?
 
     var body: some View {
-        Group {
-            if !pinned.isEmpty, let g = game {
+        // Keep the refresh task mounted even before the first score has
+        // arrived and while a player menu temporarily hides it.
+        ZStack(alignment: .topTrailing) {
+            if visible, let g = game, g.id == pinned {
                 HStack(spacing: 12) {
                     if g.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
                     Text(line(g)).font(.system(size: 22, weight: .bold)).monospacedDigit()
@@ -375,20 +396,23 @@ struct PinnedScoreView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 22).padding(.vertical, 12)
                 .background(Color.black.opacity(0.82), in: Capsule())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(playing ? "player.score" : "score.teams")
+                .frame(maxWidth: 450, alignment: .trailing)
                 .padding(.top, 40).padding(.trailing, 60)
                 .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .allowsHitTesting(false)
-        .focusable(false)
-        .task(id: pinned) {
+        .task(id: pinned) { [pinnedID = pinned] in
             game = nil
-            guard !pinned.isEmpty else { return }
+            guard !pinnedID.isEmpty else { return }
             var missing = 0
             while !Task.isCancelled {
                 if let b: SportsBoard = try? await cue.get("/api/live/sports") {
-                    if let g = ([b.big].compactMap { $0 } + b.now + b.soon).first(where: { $0.id == pinned }) {
+                    guard !Task.isCancelled, pinned == pinnedID else { return }
+                    if let g = ([b.big].compactMap { $0 } + b.now + b.soon).first(where: { $0.id == pinnedID }) {
                         withAnimation { game = g }
                         missing = 0
                     } else {

@@ -8,10 +8,10 @@ import SwiftUI
 @MainActor
 struct TopTenView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var kind = "all"
     @State private var page: TopPage?
     @State private var problem = ""
+    @State private var retry = 0
 
     private let kinds = [("all", "Everything"), ("movie", "Movies"), ("tv", "Shows")]
 
@@ -19,15 +19,23 @@ struct TopTenView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 30) {
                 Text(page?.title ?? "Top 10").font(.system(size: 56, weight: .bold))
+                    .accessibilityIdentifier("top.heading")
                 HStack(spacing: 8) {
                     ForEach(kinds, id: \.0) { k in
-                        Button(k.1) { kind = k.0 }
-                            .buttonStyle(ChoiceStyle(selected: kind == k.0, accent: cue.accentColor))
+                        Button(k.1) {
+                            guard kind != k.0 else { return }
+                            page = nil
+                            problem = ""
+                            kind = k.0
+                        }
+                        .buttonStyle(ChoiceStyle(selected: kind == k.0, accent: cue.accentColor))
                     }
                 }
-                if let page {
+                if let page, page.items.isEmpty {
+                    Text("No rankings available yet.").foregroundStyle(Look.dim)
+                } else if let page {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .bottom, spacing: 30) {
+                        HStack(alignment: .bottom, spacing: 30) {
                             ForEach(Array(page.items.prefix(10).enumerated()), id: \.element.id) { i, c in
                                 HStack(alignment: .bottom, spacing: -24) {
                                     Text("\(i + 1)")
@@ -35,7 +43,7 @@ struct TopTenView: View {
                                         .foregroundStyle(.white.opacity(0.18))
                                         .fixedSize()
                                         .offset(y: 30)
-                                    PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                                    PosterCard(card: c)
                                 }
                             }
                         }
@@ -43,20 +51,23 @@ struct TopTenView: View {
                     }
                     .scrollClipDisabled()
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                    CatalogStatus(problem: problem) { retry += 1 }
                 }
             }
             .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
         .background(Color.cueBackground.ignoresSafeArea())
-        .task(id: kind) {
+        .task(id: "\(kind)-\(retry)") {
+            guard page == nil else { return }
+            let selected = kind
             problem = ""
             do {
-                let p = try await cue.top(kind)
-                withAnimation(.easeInOut(duration: 0.25)) { page = p }
+                let p = try await cue.top(selected)
+                guard !Task.isCancelled, selected == kind else { return }
+                page = p
             } catch {
-                problem = error.localizedDescription
+                if !Task.isCancelled, selected == kind { problem = error.localizedDescription }
             }
         }
     }
@@ -67,9 +78,9 @@ struct TopTenView: View {
 @MainActor
 struct ComingSoonView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var items: [WatchCard]?
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
@@ -81,20 +92,23 @@ struct ComingSoonView: View {
                 } else if let items {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
-                            PosterCard(card: c) { openCard($0, cue: cue, nav: nav) }
+                            PosterCard(card: c)
                         }
                     }
                     .padding(.top, 30)
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                    CatalogStatus(problem: problem) { retry += 1 }
                 }
             }
             .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
         .background(Color.cueBackground.ignoresSafeArea())
-        .task {
-            do { items = try await cue.comingSoon() } catch { problem = error.localizedDescription }
+        .task(id: retry) {
+            guard items == nil else { return }
+            problem = ""
+            do { items = try await cue.comingSoon() }
+            catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 
@@ -121,13 +135,13 @@ struct DiscoverTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).font(.title2)
-            Spacer()
-            Text(title).font(.title3.bold()).lineLimit(1)
-            Text(blurb).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+            Image(systemName: icon).font(.system(size: 40, weight: .semibold))
+            Spacer(minLength: 10)
+            Text(title).font(.system(size: 38, weight: .bold)).lineLimit(1)
+            Text(blurb).font(.system(size: 23)).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
         }
-        .padding(24)
-        .frame(width: 420, height: 200, alignment: .leading)
+        .padding(26)
+        .frame(width: 448, height: 212, alignment: .leading)
         .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 }
@@ -155,10 +169,10 @@ struct PersonPage: Decodable {
 @MainActor
 struct PersonView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let person: PersonRoute
     @State private var page: PersonPage?
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
@@ -173,6 +187,7 @@ struct PersonView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
                     VStack(alignment: .leading, spacing: 16) {
                         Text(page?.name ?? person.name).font(.system(size: 64, weight: .bold))
+                            .accessibilityIdentifier("person.heading")
                         Text(facts).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.75))
                         if let b = page?.biography, !b.isEmpty {
                             Text(b).font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
@@ -187,19 +202,20 @@ struct PersonView: View {
                 if let credits = page?.credits, !credits.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Known For").font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
-                        PosterGrid(items: credits) { openCard($0, cue: cue, nav: nav) }
+                        PosterGrid(items: credits)
                     }
-                } else if !problem.isEmpty {
-                    Text(problem).foregroundStyle(Look.dim).padding(.leading, Look.gutter)
                 } else if page == nil {
-                    LoadingMark().padding(.leading, Look.gutter)
+                    CatalogStatus(problem: problem) { retry += 1 }.padding(.leading, Look.gutter)
                 }
             }
             .padding(.bottom, 80)
         }
         .background(Look.background.ignoresSafeArea())
-        .task {
-            do { page = try await cue.get("/api/watch/person/\(person.id)") } catch { problem = error.localizedDescription }
+        .task(id: retry) {
+            guard page == nil else { return }
+            problem = ""
+            do { page = try await cue.get("/api/watch/person/\(person.id)") }
+            catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 

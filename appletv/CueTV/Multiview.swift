@@ -15,43 +15,6 @@ import SwiftUI
 // provider won't add says so. Small tiles ask for small pictures, so many
 // at once stay smooth.
 
-struct MultiviewLayout: Identifiable {
-    let id: String
-    let name: String
-    let rects: [CGRect] // fractions of the screen
-
-    static let third: CGFloat = 1.0 / 3
-
-    static func grid(_ cols: Int, _ rows: Int) -> [CGRect] {
-        (0..<rows).flatMap { y in
-            (0..<cols).map { x in
-                CGRect(x: CGFloat(x) / CGFloat(cols), y: CGFloat(y) / CGFloat(rows), width: 1 / CGFloat(cols), height: 1 / CGFloat(rows))
-            }
-        }
-    }
-
-    static let all: [MultiviewLayout] = {
-        let t = third
-        return [
-            MultiviewLayout(id: "two", name: "Two", rects: [CGRect(x: 0, y: 0.25, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0.25, width: 0.5, height: 0.5)]),
-            MultiviewLayout(id: "four", name: "Four", rects: grid(2, 2)),
-            MultiviewLayout(id: "big3", name: "One big, three small", rects: [
-                CGRect(x: 0, y: 0, width: 2 * t, height: 1),
-                CGRect(x: 2 * t, y: 0, width: t, height: t), CGRect(x: 2 * t, y: t, width: t, height: t), CGRect(x: 2 * t, y: 2 * t, width: t, height: t),
-            ]),
-            MultiviewLayout(id: "six", name: "Six", rects: grid(3, 2)),
-            MultiviewLayout(id: "big5", name: "One big, five small", rects: [
-                CGRect(x: 0, y: 0, width: 2 * t, height: 2 * t),
-                CGRect(x: 2 * t, y: 0, width: t, height: t), CGRect(x: 2 * t, y: t, width: t, height: t),
-                CGRect(x: 0, y: 2 * t, width: t, height: t), CGRect(x: t, y: 2 * t, width: t, height: t), CGRect(x: 2 * t, y: 2 * t, width: t, height: t),
-            ]),
-            MultiviewLayout(id: "nine", name: "Nine", rects: grid(3, 3)),
-        ]
-    }()
-
-    static func named(_ id: String) -> MultiviewLayout { all.first { $0.id == id } ?? all[0] }
-}
-
 // A Multiview kept on this Apple TV: the last one, or one saved by name.
 struct MultiviewScene: Codable, Hashable {
     var name: String
@@ -100,20 +63,19 @@ final class MultiviewModel: ObservableObject {
     @Published var locked = false
     @Published var fill = false
 
-    private var watchers: [NSKeyValueObservation?] = Array(repeating: nil, count: MultiviewModel.most)
-    private var tries: [Int] = Array(repeating: 0, count: MultiviewModel.most)
+    private let monitors = (0..<MultiviewModel.most).map { _ in PlayerMonitor() }
+    private var tunes: [Task<Void, Never>?] = Array(repeating: nil, count: MultiviewModel.most)
     var tileSize = CGSize(width: 960, height: 540)
 
     func scene(_ name: String) -> MultiviewScene {
         MultiviewScene(name: name, layout: layout.id, slots: Array(slots.prefix(layout.rects.count)), heard: heard, locked: locked, fill: fill)
     }
 
-    func apply(_ s: MultiviewScene) {
+    func apply(_ s: MultiviewScene, available: [String]) {
         layout = MultiviewLayout.named(s.layout)
         slots = Array(repeating: "", count: MultiviewModel.most)
-        for (k, id) in s.slots.prefix(layout.rects.count).enumerated() { slots[k] = id }
-        heard = min(max(s.heard, 0), layout.rects.count - 1)
-        locked = s.locked
+        slots.replaceSubrange(layout.rects.indices, with: layout.channels(from: s.slots, available: available))
+        (heard, locked) = layout.audio(in: slots, preferred: s.heard, locked: s.locked)
         fill = s.fill
     }
 
@@ -121,83 +83,68 @@ final class MultiviewModel: ObservableObject {
         for (k, p) in players.enumerated() { p?.isMuted = k != heard }
     }
 
-    func start(_ k: Int, channel: Channel?, cue: Cue) {
+    func start(_ k: Int, channel: Channel?, cue: Cue, retry: Int = 0) {
         stop(k)
-        guard let ch = channel else {
-            notes[k] = ""
-            return
-        }
-        notes[k] = "Tuning in…"
-        let id = ch.id
-        Task {
+        guard layout.rects.indices.contains(k), let ch = channel, ch.hidden != true, ch.id == slots[k] else { return }
+        notes[k] = retry == 0 ? "Tuning in…" : "Reconnecting…"
+        let session = cue.sessionID
+        tunes[k] = Task { [weak self] in
             do {
-                let play = try await cue.play(id)
-                guard slots[k] == id else { return }
-                var urls: [URL] = []
-                if let d = play.direct, let u = URL(string: d) { urls.append(u) }
-                if let u = cue.url(play.url) { urls.append(u) }
-                attempt(k, urls, id: id, cue: cue)
+                if retry > 0 { try await Task.sleep(for: .seconds(2 * retry)) }
+                guard !Task.isCancelled, session == cue.sessionID else { return }
+                let play = try await cue.play(ch.id)
+                guard !Task.isCancelled, let self, session == cue.sessionID, self.slots[k] == ch.id else { return }
+                self.attempt(k, play.sources(server: cue.server), channel: ch, cue: cue, retry: retry)
             } catch {
-                if slots[k] == id { notes[k] = "\(ch.name) won't play right now." }
+                guard !Task.isCancelled, let self, session == cue.sessionID else { return }
+                self.notes[k] = "\(ch.name) won't play right now."
             }
         }
     }
 
-    // Plays the first address; when it fails, the next. A channel that was
-    // playing and drops is asked for again (three times) before it says so.
-    private func attempt(_ k: Int, _ urls: [URL], id: String, cue: Cue) {
+    private func attempt(_ k: Int, _ urls: [URL], channel: Channel, cue: Cue, retry: Int) {
         guard let first = urls.first else {
             notes[k] = "This one won't play alongside the others: your provider may allow fewer at once."
             return
         }
-        var options: [String: Any] = [:]
-        if first.host == URL(string: cue.server)?.host {
-            options[AVURLAssetHTTPCookiesKey] = HTTPCookieStorage.shared.cookies ?? []
-            options["AVURLAssetHTTPHeaderFieldsKey"] = cue.headers
-        }
-        let item = AVPlayerItem(asset: AVURLAsset(url: first, options: options))
+        let item = AVPlayerItem(asset: SystemPlayer.asset(first, cue: cue))
         // A small tile asks for a small picture.
         let scale = UIScreen.main.scale
         item.preferredMaximumResolution = CGSize(width: max(tileSize.width * scale, 640), height: max(tileSize.height * scale, 360))
         item.preferredForwardBufferDuration = 4
-        let rest = Array(urls.dropFirst())
-        watchers[k]?.invalidate()
-        watchers[k] = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            Task { @MainActor in
-                guard let self, self.slots[k] == id else { return }
-                switch item.status {
-                case .readyToPlay:
-                    self.notes[k] = ""
-                    self.tries[k] = 0
-                case .failed:
-                    self.attempt(k, rest, id: id, cue: cue)
-                default: break
-                }
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = k != heard
+        players[k] = player
+        let session = cue.sessionID
+        monitors[k].start(player, item: item, live: true, ready: { [weak self] in
+            self?.notes[k] = ""
+        }) { [weak self, weak player] in
+            guard let self, let player, self.players[k] === player else { return }
+            let wasReady = self.notes[k].isEmpty
+            self.stop(k)
+            guard session == cue.sessionID, self.slots[k] == channel.id else { return }
+            if urls.count > 1 {
+                self.notes[k] = "Trying the relay…"
+                self.attempt(k, Array(urls.dropFirst()), channel: channel, cue: cue, retry: retry)
+            } else if wasReady && retry < 3 {
+                // Fetch fresh URLs on a dropped stream. Stopping or replacing
+                // a tile cancels both the backoff and the network request.
+                self.start(k, channel: channel, cue: cue, retry: retry + 1)
+            } else {
+                self.notes[k] = "Channel unavailable. Select to retry."
             }
         }
-        let p = players[k] ?? AVPlayer()
-        p.replaceCurrentItem(with: item)
-        p.isMuted = k != heard
-        p.automaticallyWaitsToMinimizeStalling = true
-        players[k] = p
-        p.play()
-        NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.slots[k] == id, self.tries[k] < 3 else { return }
-                self.tries[k] += 1
-                self.notes[k] = "Reconnecting…"
-                try? await Task.sleep(for: .seconds(2 * self.tries[k]))
-                if self.slots[k] == id { self.attempt(k, [first], id: id, cue: cue) }
-            }
-        }
+        player.play()
     }
 
     func stop(_ k: Int) {
-        watchers[k]?.invalidate()
-        watchers[k] = nil
+        tunes[k]?.cancel()
+        tunes[k] = nil
+        monitors[k].stop()
         players[k]?.pause()
         players[k]?.replaceCurrentItem(with: nil)
         players[k] = nil
+        notes[k] = ""
     }
 
     func stopAll() {
@@ -209,7 +156,11 @@ final class MultiviewModel: ObservableObject {
 struct MultiviewView: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     let channels: [Channel]
+    @State private var initialized = false
+    @State private var visible = false
+    @State private var running = false
     @StateObject private var mv = MultiviewModel()
     @FocusState private var focus: Int?
     @State private var menuFor: Int?
@@ -239,13 +190,25 @@ struct MultiviewView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
-        .onAppear(perform: open)
+        .onAppear {
+            visible = true
+            if !initialized {
+                initialized = true
+                open()
+            }
+            startAll()
+        }
         .onDisappear {
+            visible = false
             if mv.slots.contains(where: { !$0.isEmpty }) { MultiviewScene.keepLast(mv.scene("Last Multiview")) }
-            mv.stopAll()
+            stopAll()
+        }
+        .onChange(of: phase) { _, next in
+            if next == .background { stopAll() }
+            else if next == .active { startAll() }
         }
         .onChange(of: focus) { _, k in
-            guard let k, !mv.locked else { return }
+            guard let k, mv.layout.rects.indices.contains(k), !mv.slots[k].isEmpty, !mv.locked else { return }
             mv.heard = k
             mv.sound()
         }
@@ -280,7 +243,7 @@ struct MultiviewView: View {
             ChannelPicker(channels: channels.filter { !mv.slots.prefix(mv.layout.rects.count).contains($0.id) }) { ch in
                 picking = nil
                 mv.slots[s.k] = ch.id
-                mv.start(s.k, channel: ch, cue: cue)
+                if running { mv.start(s.k, channel: ch, cue: cue) }
                 if !mv.locked { mv.heard = s.k }
                 mv.sound()
             }
@@ -293,11 +256,20 @@ struct MultiviewView: View {
 
     private struct Slot: Identifiable { let k: Int; var id: Int { k } }
 
+    private func pickChannel(_ k: Int) {
+        let shown = mv.slots.prefix(mv.layout.rects.count)
+        guard channels.contains(where: { !shown.contains($0.id) }) else {
+            cue.say("All available channels are already on screen.")
+            return
+        }
+        picking = k
+    }
+
     // ---- A tile
 
     @ViewBuilder private func tile(_ k: Int) -> some View {
         let ch = channel(mv.slots[k])
-        Button { if ch == nil { picking = k } else { menuFor = k } } label: {
+        Button { if ch == nil { pickChannel(k) } else { menuFor = k } } label: {
             ZStack(alignment: .bottomLeading) {
                 Color(rgb: 0x111216)
                 if let p = mv.players[k] {
@@ -323,6 +295,7 @@ struct MultiviewView: View {
                 if k == mv.heard && ch != nil && mv.layout.rects.count > 1 {
                     Text(mv.locked ? "🔊 kept" : "🔊")
                         .font(.system(size: 20, weight: .semibold))
+                        .accessibilityHidden(true)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.7), in: Capsule())
                         .padding(10)
@@ -332,7 +305,15 @@ struct MultiviewView: View {
             .clipped()
         }
         .buttonStyle(TileStyle(accent: cue.accentColor))
+        .accessibilityIdentifier("multiview.tile.\(k)")
+        .accessibilityValue(soundStatus(k))
         .focused($focus, equals: k)
+    }
+
+    private func soundStatus(_ k: Int) -> String {
+        guard let player = mv.players[k], mv.notes[k].isEmpty else { return "" }
+        if player.isMuted { return "Muted" }
+        return mv.locked ? "Sound locked" : "Sound on"
     }
 
     // ---- What a tile offers
@@ -342,8 +323,8 @@ struct MultiviewView: View {
     @ViewBuilder private func menu(_ k: Int) -> some View {
         if let ch = channel(mv.slots[k]) {
             Button("Watch \(ch.name) full screen") { watchFull(ch) }
-            if !mv.notes[k].isEmpty { Button("Try it again") { mv.start(k, channel: ch, cue: cue) } }
-            Button("Change channel") { picking = k }
+            if !mv.notes[k].isEmpty { Button("Try it again") { if running { mv.start(k, channel: ch, cue: cue) } } }
+            Button("Change channel") { pickChannel(k) }
             if mv.layout.rects.count > 1 {
                 if mv.locked && mv.heard == k {
                     Button("Let the sound follow the highlight") {
@@ -363,7 +344,12 @@ struct MultiviewView: View {
             if mv.layout.rects.count > 1 {
                 Button("Take it out", role: .destructive) {
                     mv.slots[k] = ""
-                    mv.start(k, channel: nil, cue: cue)
+                    mv.stop(k)
+                    if mv.heard == k {
+                        mv.locked = false
+                        mv.heard = mv.layout.rects.indices.first { !mv.slots[$0].isEmpty } ?? 0
+                        mv.sound()
+                    }
                 }
             }
         }
@@ -392,51 +378,56 @@ struct MultiviewView: View {
 
     private func open() {
         if let last = MultiviewScene.last {
-            mv.apply(last)
+            mv.apply(last, available: channels.map(\.id))
         } else {
             // The favourites first, then the rest of the list.
-            let start = (channels.filter(\.favorite) + channels.filter { !$0.favorite }).prefix(2)
-            for (k, c) in start.enumerated() { mv.slots[k] = c.id }
+            let ordered = (channels.filter(\.favorite) + channels.filter { !$0.favorite }).map(\.id)
+            let tiles = mv.layout.rects.indices
+            mv.slots.replaceSubrange(tiles, with: mv.layout.channels(from: [], available: ordered, adding: tiles))
         }
-        startAll()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(200))
-            focus = mv.heard
-        }
+        focus = mv.heard
+    }
+
+    private func stopAll() {
+        guard running else { return }
+        running = false
+        cue.auxiliaryPlayers -= 1
+        mv.stopAll()
     }
 
     private func startAll() {
+        guard !running, visible, phase == .active, full == nil else { return }
+        running = true
+        cue.auxiliaryPlayers += 1
         for k in 0..<mv.layout.rects.count { mv.start(k, channel: channel(mv.slots[k]), cue: cue) }
         mv.sound()
     }
 
     private func openScene(_ s: MultiviewScene) {
-        mv.stopAll()
-        mv.apply(s)
+        stopAll()
+        mv.apply(s, available: channels.map(\.id))
         startAll()
         focus = mv.heard
     }
 
     private func setLayout(_ l: MultiviewLayout) {
         guard l.id != mv.layout.id else { return }
-        let before = mv.layout.rects.count
-        for k in l.rects.count..<max(before, l.rects.count) { mv.stop(k) }
-        // New places get the next channels not shown yet.
-        if l.rects.count > before {
-            var spare = channels.filter { !mv.slots.prefix(l.rects.count).contains($0.id) }.makeIterator()
-            for k in before..<l.rects.count where mv.slots[k].isEmpty {
-                if let c = spare.next() { mv.slots[k] = c.id }
-            }
+        let changes = l.changes(from: mv.layout)
+        for k in changes.removed { mv.stop(k) }
+        if !changes.added.isEmpty {
+            let ids = l.channels(from: mv.slots, available: channels.map(\.id), adding: changes.added)
+            mv.slots.replaceSubrange(changes.added, with: ids[changes.added])
         }
         mv.layout = l
-        if mv.heard >= l.rects.count { mv.heard = 0 }
-        for k in before..<l.rects.count { mv.start(k, channel: channel(mv.slots[k]), cue: cue) }
+        (mv.heard, mv.locked) = l.audio(in: mv.slots, preferred: mv.heard, locked: mv.locked)
+        if let focus, !l.rects.indices.contains(focus) { self.focus = mv.heard }
+        for k in changes.added where running { mv.start(k, channel: channel(mv.slots[k]), cue: cue) }
         mv.sound()
         if l.rects.count > 4 { cue.say("\(l.rects.count) channels at once is a lot for some plans: a tile that won't start says so.") }
     }
 
     private func watchFull(_ ch: Channel) {
-        mv.stopAll() // the connections back for the full-screen player
+        stopAll() // the connections back for the full-screen player
         full = ch
     }
 

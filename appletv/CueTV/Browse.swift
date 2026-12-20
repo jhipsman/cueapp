@@ -7,14 +7,6 @@ final class Nav: ObservableObject {
     @Published var path = NavigationPath()
 }
 
-// Opening a card opens its page, Continue Watching and new episodes too:
-// Resume (or Play) is there, with the episodes, so nothing starts by
-// surprise.
-@MainActor
-func openCard(_ card: WatchCard, cue: Cue, nav: Nav) {
-    nav.path.append(card)
-}
-
 // A tab's own navigation: its page, and titles opened from it.
 @MainActor
 struct BrowseStack<Content: View>: View {
@@ -27,6 +19,7 @@ struct BrowseStack<Content: View>: View {
                 .navigationDestination(for: WatchCard.self) { c in
                     TitleView(kind: c.kind, tmdbId: c.tmdbId)
                 }
+                .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
         }
         .environmentObject(nav)
     }
@@ -38,98 +31,213 @@ struct BrowseStack<Content: View>: View {
 // More Info under it, and the rows sliding up beneath.
 @MainActor
 struct HomeView: View {
+    @AppStorage("showReleaseReminders") private var showReleases = true
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
-    @Environment(\.setBackdrop) private var setBackdrop
+    @EnvironmentObject var catalog: HomeCatalog
+    @Environment(\.scenePhase) private var phase
     @Environment(\.pageReady) private var pageReady
     let only: String?
-    @State private var home: WatchHome?
-    @State private var problem = ""
-    @State private var spot: WatchCard?    // where the highlight is
-    @State private var settled: WatchCard? // what the banner shows (spot, once it rests)
+    @Binding var history: ShelfHistory
+    @State private var resumeReady = false
 
     var body: some View {
         Group {
-            if let home {
-                let rows = rowsOf(home)
-                let featured = featuredOf(home, rows)
-                VStack(alignment: .leading, spacing: 0) {
-                    if let c = settled ?? featured {
-                        HomeBanner(card: c)
-                    } else {
-                        Spacer().frame(height: 120)
+            if let home = catalog.home {
+                let rows = home.visibleRows(only: only, showReleases: showReleases)
+                let featured = home.featured(only: only, in: rows)
+                if featured == nil && !rows.isEmpty && home.partial == true && catalog.problem == nil && !resumeReady {
+                    // Continue Watching can arrive just before the hero.
+                    // Don't give a poster initial focus and then insert the
+                    // Play buttons above it. On a slow feed make the row
+                    // usable on its own and respect any subsequent move.
+                    loading.task {
+                        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                        if !Task.isCancelled { resumeReady = true }
                     }
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 10) {
-                            if let f = featured {
-                                FeaturedActions(card: f) { spot = f }
-                            }
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                                CardRow(title: r.title, items: r.items, wide: r.key == "continue" || r.key == "new-episodes",
-                                        removable: r.key == "continue" || r.key == "new-episodes") { c in
-                                    openCard(c, cue: cue, nav: nav)
-                                }
-                                // What's on live, after what you're watching.
-                                if only == nil && i == 0 {
-                                    OnNowRow()
+                } else if !rows.isEmpty || featured != nil {
+                    HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true,
+                                history: $history)
+                        .onAppear { pageReady() }
+                } else if home.partial == true && catalog.problem == nil {
+                    loading
+                } else {
+                    empty
+                }
+            } else if catalog.problem != nil {
+                empty
+            } else {
+                loading
+            }
+        }
+        .task(id: cue.homeChanges) { catalog.refresh(cue) }
+        .onChange(of: phase) { _, p in if p == .active { catalog.refresh(cue) } }
+    }
+
+    private var loading: some View {
+        LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 30) {
+            Text(catalog.problem ?? "No titles available yet.")
+                .multilineTextAlignment(.center).foregroundStyle(Look.dim)
+            Button("Try Again") { catalog.refresh(cue, retry: true) }
+                .buttonStyle(PillStyle(primary: true))
+                .accessibilityIdentifier("home.retry")
+                .entryControl()
+                .onAppear { pageReady() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// Focus updates don't need to filter the whole catalog. A partial feed can
+// start with just Continue Watching, which is usable before a hero exists.
+@MainActor
+private struct HomeShelves: View {
+    @EnvironmentObject var cue: Cue
+    @EnvironmentObject var catalog: HomeCatalog
+    @EnvironmentObject var nav: Nav
+    @Environment(\.setBackdrop) private var setBackdrop
+    @Environment(\.pageEntry) private var entry
+    @Environment(\.isEnabled) private var enabled
+    let only: String?
+    let rows: [WatchRow]
+    let featured: WatchCard?
+    let incomplete: Bool
+    @Binding var history: ShelfHistory
+    @State private var restore: ShelfPosition?
+    @Namespace private var shelfScope
+    @State private var live: [Channel] = []
+    @State private var settled: WatchCard?
+    private var spot: WatchCard? { history.selection?.card(in: rows) }
+
+    // The live row must not change identity when a new first shelf arrives.
+    private enum Shelf: Identifiable {
+        case titles(WatchRow)
+        case live
+
+        enum ID: Hashable { case titles(String), live }
+        var id: ID {
+            switch self {
+            case .titles(let row): return .titles(row.id)
+            case .live: return .live
+            }
+        }
+    }
+
+    private var shelves: [Shelf] {
+        var result = rows.map(Shelf.titles)
+        if !live.isEmpty && !result.isEmpty { result.insert(.live, at: 1) }
+        return result
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let c = settled ?? featured {
+                HomeBanner(card: c)
+            } else if incomplete && catalog.problem == nil {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(cue.profileName.isEmpty ? "Welcome back" : "Welcome back, \(cue.profileName)")
+                        .font(.system(size: 54, weight: .bold)).lineLimit(1)
+                    Text("Loading more titles…").font(.system(size: 26)).foregroundStyle(Look.dim)
+                }
+                .padding(.leading, Look.gutter)
+                .padding(.bottom, 36)
+                .frame(height: 468, alignment: .bottomLeading)
+            } else {
+                Spacer().frame(height: 120)
+            }
+            ScrollViewReader { column in
+                ScrollView(.vertical) {
+                    // Keep adjacent rows in the focus tree even if a fast
+                    // swipe hasn't brought their artwork on screen yet.
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let f = featured {
+                            FeaturedActions(card: f, browsingRow: spot != nil, scope: shelfScope,
+                                            onDown: enterFirstRow) { select(nil) }
+                                .id(f.id)
+                        }
+                        ForEach(shelves) { shelf in
+                            switch shelf {
+                            case .live:
+                                OnNowRow(channels: live) { select(nil) }
+                            case .titles(let row):
+                                CardRow(title: row.title, items: row.items, wide: row.wide,
+                                        removable: row.wide, releaseReminder: row.key == "out-now",
+                                        remembered: history.remembered[row.id],
+                                        restore: restore?.row == row.id ? restore?.item : nil) { item in
+                                    select(ShelfPosition(row: row.id, item: item))
                                 }
                             }
                         }
-                        .padding(.top, 10)
-                        .padding(.bottom, 300)
+                        if catalog.problem != nil {
+                            Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
+                                .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
+                        }
                     }
-                    .scrollClipDisabled()
+                    .padding(.top, 10)
+                    .padding(.bottom, 300)
                 }
-                .environment(\.cardFocus, { spot = $0 })
-                // The banner follows the highlight once it rests, so moving
-                // quickly along a row doesn't redraw it for every poster.
-                .task(id: spot?.id ?? featured?.id ?? "") {
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    if Task.isCancelled { return }
-                    withAnimation(.easeInOut(duration: 0.3)) { settled = spot ?? featured }
-                    setBackdrop((spot ?? featured)?.backdropUrl)
+                // Scrolled headings and captions must stay below the fixed banner.
+                .scrollClipDisabled(false)
+                .clipped()
+                .focusScope(shelfScope)
+                .traceFrame(.shelfViewport, when: enabled && nav.path.isEmpty)
+                .onChange(of: entry, initial: true) { _, request in
+                    guard request != nil else { restore = nil; return }
+                    // A different tab may have refreshed the shared catalog.
+                    // Never send focus to a link that no longer exists.
+                    history.update(from: rows, to: rows)
+                    restore = history.selection
                 }
-            } else if !problem.isEmpty {
-                VStack(spacing: 30) {
-                    Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim)
-                    Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                .onChange(of: rows) { previous, current in
+                    let before = history.selection
+                    history.update(from: previous, to: current)
+                    if history.selection != before && enabled && nav.path.isEmpty { restore = history.selection }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: shelves.map(\.id)) { old, new in
+                    guard enabled, nav.path.isEmpty, let target = history.selection else { return }
+                    let key = Shelf.ID.titles(target.row)
+                    if old.firstIndex(of: key) != new.firstIndex(of: key) { column.scrollTo(key, anchor: .center) }
+                }
+                .onChange(of: featured != nil) { _, _ in
+                    guard enabled, nav.path.isEmpty, let target = history.selection else { return }
+                    column.scrollTo(Shelf.ID.titles(target.row), anchor: .center)
+                }
+                .onChange(of: restore) { _, target in
+                    if let target { column.scrollTo(Shelf.ID.titles(target.row), anchor: .center) }
+                }
             }
         }
-        .task { if home == nil { await load() } }
-        // Something changed here (taken off Continue Watching, Not for Me): again, in place.
-        .onChange(of: cue.homeChanges) { Task { await load(quietly: true) } }
-    }
-
-    private func load(quietly: Bool = false) async {
-        if !quietly { problem = "" }
-        do {
-            let h = try await cue.home()
-            withAnimation(.easeInOut(duration: 0.3)) { home = h }
-            // A moment for Play to be laid out and take the highlight.
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            pageReady()
-        } catch {
-            if !quietly { problem = error.localizedDescription }
+        .task {
+            guard only == nil, live.isEmpty, let result = try? await cue.channels(),
+                  result.configured, !Task.isCancelled else { return }
+            live = result.onNow
+        }
+        .onDisappear { restore = nil }
+        .task(id: spot ?? featured) {
+            // Paint the initial backdrop at once. Skip transient highlights.
+            if spot != nil {
+                do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            settled = spot
+            setBackdrop((spot ?? featured)?.backdropUrl)
         }
     }
 
-    private func rowsOf(_ h: WatchHome) -> [WatchRow] {
-        var seen = Set<String>()
-        return h.rows.compactMap { r in
-            guard seen.insert(r.key).inserted else { return nil }
-            let items = only == nil ? r.items : r.items.filter { $0.kind == only }
-            return items.isEmpty ? nil : WatchRow(key: r.key, title: r.title, items: items)
-        }
+    // On the first layout pass a downward move can scroll the entire
+    // viewport instead of finding the first link. Use the same request
+    // as a menu return, leaving every row enabled from the start.
+    private func enterFirstRow() {
+        guard enabled, nav.path.isEmpty, let row = rows.first, let first = row.items.first else { return }
+        restore = ShelfPosition(row: row.id, item: history.remembered[row.id] ?? first.id)
     }
 
-    // Home's own pick, or the first title with a picture that isn't being watched.
-    private func featuredOf(_ h: WatchHome, _ rows: [WatchRow]) -> WatchCard? {
-        if let hero = h.hero, only == nil || hero.kind == only { return hero }
-        return rows.flatMap(\.items).first { $0.backdropUrl != nil && !$0.resumes }
+    private func select(_ position: ShelfPosition?) {
+        restore = nil
+        history.select(position)
     }
 }
 
@@ -146,19 +254,21 @@ struct HomeBanner: View {
             VStack(alignment: .leading, spacing: 20) {
                 TitleLogo(kind: card.kind, tmdbId: card.tmdbId, title: card.title, known: card.logoUrl,
                           size: 64, maxWidth: 600, maxHeight: 180)
+                    .traceFrame(.banner)
                 FactsLine(rating: card.rating, parts: [card.year.map(String.init) ?? "", card.kind == "tv" ? "Series" : "Movie",
                                                        card.season.flatMap { s in card.episode.map { String(format: "S%02dE%02d", s, $0) } } ?? ""])
+                    .traceFrame(.facts)
                 if let o = card.overview, !o.isEmpty {
                     Text(o).font(.system(size: 24)).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(2).lineSpacing(6)
+                        .lineLimit(2).lineSpacing(6).traceFrame(.synopsis)
                         .frame(width: 880, alignment: .leading)
                 }
             }
             .padding(.leading, Look.gutter + 4)
             .padding(.bottom, 36)
             .id(card.id)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 20)).animation(.easeOut(duration: 0.35).delay(0.13)),
-                                    removal: .opacity.animation(.easeOut(duration: 0.11))))
+            .transition(.identity)
+            .transaction { $0.animation = nil }
         }
         .frame(height: 452)
         .padding(.top, 16)
@@ -172,39 +282,75 @@ struct HomeBanner: View {
 struct FeaturedActions: View {
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var nav: Nav
+    @Environment(\.pageEntry) private var entry
     let card: WatchCard
+    let browsingRow: Bool
+    let scope: Namespace.ID
+    let onDown: () -> Void
     var onFocus: () -> Void
+    @State private var handledEntry: UUID?
     @State private var info: WatchTitle?
     @State private var inList = false
+    @State private var editingList = false
     @FocusState private var focused: Int?
 
     var body: some View {
         HStack(spacing: 24) {
-            Button { play() } label: {
+            Button { CueTrace.note(.playAction); play() } label: {
                 Label(card.resumes || (info?.resumePosition ?? 0) > 0 || info?.resumeEpisode != nil ? "Resume" : "Play",
                       systemImage: "play.fill")
             }
             .buttonStyle(PillStyle(primary: true))
             .focused($focused, equals: 0)
+            .prefersDefaultFocus(!browsingRow, in: scope)
+            .accessibilityIdentifier("featured.play.\(card.kind)")
+            .onMoveCommand { direction in
+                if direction == .down, focused == 0 { onDown() }
+            }
             Button {
+                guard !editingList else { return }
+                CueTrace.note(.listAction)
                 let want = !inList
-                inList = want
-                Task { if (try? await cue.setInList(card.kind, card.tmdbId, want)) == nil { inList = !want } }
+                editingList = true
+                Task {
+                    defer { editingList = false }
+                    do {
+                        try await cue.setInList(card.kind, card.tmdbId, want)
+                        inList = want
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        cue.say("Couldn’t update My List. Please try again.")
+                    }
+                }
             } label: {
                 Label(inList ? "In My List" : "My List", systemImage: inList ? "checkmark" : "plus")
             }
             .buttonStyle(PillStyle())
             .focused($focused, equals: 1)
-            Button("More Info") { nav.path.append(card) }
+            .accessibilityIdentifier("featured.list")
+            .disabled(info == nil)
+            Button("More Info") { CueTrace.note(.infoAction); nav.path.append(card) }
                 .buttonStyle(PillStyle())
                 .focused($focused, equals: 2)
+                .accessibilityIdentifier("featured.info")
         }
         .padding(.leading, Look.gutter)
         .padding(.vertical, 16)
         .focusSection()
-        .onChange(of: focused) { if focused != nil { onFocus() } }
-        .task(id: card.id) {
-            if let t = try? await cue.title(card.kind, card.tmdbId) {
+        .onChange(of: focused) { _, control in
+            guard let control else { return }
+            CueTrace.note(control == 0 ? .playFocus : control == 1 ? .listFocus : .infoFocus)
+            onFocus()
+        }
+        .task(id: entry) {
+            guard let entry, handledEntry != entry else { return }
+            handledEntry = entry
+            // A delayed hero must never pull focus off Continue Watching.
+            if !browsingRow { focused = 0 }
+        }
+        .task(id: cue.playbackChanges) {
+            if let t = try? await cue.title(card.kind, card.tmdbId), !Task.isCancelled {
                 info = t
                 inList = t.inList ?? false
             }
@@ -229,37 +375,38 @@ struct FeaturedActions: View {
 @MainActor
 struct OnNowRow: View {
     @EnvironmentObject var cue: Cue
-    @State private var channels: [Channel] = []
+    let channels: [Channel]
+    let onFocus: () -> Void
+    @FocusState private var focusedChannel: String?
     @State private var playing: Channel?
 
     var body: some View {
-        Group {
-            if !channels.isEmpty {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("On Now")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.95))
-                        .padding(.leading, Look.gutter + 4)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 30) {
-                            ForEach(channels) { ch in
-                                Button { playing = ch } label: { OnNowCard(channel: ch) }
-                                    .buttonStyle(LiftStyle(scale: 1.06))
-                            }
-                        }
-                        .padding(.horizontal, Look.gutter)
-                        .padding(.top, 24)
-                        .padding(.bottom, 40)
+        VStack(alignment: .leading, spacing: 18) {
+            Text("On Now")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.95))
+                .padding(.leading, Look.gutter + 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 30) {
+                    ForEach(channels) { ch in
+                        Button { CueTrace.note(.channelAction); playing = ch } label: { OnNowCard(channel: ch) }
+                            .focused($focusedChannel, equals: ch.id)
+                            .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("home.channel")
                     }
-                    .scrollClipDisabled()
                 }
-                .focusSection()
+                .padding(.horizontal, Look.gutter)
+                .padding(.top, 24)
+                .padding(.bottom, 40)
             }
+            .scrollClipDisabled()
         }
-        .task {
-            guard channels.isEmpty, let live = try? await cue.channels(), live.configured, let all = live.channels else { return }
-            let favs = all.filter(\.favorite)
-            channels = Array((favs.isEmpty ? all : favs).filter { $0.now != nil }.prefix(20))
+        .focusSection()
+        .onChange(of: focusedChannel) { _, id in
+            if id != nil {
+                CueTrace.note(.channelFocus)
+                onFocus()
+            }
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -287,7 +434,8 @@ struct OnNowCard: View {
             }
         }
         .padding(18)
-        .frame(width: 520, height: 150, alignment: .leading)
+        .frame(width: 520, alignment: .leading)
+        .frame(minHeight: 150, alignment: .leading)
         .background(channelColor(channel.id).opacity(0.5))
     }
 }
@@ -317,30 +465,99 @@ struct MetaLine: View {
 @MainActor
 struct SearchView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
+    @Environment(\.pageReady) private var pageReady
     @State private var query = ""
     @State private var results: [WatchCard] = []
+    @State private var loadedTerm: String?
+    @State private var waiting = false
+    @State private var issue = ""
+    @State private var retry = 0
+    @Environment(\.pageEntry) private var entry
+    @FocusState private var askFocused: Bool
+    @State private var handledEntry: UUID?
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        ScrollView {
-            if query.isEmpty {
-                // Not sure what to look for: ask.
+        VStack(alignment: .leading, spacing: 32) {
+            // Keep both controls in the page's focus hierarchy. The tvOS
+            // searchable presentation can take over the whole navigation stack.
+            HStack(spacing: 44) {
                 NavigationLink(value: AskRoute()) {
-                    Label("Ask Cue for something to watch", systemImage: "sparkles")
+                    Label("Ask Cue", systemImage: "sparkles")
                 }
                 .buttonStyle(PillStyle(primary: true))
-                .padding(.top, 30)
+                .focused($askFocused)
+                .accessibilityIdentifier("search.ask")
+                .traceFrame(.askButton)
+                TextField("Movies and shows", text: $query)
+                    .accessibilityIdentifier("search.field")
+                    .traceFrame(.queryBox)
             }
-            PosterGrid(items: results) { openCard($0, cue: cue, nav: nav) }
+            .padding(.horizontal, Look.gutter)
+            // The pinned score occupies the top-right corner. Leave the
+            // search field, including its focused border, below it.
+            .padding(.top, 116)
+            .focusSection()
+            .task(id: entry) {
+                guard let entry, entry != handledEntry else { return }
+                handledEntry = entry
+                askFocused = true
+            }
+            ScrollView {
+                if !issue.isEmpty {
+                    Text(issue).foregroundStyle(Look.dim)
+                    Button("Try Again") { retry += 1 }.buttonStyle(PillStyle())
+                } else if waiting {
+                    LoadingMark(size: 48).padding(40)
+                } else if term.count >= 2 && results.isEmpty {
+                    Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
+                }
+                PosterGrid(items: results)
+            }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
-        .searchable(text: $query, prompt: "Movies and shows")
-        .task(id: query) {
-            let q = query.trimmingCharacters(in: .whitespaces)
-            guard q.count >= 2 else { results = []; return }
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            if Task.isCancelled { return }
-            if let r = try? await cue.search(q) { results = r }
+        .onAppear { pageReady() }
+        .onChange(of: askFocused) { _, active in
+            if active { CueTrace.note(.askFocus) }
+        }
+        .task(id: "\(retry):\(term)") {
+            let q = term
+            // Returning from a title must leave the focused result in place.
+            guard loadedTerm != q else { return }
+            loadedTerm = nil
+            results = []
+            issue = ""
+            waiting = q.count >= 2
+            guard waiting else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                let matches = try await cue.search(q)
+                guard !Task.isCancelled, q == term else { return }
+                results = matches
+                loadedTerm = q
+            } catch {
+                guard !Task.isCancelled, q == term else { return }
+                issue = error.localizedDescription
+            }
+            waiting = false
+        }
+    }
+}
+
+// Keep a failed page actionable with the remote. A network error should
+// never be displayed as a successful, empty collection.
+struct CatalogStatus: View {
+    let problem: String
+    let retry: () -> Void
+
+    var body: some View {
+        if problem.isEmpty {
+            LoadingMark(size: 48)
+        } else {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(problem).foregroundStyle(Look.dim).lineLimit(3)
+                Button("Try Again", action: retry).buttonStyle(PillStyle(primary: true))
+            }
         }
     }
 }
@@ -349,8 +566,9 @@ struct SearchView: View {
 @MainActor
 struct MyListView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     @State private var items: [WatchCard]?
+    @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView {
@@ -362,16 +580,21 @@ struct MyListView: View {
                     .foregroundStyle(.secondary)
                     .padding(80)
             } else if let items {
-                PosterGrid(items: items) { openCard($0, cue: cue, nav: nav) }
+                PosterGrid(items: items)
             } else {
-                LoadingMark().padding(80)
+                CatalogStatus(problem: problem) { retry += 1 }.padding(80)
             }
         }
-        .task {
-            if let h = try? await cue.home() {
+        .task(id: [cue.homeChanges, retry]) {
+            problem = ""
+            do {
+                let h = try await cue.home()
+                guard !Task.isCancelled else { return }
                 items = h.rows.first { $0.key == "my-list" }?.items ?? []
-            } else {
-                items = []
+            } catch {
+                guard !Task.isCancelled else { return }
+                if items == nil { problem = error.localizedDescription }
+                else { cue.say("Couldn’t refresh My List.") }
             }
         }
     }
@@ -380,12 +603,11 @@ struct MyListView: View {
 @MainActor
 struct PosterGrid: View {
     let items: [WatchCard]
-    var onOpen: (WatchCard) -> Void
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
             ForEach(items) { c in
-                PosterCard(card: c, onOpen: onOpen)
+                PosterCard(card: c)
             }
         }
         .padding(.horizontal, Look.gutter)

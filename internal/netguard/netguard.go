@@ -10,7 +10,9 @@
 // The check runs in the dialer, on the address that is actually about to be
 // connected to, after DNS. That covers host names that resolve to a blocked
 // address, redirects to one, and DNS rebinding, which a check on the typed
-// URL cannot.
+// URL cannot. For proxied requests the dialer sees the proxy. We also
+// reject blocked literal destinations before forwarding. A trusted proxy
+// must enforce the same policy for names that it resolves remotely.
 //
 // Loopback and private (LAN) addresses stay reachable on purpose: Radarr-style
 // setups keep their indexers, FlareSolverr, media servers and download clients
@@ -127,7 +129,22 @@ func Dialer(timeout time.Duration) *net.Dialer {
 func Transport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.DialContext = Dialer(30 * time.Second).DialContext
+	t.Proxy = guardedProxy(t.Proxy)
 	return t
+}
+
+func guardedProxy(proxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		// Check every hop before handing a destination to an environment
+		// proxy. Keep the dial-time check for direct requests and the proxy.
+		if addr, err := netip.ParseAddr(req.URL.Hostname()); err == nil && Blocked(addr) {
+			return nil, ErrBlocked
+		}
+		if proxy == nil {
+			return nil, nil
+		}
+		return proxy(req)
+	}
 }
 
 // Client is an http.Client with the given timeout whose connections go

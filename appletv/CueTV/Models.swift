@@ -58,12 +58,19 @@ struct Programme: Decodable, Hashable {
         return "\(Programme.clock.string(from: a)) – \(Programme.clock.string(from: b))"
     }
 
-    private static let plain = ISO8601DateFormatter()
-    private static let fractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    // Recheck at Select time, even if the guide hasn't redrawn since a
+    // programme boundary. Only the current programme opens a live stream.
+    func playbackNotice(at now: Date) -> String? {
+        guard let startDate, let stopDate, startDate < stopDate else { return "Airtime unavailable." }
+        if now >= stopDate { return "\(title) ended at \(Programme.clock.string(from: stopDate))." }
+        if now < startDate { return "\(title) starts at \(Programme.clock.string(from: startDate))." }
+        return nil
+    }
+
+    // A single guide can contain thousands of timestamps. These immutable
+    // strategies are also safe to share with the background reply decoder.
+    private static let plain = Date.ISO8601FormatStyle()
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     static let clock: DateFormatter = {
         let f = DateFormatter()
         f.timeStyle = .short
@@ -71,7 +78,7 @@ struct Programme: Decodable, Hashable {
         return f
     }()
 
-    static func date(_ s: String) -> Date? { plain.date(from: s) ?? fractional.date(from: s) }
+    static func date(_ s: String) -> Date? { (try? plain.parse(s)) ?? (try? fractional.parse(s)) }
 }
 
 struct Channel: Decodable, Identifiable, Hashable {
@@ -98,10 +105,20 @@ struct LiveChannels: Decodable {
     let categories: [Category]?
     let channels: [Channel]?
     let guideLoading: Bool?
+
+    var onNow: [Channel] {
+        let visible = (channels ?? []).filter { $0.hidden != true && $0.now != nil }
+        let favorites = visible.filter(\.favorite).sorted {
+            let a = $0.favPos ?? 0, b = $1.favPos ?? 0
+            return (a > 0 ? a : Int.max) < (b > 0 ? b : Int.max)
+        }
+        return Array((favorites.isEmpty ? visible : favorites).prefix(20))
+    }
 }
 
 struct LiveGuide: Decodable {
     let programmes: [String: [Programme]]
+    let guideLoading: Bool?
 }
 
 struct LivePlay: Decodable {
@@ -129,33 +146,169 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     let isNew: Bool?
     let logoUrl: String? // the Home banner only ("" when there is none)
     let soon: Bool?      // not out anywhere yet (Coming soon)
+    let quiet: Bool?     // never promote automatically, even on the screensaver
     let outDate: String? // on Coming soon: the day it streams ("2026-03-04"), when known
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate
+        case soon, outDate, quiet
         case isNew = "new"
     }
 
     var id: String { "\(kind)-\(tmdbId)-\(season ?? 0)-\(episode ?? 0)" }
     // A title being watched: playing it carries on.
     var resumes: Bool { progress != nil || episode != nil }
+    var canFeature: Bool { quiet != true && soon != true && backdropUrl?.isEmpty == false }
     var episodeLine: String {
         guard let s = season, let e = episode else { return "" }
         return "S\(s):E\(e)" + (episodeTitle.map { " · \($0)" } ?? "")
     }
 }
 
-struct WatchRow: Decodable, Identifiable {
+struct WatchRow: Decodable, Identifiable, Equatable {
     let key: String
     let title: String
     let items: [WatchCard]
     var id: String { key }
+
+    var wide: Bool { key == "continue" || key == "new-episodes" }
+}
+
+// A movie can appear in several rows, sometimes with different progress
+// or artwork. A title ID by itself can't restore the poster that was opened.
+struct ShelfPosition: Equatable {
+    let row: String
+    let item: String
+
+    static let windowSize = 25
+
+    static func window(around index: Int, count: Int) -> Range<Int> {
+        let size = min(count, windowSize)
+        let start = min(max(0, index - size / 2), count - size)
+        return start..<(start + size)
+    }
+
+    func card(in rows: [WatchRow]) -> WatchCard? {
+        rows.first { $0.id == row }?.items.first { $0.id == item }
+    }
+
+    // Keep the same poster as the catalog fills in. On removal prefer the
+    // next card in that slot, then the previous one. Only change shelves
+    // if the entire row disappeared.
+    func retained(from old: [WatchRow], in rows: [WatchRow]) -> Self? {
+        guard !rows.isEmpty else { return nil }
+        if card(in: rows) != nil { return self }
+        guard let y = old.firstIndex(where: { $0.id == row }) else { return nil }
+        let next = rows.first { $0.id == row } ?? rows[min(y, rows.count - 1)]
+        guard !next.items.isEmpty else { return nil }
+        let x = old[y].items.firstIndex { $0.id == item } ?? 0
+        return Self(row: next.id, item: next.items[min(x, next.items.count - 1)].id)
+    }
+}
+
+// Keep a single identifier per visible catalog row (never a view,
+// focus object or image) even when a preview replaces the page.
+struct ShelfHistory {
+    private(set) var selection: ShelfPosition?
+    private(set) var remembered: [String: String] = [:]
+
+    mutating func select(_ position: ShelfPosition?) {
+        selection = position
+        if let position { remembered[position.row] = position.item }
+    }
+
+    mutating func update(from old: [WatchRow], to rows: [WatchRow]) {
+        let next = selection?.retained(from: old, in: rows)
+        remembered = remembered.filter { key, value in
+            ShelfPosition(row: key, item: value).card(in: rows) != nil
+        }
+        select(next)
+    }
 }
 
 struct WatchHome: Decodable {
     let hero: WatchCard?
     let rows: [WatchRow]
+    let partial: Bool?
+
+    // Each snapshot replaces the previous one. Keep IDs stable within a
+    // strip, and allow the same movie to appear on different shelves.
+    func visibleRows(only: String?, showReleases: Bool = true) -> [WatchRow] {
+        var keys = Set<String>()
+        return rows.compactMap { row in
+            guard showReleases || row.key != "out-now" else { return nil }
+            var seen = Set<String>()
+            let items = row.items.filter { (only == nil || $0.kind == only) && seen.insert($0.id).inserted }
+            guard !items.isEmpty, keys.insert(row.key).inserted else { return nil }
+            return WatchRow(key: row.key, title: row.title, items: items)
+        }
+    }
+
+    // Apply an acknowledged dismissal immediately, even if the subsequent
+    // catalog refresh is slow. A title can still belong to several shelves.
+    func dismissingRelease(_ kind: String, _ id: Int) -> WatchHome {
+        let remaining = rows.compactMap { row -> WatchRow? in
+            guard row.key == "out-now" else { return row }
+            let kept = row.items.filter { $0.kind != kind || $0.tmdbId != id }
+            return kept.isEmpty ? nil : WatchRow(key: row.key, title: row.title, items: kept)
+        }
+        return WatchHome(hero: hero, rows: remaining, partial: partial)
+    }
+
+    func featured(only: String?, in visible: [WatchRow]) -> WatchCard? {
+        if let hero, hero.canFeature, only == nil || hero.kind == only { return hero }
+        return visible.lazy.flatMap(\.items).first { $0.canFeature && !$0.resumes }
+    }
+}
+
+struct SaverSlide: Identifiable, Equatable {
+    let card: WatchCard
+    let line: String
+    let detail: String
+    var id: String { "\(card.kind)-\(card.tmdbId)" }
+}
+
+// Yours (where you stopped, new episodes, your list) and ones you haven't
+// watched (trending, the rest of Home), taken in turn, a new one first;
+// the new ones shuffled each time. Twenty at most.
+func saverSlides(_ home: WatchHome, showReleases: Bool) -> [SaverSlide] {
+    let rows = home.visibleRows(only: nil, showReleases: showReleases)
+    var mine: [SaverSlide] = []
+    var fresh: [SaverSlide] = []
+    var seen = Set<String>()
+    func add(_ to: inout [SaverSlide], _ c: WatchCard, _ line: String, _ detail: String) {
+        guard c.canFeature, seen.insert("\(c.kind)-\(c.tmdbId)").inserted else { return }
+        to.append(SaverSlide(card: c, line: line, detail: detail))
+    }
+    func kindYear(_ c: WatchCard) -> String {
+        [c.year.map(String.init), c.kind == "tv" ? "Series" : "Movie"].compactMap { $0 }.joined(separator: " · ")
+    }
+    let yours: Set<String> = ["continue", "new-episodes", "my-list"]
+    for r in rows where yours.contains(r.key) {
+        for c in r.items.prefix(8) {
+            switch r.key {
+            case "new-episodes": add(&mine, c, "New episode", c.episodeLine)
+            case "continue":
+                let percent = Int(min(1, max(0, c.progress ?? 0)) * 100)
+                add(&mine, c, "You stopped here", c.episodeLine.isEmpty ? "\(percent)% watched" : c.episodeLine)
+            default: add(&mine, c, "On your list", kindYear(c))
+            }
+        }
+    }
+    for r in rows where !yours.contains(r.key) {
+        for c in r.items.prefix(10) {
+            add(&fresh, c, r.key.hasPrefix("trending") ? "Trending this week" : r.title, kindYear(c))
+        }
+    }
+    fresh.shuffle()
+    var out: [SaverSlide] = []
+    var i = 0
+    while out.count < 20 && (i < fresh.count || i < mine.count) {
+        if i < fresh.count { out.append(fresh[i]) }
+        if i < mine.count && out.count < 20 { out.append(mine[i]) }
+        i += 1
+    }
+    return out
 }
 
 struct SeasonInfo: Decodable, Hashable {
@@ -275,6 +428,17 @@ struct PlayRequest: Identifiable, Hashable {
     let title: String
     let subtitle: String
     let start: Double
+
+    init(kind: String, tmdbId: Int, season: Int, episode: Int, title: String, subtitle: String, start: Double) {
+        self.kind = kind
+        self.tmdbId = tmdbId
+        // Cue stores movie progress at 0/0, including playback from Home.
+        self.season = kind == "movie" ? 0 : season
+        self.episode = kind == "movie" ? 0 : episode
+        self.title = title
+        self.subtitle = subtitle
+        self.start = start
+    }
 }
 
 struct Segment: Decodable {

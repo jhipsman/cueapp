@@ -19,6 +19,7 @@ struct AskView: View {
     @State private var thinking = false
     @State private var problem = ""
     @State private var ready: Bool?
+    @State private var request: Task<Void, Never>?
 
     static let ideas = [
         "Something funny for tonight", "A film under 90 minutes", "Best sci-fi of the 90s",
@@ -30,8 +31,12 @@ struct AskView: View {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Ask Cue").font(.system(size: 56, weight: .bold))
+                        .accessibilityIdentifier("ask.heading")
+                        .onAppear { CueTrace.note(.askOpen) }
+                        .traceFrame(.askTitle)
                     Text("Ask for anything: a mood, a length, an actor, \"like Severance but funnier\".")
                         .foregroundStyle(.secondary)
+                        .traceFrame(.askHint)
                 }
                 if ready == false {
                     Text("Ask Cue isn't set up on this server yet. It's turned on in Settings on the web.")
@@ -70,7 +75,7 @@ struct AskView: View {
             .padding(.horizontal, Look.gutter)
             .padding(.top, 30)
             if let a = answer, !a.cards.isEmpty {
-                CardRow(title: a.heading ?? "For you", items: a.cards) { openCard($0, cue: cue, nav: nav) }
+                CardRow(title: a.heading ?? "For you", items: a.cards)
                     .padding(.top, 20)
                     .transition(.opacity)
             }
@@ -78,9 +83,12 @@ struct AskView: View {
         .background(Look.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.3), value: answer?.reply)
         .task {
-            ready = await cue.askReady()
+            let available = await cue.askReady()
+            guard !Task.isCancelled else { return }
+            ready = available
             if ready == true, let first, turns.isEmpty { send(first) }
         }
+        .onDisappear { cancelRequest() }
     }
 
     private var ideaButtons: some View {
@@ -96,10 +104,17 @@ struct AskView: View {
     }
 
     private func startOver() {
+        cancelRequest()
         turns = []
         answer = nil
         problem = ""
         typed = ""
+    }
+
+    private func cancelRequest() {
+        request?.cancel()
+        request = nil
+        thinking = false
     }
 
     private func send(_ text: String) {
@@ -109,18 +124,23 @@ struct AskView: View {
         problem = ""
         thinking = true
         let asked = turns + [("user", q)]
-        Task {
-            defer { thinking = false }
+        let identity = cue.sessionID
+        request = Task {
+            defer {
+                if !Task.isCancelled { thinking = false; request = nil }
+            }
             do {
                 let a = try await cue.ask(asked)
+                guard !Task.isCancelled, identity == cue.sessionID else { return }
                 turns = asked + [("assistant", a.reply)]
                 answer = a
                 // "Play X" or "Open X": its page (Play is there; nothing starts by surprise).
                 if let t = a.play ?? a.open {
                     let card = a.cards.first { $0.kind == t.kind && $0.tmdbId == t.tmdbId }
-                    if let card { openCard(card, cue: cue, nav: nav) }
+                    if let card { nav.path.append(card) }
                 }
             } catch {
+                guard !Task.isCancelled, identity == cue.sessionID else { return }
                 problem = error.localizedDescription
             }
         }

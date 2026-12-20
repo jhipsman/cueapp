@@ -15,13 +15,19 @@ import SwiftUI
 @MainActor
 struct LiveView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
+    @Environment(\.pageEntry) private var entry
+    @Environment(\.scenePhase) private var phase
     @State private var channels: [Channel] = []
     @State private var categories: [Category] = []
     @State private var groups: [ChannelGroup] = []
     @State private var rows: [Channel] = []
     @State private var group = ""
+    @State private var handledEntry: UUID?
+    @FocusState private var focusedGroup: String?
     @State private var problem = ""
     @State private var loading = true
+    @State private var savingChannels = false
     @State private var playing: Channel?
     @State private var guide: [String: [Programme]] = [:]
     // What the guide covers (from half an hour back), and the part of it
@@ -45,6 +51,7 @@ struct LiveView: View {
     static let maxRows = 300
 
     var body: some View {
+        let guideIDs = phase == .active ? rows.map(\.id) : []
         VStack(alignment: .leading, spacing: 0) {
             if loading && channels.isEmpty {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -52,26 +59,26 @@ struct LiveView: View {
                 VStack(spacing: 30) {
                     Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim).frame(width: 1000)
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("live.retry")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { pageReady() }
             } else {
                 banner
-                tabs
+                tabs.onAppear { pageReady() }
                 grid
             }
         }
         .background(Look.background.ignoresSafeArea())
         .task { await load() }
-        .task(id: group) { await loadGuide() }
-        .task { await keepCurrent() }
-        .onChange(of: group) { _, _ in rows = shown }
+        .task(id: guideIDs) { await watchGuide(guideIDs) }
+        .onChange(of: group) { _, _ in updateRows() }
         .onChange(of: focusedShow) { _, key in
-            guard let key else { return }
+            guard let key, let ch = rows.first(where: { $0.id == key.channel }) else { return }
             follow(key)
-            if let ch = channels.first(where: { $0.id == key.channel }) {
-                let list = guide[ch.id] ?? []
-                spot = (ch, key.index >= 0 && key.index < list.count ? list[key.index] : ch.now)
-            }
+            let list = guide[ch.id] ?? []
+            spot = (ch, list.indices.contains(key.index) ? list[key.index] : nil)
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -82,7 +89,7 @@ struct LiveView: View {
 
     private var banner: some View {
         let ch = spot?.channel ?? rows.first
-        let show = spot?.show ?? ch?.now
+        let show = spot?.show ?? ch.flatMap { $0.airing(at: now, in: guide[$0.id] ?? []) }
         let live = show.map { ($0.startDate ?? .distantFuture) <= now && now < ($0.stopDate ?? .distantPast) } ?? false
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 18) {
@@ -93,18 +100,19 @@ struct LiveView: View {
                     }
                 }
                 if let ch {
-                    Text((ch.num > 0 ? "\(ch.num)  " : "") + ch.name)
+                    Text((ch.num > 0 ? "\(ch.num)  " : "") + ch.name).lineLimit(1)
                         .font(.system(size: 22, weight: .medium)).foregroundStyle(Look.dim)
                 }
             }
             Text(show?.title ?? ch?.name ?? "")
                 .font(.system(size: 64, weight: .bold))
-                .lineLimit(1)
+                .lineLimit(1).traceFrame(.liveTitle)
             Text(showTimes(show, live: live))
                 .font(.system(size: 22)).foregroundStyle(.white.opacity(0.75))
+                .traceFrame(.liveTime)
             Text(show?.desc ?? " ")
                 .font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
-                .lineLimit(2).frame(width: 1100, alignment: .leading)
+                .lineLimit(2).traceFrame(.liveDetail).frame(width: 1100, alignment: .leading)
             if live, let show {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.2))
@@ -117,7 +125,7 @@ struct LiveView: View {
         .padding(.leading, Look.gutter)
         .padding(.top, 50)
         .frame(height: 380, alignment: .topLeading)
-        .animation(.easeInOut(duration: 0.25), value: show?.title)
+        .animation(nil, value: show?.title)
     }
 
     private func showTimes(_ p: Programme?, live: Bool) -> String {
@@ -149,22 +157,26 @@ struct LiveView: View {
     private var favoriteList: [Channel] {
         func place(_ c: Channel) -> Int { if let p = c.favPos, p > 0 { return p }; return Int.max }
         // (Swift's sort isn't stable: the list's own order breaks ties.)
-        return visible.filter(\.favorite).enumerated()
+        return channels.filter { $0.hidden != true && $0.favorite }.enumerated()
             .sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }
             .map(\.element)
     }
 
     private func makeGroups() -> [ChannelGroup] {
-        var out: [ChannelGroup] = []
-        let favs = favoriteList.count
-        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
-        out.append(ChannelGroup(id: LiveView.all, name: "All", count: visible.count))
+        // Count once. Only the open Favorites tab needs a sorted list.
+        var hidden = 0, favs = 0
         var counts: [String: Int] = [:]
-        for c in visible { counts[c.category, default: 0] += 1 }
+        for c in channels {
+            if c.hidden == true { hidden += 1; continue }
+            if c.favorite { favs += 1 }
+            counts[c.category, default: 0] += 1
+        }
+        var out: [ChannelGroup] = []
+        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
+        out.append(ChannelGroup(id: LiveView.all, name: "All", count: channels.count - hidden))
         for c in categories where counts[c.id, default: 0] > 0 {
             out.append(ChannelGroup(id: c.id, name: c.name, count: counts[c.id, default: 0]))
         }
-        let hidden = channels.filter { $0.hidden == true }.count
         if hidden > 0 { out.append(ChannelGroup(id: LiveView.hiddenGroup, name: "Hidden", count: hidden)) }
         return out
     }
@@ -178,6 +190,8 @@ struct LiveView: View {
                         Text(g.name + "  ·  \(g.count)")
                     }
                     .buttonStyle(ChoiceStyle(selected: group == g.id, accent: cue.accentColor))
+                    .accessibilityIdentifier(g.id == LiveView.favorites ? "live.favorites" : "live.group")
+                    .focused($focusedGroup, equals: g.id)
                 }
                 LiveTools(channels: channels)
             }
@@ -186,6 +200,13 @@ struct LiveView: View {
         }
         .scrollClipDisabled()
         .focusSection()
+        .task(id: entry) {
+            // Enter only on Select or Right from the rail. A preview or
+            // returning from a channel must leave the current focus alone.
+            guard let entry, entry != handledEntry, !group.isEmpty else { return }
+            handledEntry = entry
+            focusedGroup = group
+        }
     }
 
     // ---- The guide ----
@@ -199,6 +220,19 @@ struct LiveView: View {
         default: list = visible.filter { $0.category == group }
         }
         return Array(list.prefix(LiveView.maxRows))
+    }
+
+    private func updateRows() {
+        rows = shown
+        if let spot, !rows.contains(where: { $0.id == spot.channel.id }) { self.spot = nil }
+    }
+
+    private func updateGroups() {
+        groups = makeGroups()
+        // Favorites is first only when it contains visible channels.
+        if group.isEmpty { group = groups.first?.id ?? LiveView.all }
+        else if !groups.contains(where: { $0.id == group }) { group = LiveView.all }
+        updateRows()
     }
 
     private var viewEnd: Date { viewStart.addingTimeInterval(spanMinutes * 60) }
@@ -219,7 +253,7 @@ struct LiveView: View {
                         HStack(spacing: LiveView.gap) {
                             ChannelTile(channel: ch, inFavorites: group == LiveView.favorites) { playing = ch }
                                 onFavorite: { Task { await toggleFavorite(ch) } }
-                                onFocus: { spot = (ch, ch.now) }
+                                onFocus: { spot = (ch, nil) }
                                 onHide: { Task { await toggleHidden(ch) } }
                                 onMove: { by in Task { await moveFavorite(ch, by: by) } }
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
@@ -234,7 +268,8 @@ struct LiveView: View {
                 .padding(.bottom, 60)
                 .padding(.trailing, 40)
             }
-            .scrollClipDisabled()
+            .scrollClipDisabled(false)
+            .clipped()
             .overlay(alignment: .topLeading) { nowLine(height: geo.size.height) }
             .onAppear { spanMinutes = Double(timeline / LiveView.perMinute) }
             .onChange(of: timeline) { _, w in spanMinutes = Double(w / LiveView.perMinute) }
@@ -270,7 +305,7 @@ struct LiveView: View {
         if minutes >= 0 && minutes <= spanMinutes {
             let x = Look.gutter - 8 + LiveView.tileWidth + LiveView.gap + CGFloat(minutes) * LiveView.perMinute
             Rectangle().fill(Color.white.opacity(0.55)).frame(width: 3)
-                .frame(height: height - 54)
+                .frame(height: max(0, height - 54))
                 .offset(x: x - 1, y: 54)
             .allowsHitTesting(false)
         }
@@ -313,61 +348,71 @@ struct LiveView: View {
             }
             channels = live.channels ?? []
             categories = live.categories ?? []
-            groups = makeGroups()
-            let before = group
-            if group.isEmpty {
-                group = channels.contains(where: \.favorite) ? LiveView.favorites : LiveView.all
-            }
-            rows = shown
-            // A new group loads its guide by itself (the task on group).
-            if group == before { await loadGuide() }
+            updateGroups()
         } catch {
             if Task.isCancelled { return }
             problem = error.localizedDescription
         }
     }
 
-    private func loadGuide() async {
-        let ids = shown.map(\.id)
+    // One request loop owns the visible rows. Changing group, hiding a
+    // channel or leaving the foreground cancels all its unfinished batches.
+    private func watchGuide(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
-        let start = LiveView.startOfWindow()
-        // A new window starts the guide afresh; the same one keeps what
-        // other groups loaded, so going back to them draws at once.
-        var all = start == windowStart ? guide : [:]
-        for chunk in stride(from: 0, to: ids.count, by: 150) {
-            let part = Array(ids[chunk..<min(chunk + 150, ids.count)])
-            // An hour past the window, so the last screenful is filled.
-            if let g = try? await cue.guide(ids: part, from: start, hours: LiveView.hours + 1) {
-                all.merge(g.programmes) { _, new in new }
+        let session = cue.sessionID
+        var refresh = true
+        while !Task.isCancelled, session == cue.sessionID {
+            now = Date()
+            let start = LiveView.startOfWindow(at: now)
+            if refresh || start != windowStart {
+                // Preserve still-useful listings across a window change
+                // until the new request for each channel succeeds.
+                let cached = start == windowStart ? guide : guide.mapValues {
+                    $0.filter { ($0.stopDate ?? .distantPast) > start }
+                }
+                var batch = GuideRefresh(listings: cached)
+                for chunk in stride(from: 0, to: ids.count, by: 150) {
+                    let part = Array(ids[chunk..<min(chunk + 150, ids.count)])
+                    let reply = try? await cue.guide(ids: part, from: start, hours: LiveView.hours + 1)
+                    guard !Task.isCancelled, session == cue.sessionID else { return }
+                    batch.include(reply, for: part)
+                }
+                guide = batch.listings
+                refresh = batch.needsRetry
+                windowStart = start
+                if viewStart < start || viewStart >= start.addingTimeInterval(Double(LiveView.hours) * 3600) {
+                    viewStart = start
+                }
             }
-            if Task.isCancelled { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
         }
-        if start != windowStart {
-            windowStart = start
-            if viewStart < start { viewStart = start }
-        }
-        guide = all
     }
 
-    // Keeps LIVE, the line at now and the guide's window up to date while
-    // the guide stays open.
-    private func keepCurrent() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(30))
-            if Task.isCancelled { return }
-            now = Date()
-            if LiveView.startOfWindow(at: now) != windowStart { await loadGuide() }
+    // A later change must not overtake a slow write. Keep the highlighted
+    // tile in place until Cue confirms the update for this profile.
+    private func saveChange(_ change: () async throws -> Void) async -> Bool {
+        guard !savingChannels else {
+            cue.say("Still saving the last channel change. Try again in a moment.")
+            return false
+        }
+        let session = cue.sessionID
+        savingChannels = true
+        defer { savingChannels = false }
+        do {
+            try await change()
+            return !Task.isCancelled && cue.sessionID == session
+        } catch {
+            if !Task.isCancelled, cue.sessionID == session { cue.say("Couldn’t save the channel change. Try again.") }
+            return false
         }
     }
 
     private func toggleHidden(_ ch: Channel) async {
         let on = ch.hidden != true
-        if (try? await cue.setHidden(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
-            channels[i].hidden = on
-            groups = makeGroups()
-            if !groups.contains(where: { $0.id == group }) { group = LiveView.all }
-            rows = shown
-        }
+        guard await saveChange({ try await cue.setHidden(ch.id, on) }),
+              let i = channels.firstIndex(where: { $0.id == ch.id }) else { return }
+        channels[i].hidden = on
+        updateGroups()
     }
 
     // Moves a channel up (-1) or down (1) in Favorites, kept for the profile.
@@ -375,21 +420,20 @@ struct LiveView: View {
         var order = favoriteList
         guard let i = order.firstIndex(where: { $0.id == ch.id }), order.indices.contains(i + by) else { return }
         order.swapAt(i, i + by)
-        for (n, c) in order.enumerated() {
-            if let j = channels.firstIndex(where: { $0.id == c.id }) { channels[j].favPos = n + 1 }
-        }
+        let ids = order.map(\.id)
+        guard await saveChange({ try await cue.setFavoriteOrder(ids) }) else { return }
+        channels.applyFavoriteOrder(ids)
         rows = shown
-        try? await cue.setFavoriteOrder(order.map(\.id))
     }
 
     private func toggleFavorite(_ ch: Channel) async {
         let on = !ch.favorite
-        if (try? await cue.setFavorite(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
-            channels[i].favorite = on
-            if on { channels[i].favPos = (channels.compactMap(\.favPos).max() ?? 0) + 1 }
-            groups = makeGroups()
-            rows = shown
-        }
+        guard await saveChange({ try await cue.setFavorite(ch.id, on) }),
+              let i = channels.firstIndex(where: { $0.id == ch.id }) else { return }
+        channels[i].favorite = on
+        let last = channels.compactMap(\.favPos).max() ?? 0
+        channels[i].favPos = on ? min(last, Int.max - 1) + 1 : nil
+        updateGroups()
     }
 }
 
@@ -446,6 +490,7 @@ struct ChannelTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(GuideStyle(live: false))
+        .accessibilityIdentifier("live.channel.\(channel.num)")
         .focused($focused)
         .onChange(of: focused) { if focused { onFocus() } }
         .contextMenu {
@@ -479,7 +524,9 @@ struct GuideStyle: ButtonStyle {
                 .foregroundStyle(focused ? Look.ink : .white.opacity(live ? 0.95 : 0.7))
                 .background(shape.fill(focused ? Color.white : Color.white.opacity(live ? 0.09 : 0.05)))
                 .overlay(shape.strokeBorder(Color.white.opacity(focused ? 0 : 0.1), lineWidth: 2))
-                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.03 : 1))
+                // Focus uses the white fill. Expanding a long programme
+                // would cover the text in the neighbouring time slot.
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .animation(Look.settle, value: focused)
         }
     }
@@ -488,6 +535,7 @@ struct GuideStyle: ButtonStyle {
 // One channel's shows across the part of the timeline on screen.
 @MainActor
 struct GuideRow: View {
+    @EnvironmentObject var cue: Cue
     let channel: Channel
     let shows: [Programme]
     let start: Date
@@ -501,14 +549,17 @@ struct GuideRow: View {
         HStack(spacing: 0) {
             let cells = layout()
             if cells.isEmpty {
-                ShowCell(title: channel.now?.title ?? "No guide for this channel", times: "", tint: tint, live: true, progress: 0, onPlay: onPlay)
+                ShowCell(title: channel.airing(at: now, in: shows)?.title ?? "No guide for this channel", times: "", tint: tint, live: true, progress: 0, onPlay: onPlay)
                     .focused(focus, equals: ShowKey(channel: channel.id, index: -1, start: nil, stop: nil))
             } else {
                 ForEach(cells, id: \.index) { c in
                     if c.gap > 0 { Color.clear.frame(width: c.gap) }
                     let live = (c.show.startDate ?? .distantFuture) <= now && now < (c.show.stopDate ?? .distantPast)
                     ShowCell(title: c.show.title, times: Programme.clock.string(from: c.show.startDate ?? start), tint: tint,
-                             live: live, progress: live ? c.show.progress(at: now) : 0, onPlay: live ? onPlay : nil)
+                             live: live, progress: live ? c.show.progress(at: now) : 0) {
+                        if let notice = c.show.playbackNotice(at: Date()) { cue.say(notice) }
+                        else { onPlay() }
+                    }
                         .frame(width: max(c.width - 8, 30))
                         .padding(.trailing, 8)
                         .focused(focus, equals: ShowKey(channel: channel.id, index: c.index, start: c.show.startDate, stop: c.show.stopDate))
@@ -529,7 +580,7 @@ struct GuideRow: View {
         var out: [Cell] = []
         var x: CGFloat = 0
         for (i, p) in shows.enumerated() {
-            guard let a = p.startDate, let b = p.stopDate, b > start, a < end else { continue }
+            guard let a = p.startDate, let b = p.stopDate, a < b, b > start, a < end else { continue }
             let from = max(a, start), to = min(b, end)
             let left = CGFloat(from.timeIntervalSince(start) / 60) * LiveView.perMinute
             let w = CGFloat(to.timeIntervalSince(from) / 60) * LiveView.perMinute
@@ -549,10 +600,10 @@ struct ShowCell: View {
     let tint: Color
     let live: Bool
     let progress: Double
-    var onPlay: (() -> Void)?
+    var onPlay: () -> Void
 
     var body: some View {
-        Button { onPlay?() } label: {
+        Button(action: onPlay) {
             ZStack(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 24, weight: live ? .semibold : .regular)).lineLimit(1)
@@ -570,46 +621,9 @@ struct ShowCell: View {
                     }
                 }
             }
+            .clipped()
         }
+        .accessibilityLabel(Text(title))
         .buttonStyle(GuideStyle(live: live))
     }
-}
-
-// A channel's logo, through Cue (which fetches it from the provider).
-@MainActor
-struct Logo: View {
-    @EnvironmentObject var cue: Cue
-    let channel: Channel
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().padding(8)
-            } else {
-                Text(String(channel.name.prefix(3)).uppercased()).font(.caption.weight(.heavy)).foregroundStyle(.white)
-            }
-        }
-        .task(id: channel.id) { await fetch() }
-    }
-
-    private func fetch() async {
-        guard let path = channel.logo, let u = cue.url(path) else { return }
-        if let hit = Logo.cache.object(forKey: u as NSURL) {
-            image = hit
-            return
-        }
-        var req = URLRequest(url: u)
-        cue.headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-        guard let got = try? await URLSession.shared.data(for: req),
-              (got.1 as? HTTPURLResponse)?.statusCode == 200 else { return }
-        // Decoded away from the main thread, so scrolling stays smooth.
-        let data = got.0
-        guard let img = await Task.detached(operation: { UIImage(data: data)?.preparingForDisplay() }).value else { return }
-        Logo.cache.setObject(img, forKey: u as NSURL)
-        image = img
-    }
-
-    static let cache = NSCache<NSURL, UIImage>()
 }

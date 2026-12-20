@@ -4,8 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -60,6 +58,9 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
+import coil.dispose
+import coil.load
+import coil.request.CachePolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -113,6 +114,7 @@ class PlayerActivity : Activity() {
     private var cuOffset = 0L
     private var cuChannel = ""
     private var pendingSeek = -1L
+    private var catchupTicket = 0L
     private val restarter = Runnable { restartCatchupAt(pendingSeek) }
     private var isShow = false
 
@@ -122,7 +124,7 @@ class PlayerActivity : Activity() {
     private lateinit var timeNow: TextView
     private var speed = 1f
     private lateinit var playPause: TextView
-    private lateinit var spinner: View // loading: the Cue mark, breathing
+    private lateinit var spinner: LoadingMark
     private lateinit var pauseBadge: ImageView
     private var nextButton: TextView? = null
     private var otherButton: View? = null
@@ -131,9 +133,16 @@ class PlayerActivity : Activity() {
     private var stopped = false
     private var retryTask: Runnable? = null
     private fun cancelRetry() {
-        retryTask?.let { main.removeCallbacks(it) }
+        val task = retryTask ?: return
+        main.removeCallbacks(task)
         retryTask = null
+        updateLoading()
     }
+
+    private fun updateLoading() {
+        spinner.show(!stopped && !finished && (retryTask != null || player.playbackState == Player.STATE_BUFFERING))
+    }
+
     // The pinned game's score line, read every 45 s while one is pinned.
     private var pinView: TextView? = null
     private var pinMissing = 0
@@ -286,13 +295,16 @@ class PlayerActivity : Activity() {
             main.postDelayed(this, 5000)
         }
     }
+    private val screenListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) = reportScreen(force = true)
+    }
 
     // A phone's remote.
     private fun onRemote(c: JSONObject) {
         if (live) return
         when (c.optString("action")) {
-            "play" -> player.playWhenReady = !stopped
-            "pause" -> player.playWhenReady = false
+            "play" -> setPlaying(true)
+            "pause" -> setPlaying(false)
             "back" -> seekToPosition(maxOf(0L, position() - 10_000))
             "forward" -> seekToPosition(position() + 30_000)
             "seek" -> seekToPosition((c.optDouble("pos", 0.0) * 1000).toLong())
@@ -380,26 +392,7 @@ class PlayerActivity : Activity() {
             setKeepContentOnPlayerReset(true)
             styleSubtitles(subtitleView)
         }
-        // Loading shows the Cue mark gently breathing (growing and fading a
-        // touch), not a spinning ring.
-        val mark = ImageView(this).apply {
-            setImageResource(R.drawable.ic_cue_mark)
-            visibility = View.GONE
-        }
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 900
-            repeatMode = android.animation.ValueAnimator.REVERSE
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-            addUpdateListener { a ->
-                val t = a.animatedValue as Float
-                mark.alpha = 0.55f + 0.45f * t
-                mark.scaleX = 0.92f + 0.12f * t
-                mark.scaleY = 0.92f + 0.12f * t
-            }
-            start()
-        }
-        spinner = mark
+        spinner = LoadingMark(this)
         pauseBadge = ImageView(this).apply {
             setImageDrawable(getDrawable(R.drawable.ic_cue_pause)?.mutate()?.apply { setTint(Color.WHITE) })
             setPadding(px(16), px(16), px(16), px(16))
@@ -423,7 +416,7 @@ class PlayerActivity : Activity() {
             val startView = buildStartScreen()
             startScreen = startView
             addView(startView, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(spinner, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
+            addView(spinner.view, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
             addView(pauseBadge, FrameLayout.LayoutParams(px(72), px(72), Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(MATCH, MATCH))
             skipButton = buildSkipButton()
@@ -489,7 +482,7 @@ class PlayerActivity : Activity() {
                     skipsAsked = true
                     fetchSkips()
                 }
-                spinner.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+                updateLoading()
                 if (state == Player.STATE_ENDED) {
                     when {
                         live -> end("error", "The channel stopped.")
@@ -588,24 +581,22 @@ class PlayerActivity : Activity() {
                     val item = player.currentMediaItem
                     val failurePosition = player.currentPosition.coerceAtLeast(0L)
                     val behind = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
-                    spinner.visibility = View.VISIBLE
                     val task = Runnable {
                         retryTask = null
+                        updateLoading()
                         if (finished || stopped || isDestroyed || player !== failedPlayer ||
                             player.currentMediaItem != item || player.playerError !== error) return@Runnable
-                        if (!player.playWhenReady) {
-                            spinner.visibility = View.GONE
-                            return@Runnable
-                        }
+                        if (!player.playWhenReady) return@Runnable
                         if (live && (!shift.on || behind)) player.seekToDefaultPosition()
                         if (!live && started) player.seekTo(failurePosition)
                         player.prepare()
                     }
                     retryTask = task
+                    updateLoading()
                     main.postDelayed(task, wait)
                     return
                 }
-                spinner.visibility = View.GONE
+                spinner.show(false)
                 if (started && !live) {
                     val msg = if (hasOther) "Playback stopped. Choose Other version or press play to retry." else "Playback stopped. Press play to retry."
                     Toast.makeText(this@PlayerActivity, msg, Toast.LENGTH_LONG).show()
@@ -659,15 +650,12 @@ class PlayerActivity : Activity() {
         ScreenLink.onPlayInPlayer = { t ->
             end("remote-play", "${t.optString("kind")}|${t.optInt("tmdbId")}|${t.optInt("season")}|${t.optInt("episode")}")
         }
+        player.bindPlaybackSession(live, catchup, listenMode, screenListener, partyListener)
         if (!live) {
             ScreenLink.onControl = { onRemote(it) }
-            player.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) = reportScreen(force = true)
-            })
             main.post(screenTicker)
         }
         if (!live && !catchup) {
-            player.addListener(partyListener)
             info.optString("party").takeIf { it.isNotEmpty() }?.let { joinParty(it) }
         }
     }
@@ -815,6 +803,7 @@ class PlayerActivity : Activity() {
 
     // Brings the player in line with the party.
     private fun applyParty(s: JSONObject, jumpFrom: Long = 4000) {
+        if (stopped || finished) return
         // Held (waiting for someone's player to load) counts as paused.
         val playing = s.optBoolean("playing") && !s.optBoolean("held")
         val elapsed = if (playing) SystemClock.elapsedRealtime() - partyGot else 0L
@@ -1493,15 +1482,21 @@ class PlayerActivity : Activity() {
         val item = player.currentMediaItem
         val pos = player.currentPosition
         val playing = player.playWhenReady
+        cancelRetry()
         player.removeListener(listener)
+        player.removeListener(screenListener)
+        player.removeListener(partyListener)
         player.release()
         player = buildPlayer()
         player.addListener(listener)
         video.player = player
         if (item != null) player.setMediaItem(item)
         if (!live && pos > 0) player.seekTo(pos)
-        player.prepare()
+        // Restore position and play state before listening for party commands,
+        // so the rebuild itself sends no extra Play or Seek to other screens.
         player.playWhenReady = playing
+        player.bindPlaybackSession(live, catchup, listenMode, screenListener, partyListener)
+        player.prepare()
         Toast.makeText(
             this,
             if (on) "Surround on: Dolby and DTS go to your TV or speakers as they are." else "Surround off: Cue decodes the sound itself.",
@@ -1668,6 +1663,10 @@ class PlayerActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun openMultiview() {
         hideControls()
+        tunes.advance()
+        cancelRetry()
+        main.removeCallbacks(zapTuner)
+        main.removeCallbacks(typedTuner)
         player.stop()
         leaveShift()
         useShift("")
@@ -1725,7 +1724,12 @@ class PlayerActivity : Activity() {
     }
 
     private fun togglePlay() {
-        if (player.isPlaying) {
+        setPlaying(!player.playWhenReady || player.playbackState == Player.STATE_IDLE)
+    }
+
+    private fun setPlaying(play: Boolean) {
+        if (!play || stopped) {
+            cancelRetry()
             player.pause()
             return
         }
@@ -1767,6 +1771,9 @@ class PlayerActivity : Activity() {
             return
         }
         pendingSeek = to
+        // Supersede even a request already in flight while the next seek
+        // waits for the remote to settle.
+        catchupTicket = tunes.advance()
         main.removeCallbacks(restarter)
         main.postDelayed(restarter, 700)
     }
@@ -1774,6 +1781,7 @@ class PlayerActivity : Activity() {
     private fun restartCatchupAt(to: Long) {
         if (to < 0 || server.isEmpty() || cuChannel.isEmpty()) return
         val minute = (to / 60_000) * 60_000
+        val ticket = catchupTicket
         val cookie = CookieManager.getInstance().getCookie(server)
         val token = info.optString("token")
         Thread {
@@ -1793,9 +1801,12 @@ class PlayerActivity : Activity() {
                 null
             }
             runOnUiThread {
+                if (finished || !tunes.current(ticket)) return@runOnUiThread
                 pendingSeek = -1
                 val direct = answer?.optString("direct").orEmpty()
                 if (direct.isEmpty()) return@runOnUiThread // stays where it was
+                cancelRetry()
+                recovery.reset()
                 cuOffset = minute
                 started = false
                 alts.clear()
@@ -1837,6 +1848,13 @@ class PlayerActivity : Activity() {
                     return super.dispatchKeyEvent(event)
             }
         }
+        mediaKeyWantsPlay(code, player.playWhenReady, player.playbackState)?.let { play ->
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                setPlaying(play)
+                if (!upNextShowing() && !guideShowing()) showControls()
+            }
+            return true
+        }
         if (code == KeyEvent.KEYCODE_BACK && guideShowing()) {
             if (event.action == KeyEvent.ACTION_UP) hideGuide()
             return true
@@ -1862,9 +1880,6 @@ class PlayerActivity : Activity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             // Keys that do the same with the controls showing or not.
             when (code) {
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                    togglePlay(); if (!upNextShowing()) showControls(); return true
-                }
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000); showControls(timeBar); return true }
                 KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); showControls(timeBar); return true }
             }
@@ -2212,7 +2227,7 @@ class PlayerActivity : Activity() {
             otherButton?.visibility = if (hasOther) View.VISIBLE else View.GONE
             titleText?.text = info.optString("title")
             subtitle?.text = info.optString("subtitle")
-            frameCache.evictAll()
+            hideFrame()
             player.setMediaItem(mediaItem(""))
             player.prepare()
             player.playWhenReady = !stopped
@@ -2360,17 +2375,11 @@ class PlayerActivity : Activity() {
         upNextName?.text = card.optString("name").ifEmpty { "The next episode" }
         upNextAbout?.text = card.optString("about")
         upNextAbout?.visibility = if (card.optString("about").isEmpty()) View.GONE else View.VISIBLE
-        upNextStill?.setImageDrawable(null)
         card.optString("still").takeIf { it.startsWith("http") }?.let { url ->
-            Thread {
-                val bmp = runCatching {
-                    val c = URL(url).openConnection() as HttpURLConnection
-                    c.connectTimeout = 6000
-                    c.readTimeout = 10000
-                    c.inputStream.use { BitmapFactory.decodeStream(it) }.also { c.disconnect() }
-                }.getOrNull()
-                if (bmp != null) main.post { if (upNextShowing()) upNextStill?.setImageBitmap(bmp) }
-            }.start()
+            upNextStill?.load(url) {
+                memoryCachePolicy(CachePolicy.READ_ONLY)
+                diskCachePolicy(CachePolicy.DISABLED)
+            }
         }
         sizeVideo(0.5f, animate = true)
         box.alpha = 0f
@@ -2386,11 +2395,15 @@ class PlayerActivity : Activity() {
             duration = seconds * 1000L
             interpolator = android.view.animation.LinearInterpolator()
             var stopped = false
+            var lastSecond = seconds
             addUpdateListener { a ->
                 val v = a.animatedValue as Int
                 upNextFill?.level = v
                 val s = kotlin.math.ceil(seconds * (1 - v / 10_000f)).toInt().coerceAtLeast(1)
-                upNextPlay?.text = "Next episode in $s"
+                if (s != lastSecond) {
+                    lastSecond = s
+                    upNextPlay?.text = "Next episode in $s"
+                }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) { stopped = true }
@@ -2424,7 +2437,11 @@ class PlayerActivity : Activity() {
         val box = upNext ?: return
         if (box.visibility != View.VISIBLE) return
         box.animate().cancel()
-        box.animate().alpha(0f).setStartDelay(0).setDuration(200).withEndAction { box.visibility = View.GONE }.start()
+        box.animate().alpha(0f).setStartDelay(0).setDuration(200).withEndAction {
+            box.visibility = View.GONE
+            upNextStill?.dispose()
+            upNextStill?.setImageDrawable(null)
+        }.start()
         if (grow) sizeVideo(1f, animate = true)
     }
 
@@ -2472,7 +2489,7 @@ class PlayerActivity : Activity() {
         val box = FrameLayout(this).apply { setBackgroundColor(0xFF0B0C0F.toInt()) }
         val art = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            alpha = 0f
+            alpha = 0.6f
         }
         box.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
         box.addView(View(this).apply {
@@ -2498,20 +2515,11 @@ class PlayerActivity : Activity() {
         box.addView(text, FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         val backdrop = info.optString("backdrop")
         if (backdrop.startsWith("http")) {
-            Thread {
-                try {
-                    val c = URL(backdrop).openConnection() as HttpURLConnection
-                    c.connectTimeout = 6000
-                    c.readTimeout = 10000
-                    val bmp = c.inputStream.use { BitmapFactory.decodeStream(it) }
-                    c.disconnect()
-                    if (bmp != null) main.post {
-                        art.setImageBitmap(bmp)
-                        art.animate().alpha(0.6f).setDuration(300).start()
-                    }
-                } catch (_: Exception) {
-                }
-            }.start()
+            // Reuse the TV artwork loader, which sizes the decode to the view.
+            art.load(backdrop) {
+                memoryCachePolicy(CachePolicy.READ_ONLY)
+                diskCachePolicy(CachePolicy.DISABLED)
+            }
         }
         return box
     }
@@ -2519,7 +2527,10 @@ class PlayerActivity : Activity() {
     private fun hideStartScreen() {
         val v = startScreen ?: return
         startScreen = null
-        v.animate().alpha(0f).setDuration(250).withEndAction { v.visibility = View.GONE }.start()
+        // Detaching cancels any late image request and frees the backdrop.
+        v.animate().alpha(0f).setDuration(250).withEndAction {
+            (v.parent as? ViewGroup)?.removeView(v)
+        }.start()
     }
 
     // ---- Frames over the time bar while moving through the video ----
@@ -2527,9 +2538,27 @@ class PlayerActivity : Activity() {
     private var frameBox: LinearLayout? = null
     private var frameImage: ImageView? = null
     private var frameTime: TextView? = null
-    private var frameWanted = -1L
-    private val frameCache = object : android.util.LruCache<Long, Bitmap>(40) {}
-    private val frameHider = Runnable { frameBox?.visibility = View.GONE }
+    private val frameHider = Runnable { hideFrame() }
+
+    // A new ImageView request cancels its predecessor. Keep the signed
+    // thumbnail URL and its image out of the disk cache.
+    private val previews = SeekPreviews(main) { bucket ->
+        val image = frameImage ?: return@SeekPreviews
+        val token = info.optString("thumbs")
+        image.load("$server/api/thumb?u=${Uri.encode(token)}&t=$bucket") {
+            diskCachePolicy(CachePolicy.DISABLED)
+            crossfade(false)
+            placeholder(image.drawable)
+        }
+    }
+
+    private fun hideFrame() {
+        previews.clear()
+        main.removeCallbacks(frameHider)
+        frameBox?.visibility = View.GONE
+        frameImage?.dispose()
+        frameImage?.setImageDrawable(null)
+    }
 
     private fun buildFrameBox(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -2566,8 +2595,6 @@ class PlayerActivity : Activity() {
         if (token.isEmpty() || live || server.isEmpty()) return
         val dur = length()
         if (dur <= 0) return
-        val bucket = at / 10_000 * 10
-        frameWanted = bucket
         frameTime?.text = clock(at)
         // Over the knob's new place, kept on the screen.
         val loc = IntArray(2)
@@ -2579,28 +2606,7 @@ class PlayerActivity : Activity() {
         box.visibility = View.VISIBLE
         main.removeCallbacks(frameHider)
         main.postDelayed(frameHider, 1500)
-        frameCache.get(bucket)?.let {
-            frameImage?.setImageBitmap(it)
-            return
-        }
-        val url = "$server/api/thumb?u=${Uri.encode(token)}&t=$bucket"
-        Thread {
-            try {
-                val c = URL(url).openConnection() as HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 20000
-                val bmp = if (c.responseCode == 200) c.inputStream.use { BitmapFactory.decodeStream(it) } else null
-                c.disconnect()
-                if (bmp != null) {
-                    main.post {
-                        frameCache.put(bucket, bmp)
-                        if (frameWanted == bucket) frameImage?.setImageBitmap(bmp)
-                    }
-                }
-            } catch (_: Exception) {
-                // No frame this time.
-            }
-        }.start()
+        previews.showAt(at)
     }
 
     // ---- Live TV: the channel list ----
@@ -3219,6 +3225,7 @@ class PlayerActivity : Activity() {
         finished = true
         leaveShift()
         runCatching { booster?.release() }
+        booster = null
         party?.close()
         saveProgress()
         val dur = player.duration.let { if (it == C.TIME_UNSET) 0 else it / 1000 }
@@ -3251,6 +3258,7 @@ class PlayerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         stopped = false
+        updateLoading()
     }
 
     override fun onResume() {
@@ -3268,8 +3276,15 @@ class PlayerActivity : Activity() {
     override fun onStop() {
         stopped = true
         cancelRetry()
+        spinner.show(false)
+        hideFrame()
         main.removeCallbacks(zapTuner)
         main.removeCallbacks(typedTuner)
+        if (catchup) {
+            main.removeCallbacks(restarter)
+            tunes.advance()
+            pendingSeek = -1L
+        }
         super.onStop()
         if (!finished && ::player.isInitialized) {
             saveProgress()
@@ -3278,14 +3293,17 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        spinner.show(false)
         tunes.advance()
         app.cue.tv.home.FrameStats.untrack(this)
         if (!finished) leaveShift()
+        finished = true
         ScreenLink.onControl = null
         ScreenLink.onPlayInPlayer = null
         if (!live) ScreenLink.report(JSONObject().put("playing", false)) // back on Home
         party?.close()
         main.removeCallbacksAndMessages(null)
+        runCatching { booster?.release() }
         upNextRun?.let { upNextRun = null; it.cancel() }
         videoSize?.cancel()
         if (::player.isInitialized) player.release()
