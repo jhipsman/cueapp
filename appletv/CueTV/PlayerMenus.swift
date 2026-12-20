@@ -54,18 +54,20 @@ struct PlayerMenus: View {
                         .accessibilityIdentifier("player.rate.\(Int(speed * 100))")
                         .focused($focusedRate, equals: speed)
                         .prefersDefaultFocus(playback.speed == speed, in: menuScope)
+                        // Route from the button that received this press.
+                        // tvOS may already have advanced the row's focus.
+                        .onMoveCommand { direction in
+                            guard focusedRate == speed, let index = Self.rates.firstIndex(of: speed) else { return }
+                            switch direction {
+                            case .left where index > 0: focusedRate = Self.rates[index - 1]
+                            case .right where index + 1 < Self.rates.count: focusedRate = Self.rates[index + 1]
+                            case .up: doneFocused = true
+                            default: break
+                            }
+                        }
                     }
                 }
                 .focusSection()
-                .onMoveCommand { direction in
-                    guard let rate = focusedRate, let index = Self.rates.firstIndex(of: rate) else { return }
-                    switch direction {
-                    case .left where index > 0: focusedRate = Self.rates[index - 1]
-                    case .right where index + 1 < Self.rates.count: focusedRate = Self.rates[index + 1]
-                    case .up: doneFocused = true
-                    default: break
-                    }
-                }
                 .task {
                     await Task.yield()
                     if !Task.isCancelled, focusedRate == nil { focusedRate = playback.speed }

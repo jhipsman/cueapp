@@ -375,17 +375,20 @@ struct PinnedScoreView: View {
     @State private var game: SportsGame?
 
     var body: some View {
-        Group {
-            if visible, !pinned.isEmpty, let g = game {
+        // Keep the refresh task mounted even before the first score has
+        // arrived and while a player menu temporarily hides it.
+        ZStack(alignment: .topTrailing) {
+            if visible, let g = game, g.id == pinned {
                 HStack(spacing: 12) {
                     if g.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
                     Text(line(g)).font(.system(size: 22, weight: .bold)).monospacedDigit()
-                        .accessibilityIdentifier(playing ? "player.score" : "score.teams")
                     Text(g.when).font(.system(size: 20, weight: .medium)).opacity(0.7)
                 }
                 .lineLimit(1)
                 .padding(.horizontal, 22).padding(.vertical, 12)
                 .background(Color.black.opacity(0.82), in: Capsule())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(playing ? "player.score" : "score.teams")
                 .frame(maxWidth: 450, alignment: .trailing)
                 .padding(.top, 40).padding(.trailing, 60)
                 .transition(.opacity)
@@ -393,14 +396,14 @@ struct PinnedScoreView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .allowsHitTesting(false)
-        .focusable(false)
-        .task(id: pinned) {
+        .task(id: pinned) { [pinnedID = pinned] in
             game = nil
-            guard !pinned.isEmpty else { return }
+            guard !pinnedID.isEmpty else { return }
             var missing = 0
             while !Task.isCancelled {
                 if let b: SportsBoard = try? await cue.get("/api/live/sports") {
-                    if let g = ([b.big].compactMap { $0 } + b.now + b.soon).first(where: { $0.id == pinned }) {
+                    guard !Task.isCancelled, pinned == pinnedID else { return }
+                    if let g = ([b.big].compactMap { $0 } + b.now + b.soon).first(where: { $0.id == pinnedID }) {
                         withAnimation { game = g }
                         missing = 0
                     } else {

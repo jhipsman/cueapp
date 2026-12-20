@@ -296,6 +296,8 @@ final class RemoteTests: XCTestCase {
         expectSpeed("1.25×")
         remote.press(.select)
         expectFocus("player.rate.125")
+        remote.press(.left)
+        expectFocus("player.rate.100")
         remote.press(.menu)
         expectSpeed("1.25×")
         let position = try XCTUnwrap(app.buttons["player.timeline"].value as? String)
@@ -336,8 +338,12 @@ final class RemoteTests: XCTestCase {
         let episode = app.staticTexts["player.episode"]
         expectSeparate(app.staticTexts["player.title"], episode)
         XCTAssertEqual(episode.label, "S2:E4")
-        let score = app.staticTexts["player.score"]
+        let score = app.descendants(matching: .any).matching(identifier: "player.score").firstMatch
         let notice = app.staticTexts["player.notice"]
+        XCTAssertTrue(score.waitForExistence(timeout: 12), "Missing the pinned score on the paused episode")
+        XCTAssertTrue(score.label.contains("Bills") && score.label.contains("Chiefs"),
+                      "The pinned score is missing a team")
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "Missing the live reminder on the paused episode")
         expectSeparate(app.staticTexts["player.title"], score)
         expectSeparate(episode, notice)
         expectSeparate(score, notice)
