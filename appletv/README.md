@@ -92,7 +92,10 @@ on Ventura, 16.2 on Sonoma) rather than the Mac App Store.
 
 With a free Apple ID the app stops opening after 7 days: open the project
 and press Run again to renew it. To update, Integrate > Pull (or download
-again) and press Run.
+again) and press Run. Keep the same team and bundle identifier on updates so
+Xcode replaces the copy you already use. On the TV, open **Profile → About**
+and look for **Cue for Apple TV**. The menu and title row changes are in
+**Version 1.0 (build 2)**. The separate Cue server version can differ.
 
 If the Apple TV doesn't appear under Discovered: keep it on the Remote App
 and Devices screen, put both on the same network (not a guest network),
