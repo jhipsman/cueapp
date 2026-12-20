@@ -276,7 +276,7 @@ struct PlayerControls: View {
                         .lineLimit(1).frame(width: 108)
                 }
                 if row.contains(.version) {
-                    action(.version, "Other version", "square.stack.3d.up") { playback.otherVersion() }
+                    action(.version, playback.versionLabel, "square.stack.3d.up") { playback.otherVersion() }
                 }
                 if row.contains(.next), let next = playback.upNext {
                     action(.next, "Next episode", "forward.end.fill", labeled: true) {
@@ -338,7 +338,7 @@ struct PlayerControls: View {
         case .forward: return "Forward 10 seconds"
         case .start: return "Start over"
         case .speed: return "Playback speed"
-        case .version: return "Other version"
+        case .version: return playback.versionLabel
         case .next: return playback.upNext?.title ?? ""
         default: return ""
         }

@@ -26,6 +26,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private var option = 1
     private var options = 1
     var hasOtherVersion: Bool { options > 1 }
+    var versionLabel: String { "Other version · Playing \(option) of \(options)" }
     private var offset: Double = 0 // where a conversion started: its time 0
     private var knownDuration: Double = 0
     private let monitor = PlayerMonitor()

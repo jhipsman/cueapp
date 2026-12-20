@@ -48,7 +48,8 @@ their own controls.
 | Up to the timeline, then Left or Right | Preview a position. Repeated moves cover more time. Select jumps there and Back cancels. Images depend on the stream. |
 | Episodes | Choose a season and an aired episode without leaving playback. Selecting the current episode returns to it. |
 | Audio & Subtitles | Choose among tracks in the playing version. The startup preference stays in Playback settings. |
-| Current speed (1× by default) or Other version | Choose 0.5× to 2×, or switch source at the current position when another version exists. |
+| Current speed (1× by default) | Choose 0.5× to 2×. |
+| Other version | See which version is playing. Select to switch source at the current position, keeping your pause state and speed. |
 | Back | Close a menu, cancel a preview, hide the controls or leave playback, one step at a time. |
 
 Skip Intro and Skip Recap depend on the timing information available for
@@ -122,12 +123,12 @@ Continue Watching. It also scrolls into Live TV Favorites, selects an
 unavailable channel and returns to the same row. A Multiview test checks
 that two tiles load, only the focused player is unmuted, and Back returns
 to the guide. Player tests cover a failed start, Retry, the seek bar,
-preview cancellation, the embedded subtitle track, changing speed and Back. The
-series test resumes an episode and checks that a pinned score and a long
+preview cancellation, the embedded subtitle track, changing speed and Back.
+The movie test switches sources while paused and checks the position and
+speed. The series test resumes an episode and checks that a pinned score and a long
 reminder stay clear of the title and timeline. It opens Episodes, checks
 that the overlays hide, then moves to the next episode before returning
-to the original poster. The
-90-second video with a visible clock and subtitle track lives only in
+to the original poster. The 90-second video with a visible clock and subtitle track lives only in
 tools/appletv. It is excluded from the app target.
 On the Household development branch, the workflow also builds the CueTV
 scheme in Release for the simulator without signing. It checks the executable

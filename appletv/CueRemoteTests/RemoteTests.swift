@@ -36,17 +36,23 @@ final class RemoteTests: XCTestCase {
         }
     }
 
-    // tvOS can report no focused button here even while Select opens the
-    // rate picker. The hint and button highlight use the same FocusState.
-    // Check that visible state, then drive the next action with the remote.
+    // tvOS can report no focused button on the trailing actions even while
+    // Select works. Their captions and highlights share the same FocusState.
+    // Verify that state and exercise Select on each of those actions.
+    @MainActor
+    private func expectAction(_ control: String, label: String, hint: String, line: UInt = #line) {
+        let button = app.buttons["player." + control]
+        let caption = app.staticTexts[hint]
+        expectSeparate(button, caption, line: line)
+        XCTAssertTrue(button.isEnabled && app.frame.contains(button.frame), line: line)
+        XCTAssertEqual(button.label, label, line: line)
+        XCTAssertLessThan(button.frame.maxY, caption.frame.minY, line: line)
+        XCTAssertFalse(app.buttons["player.done"].exists, line: line)
+    }
+
     @MainActor
     private func expectSpeed(_ rate: String, line: UInt = #line) {
-        let button = app.buttons["player.speed"]
-        let hint = app.staticTexts["Playback speed"]
-        expectSeparate(button, hint, line: line)
-        XCTAssertTrue(button.isEnabled && app.frame.contains(button.frame), line: line)
-        XCTAssertEqual(button.label, "Playback speed, " + rate, line: line)
-        XCTAssertFalse(app.buttons["player.done"].exists, line: line)
+        expectAction("speed", label: "Playback speed, " + rate, hint: "Playback speed", line: line)
     }
 
     @MainActor
@@ -292,6 +298,18 @@ final class RemoteTests: XCTestCase {
         expectFocus("player.rate.125")
         remote.press(.menu)
         expectSpeed("1.25×")
+        let position = try XCTUnwrap(app.buttons["player.timeline"].value as? String)
+        remote.press(.right)
+        expectAction("version", label: "Other version · Playing 1 of 2", hint: "Other version · Playing 1 of 2")
+        remote.press(.select)
+        let replacement = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                                                           "player.version", "Other version · Playing 2 of 2")).firstMatch
+        XCTAssertTrue(replacement.waitForExistence(timeout: 15), "Other version never switched to the second source")
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        expectFocus("player.play")
+        XCTAssertEqual(app.buttons["player.play"].label, "Play", "Changing version resumed a paused movie")
+        XCTAssertEqual(app.buttons["player.timeline"].value as? String, position)
+        XCTAssertEqual(app.buttons["player.speed"].label, "Playback speed, 1.25×")
         remote.press(.menu)
         remote.press(.menu)
         expectFocus("featured.play.movie")
@@ -341,9 +359,9 @@ final class RemoteTests: XCTestCase {
         remote.press(.right)
         expectSpeed("1×")
         remote.press(.right)
-        expectFocus("player.version")
+        expectAction("version", label: "Other version · Playing 1 of 2", hint: "Other version · Playing 1 of 2")
         remote.press(.right)
-        expectFocus("player.next")
+        expectAction("next", label: "Next episode", hint: "Episode 5")
         remote.press(.select)
         let next = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@",
                                                          "player.episode", "S2:E5")).firstMatch
