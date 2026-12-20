@@ -13,15 +13,17 @@ final class RemoteTests: XCTestCase {
                                "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
         if overlays { app.launchArguments += ["-pinnedGame", "nfl-1", "-playerNotice", "YES"] }
         app.launch()
-        let play = app.buttons["featured.play.movie"]
+        let first = profile == "late-hero"
+            ? app.descendants(matching: .any).matching(identifier: "poster.wide").firstMatch
+            : app.buttons["featured.play.movie"]
         let home = app.buttons["rail.Home"]
         // A slow startup exposes the rail as a fallback. The preview is
         // intentionally hidden from accessibility until we enter it.
-        let available = NSPredicate { _, _ in play.exists || (home.exists && home.hasFocus) }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: available, object: play)],
-                                      timeout: 20), .completed, "Neither Home nor Play became available")
-        if !play.exists && home.hasFocus { XCUIRemote.shared.press(.select) }
-        XCTAssertTrue(play.waitForExistence(timeout: 12), "Home failed to show the featured movie")
+        let available = NSPredicate { _, _ in first.exists || (home.exists && home.hasFocus) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: available, object: first)],
+                                      timeout: 20), .completed, "Neither the Home menu nor its controls became available")
+        if !first.exists && home.hasFocus { XCUIRemote.shared.press(.select) }
+        XCTAssertTrue(first.waitForExistence(timeout: 12), "Home failed to expose its initial control")
     }
 
     @MainActor
@@ -456,6 +458,32 @@ final class RemoteTests: XCTestCase {
         expectFocus("poster.standard", label: related)
         remote.press(.menu)
         expectFocus("poster.wide", label: "Paper Moons")
+        #endif
+    }
+
+    @MainActor
+    func testResumeBeforeFeaturedTitleArrives() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "late-hero")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        // The server won't send the hero until this exact title opens.
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.right)
+        expectFocus("poster.wide", label: "Signal Fire")
+        XCTAssertFalse(app.buttons["featured.play.movie"].exists)
+        remote.press(.select)
+        expectFocus("title.play")
+        XCTAssertTrue(app.staticTexts["Signal Fire"].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expectFocus("poster.wide", label: "Signal Fire")
+        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 8))
+        remote.press(.left)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.select)
+        expectFocus("title.play")
         #endif
     }
 

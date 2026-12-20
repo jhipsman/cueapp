@@ -138,12 +138,15 @@ that the overlays hide, then moves to the next episode before returning
 to the original poster. The 90-second video with a visible clock and subtitle track lives only in
 tools/appletv. It is excluded from the app target.
 
-The title tests use two additional fixture profiles with `-shot home`.
+The title tests use three additional fixture profiles with `-shot home`.
 `shelf-shots` includes a 20-film strip and six more collections of
 different lengths. The remote goes beyond the first screenful, switches
 between long and short rows, opens details, then returns through the rail
 and after a visit to Shows. Home, Movies and Shows keep independent
 positions until you leave the profile.
+`late-hero` sends only Continue Watching until the viewer opens Signal
+Fire. The title should open even though the featured buttons are still
+missing. Once they arrive, Back should highlight Signal Fire again.
 The Browse test opens a service, descends through six title rows, returns
 to its original poster and opens a film from the last row of a series.
 `refresh-shelves` holds the full catalog until Signal Fire opens. Back

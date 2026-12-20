@@ -238,9 +238,11 @@ class Handler(BaseHTTPRequestHandler):
         early = {"partial": True, "rows": [resume]}
         leading = {"partial": True, "hero": complete["hero"],
                    "rows": [resume, movies | {"items": movies["items"][:6]}]}
+        profile = self.headers.get("X-Cue-Profile")
         gate = None
-        if self.headers.get("X-Cue-Profile") == "refresh-shelves":
-            gate = self.server.open_resume = Event()
+        if profile in ("refresh-shelves", "late-hero"):
+            gate = Event()
+            self.server.resume_gates[profile] = gate
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("X-Accel-Buffering", "no")
@@ -249,12 +251,15 @@ class Handler(BaseHTTPRequestHandler):
             for frame in (early, leading, complete):
                 self.wfile.write(json.dumps(frame).encode() + b"\n")
                 self.wfile.flush()
-                if gate and frame is leading:
+                if gate and frame is (early if profile == "late-hero" else leading):
                     gate.wait(25)
                 if frame.get("partial"):
                     sleep(0.15)
         except (BrokenPipeError, ConnectionResetError):
             pass  # Leaving Home cancels the stream.
+        finally:
+            if gate and self.server.resume_gates.get(profile) is gate:
+                self.server.resume_gates.pop(profile, None)
 
     def answer(self):
         u = urlparse(self.path)
@@ -314,8 +319,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Cue-Profile") == "shelf-shots" and int(parts[3]) >= 201:
                 result["title"] = shelf_card(int(parts[3]) - 200)["title"]
             if p == "/api/watch/movie/102":
-                if self.headers.get("X-Cue-Profile") == "refresh-shelves" and hasattr(self.server, "open_resume"):
-                    self.server.open_resume.set()
+                gate = self.server.resume_gates.get(self.headers.get("X-Cue-Profile"))
+                if gate:
+                    gate.set()
                 result["reminding"] = self.reminded()
             return self.send(200, result)
         if p == "/api/watch/browse":
@@ -374,6 +380,12 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET = do_PUT = do_POST = do_DELETE = answer
 
 
+def make_server(port):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.resume_gates = {}
+    return server
+
+
 if __name__ == "__main__":
     print(f"stand-in Cue on {BASE}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    make_server(PORT).serve_forever()

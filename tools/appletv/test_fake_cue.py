@@ -3,7 +3,6 @@ import json
 import struct
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -17,7 +16,8 @@ else:
 class ScreenshotServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), fake_cue.Handler)
+        server = fake_cue.make_server(0)
+        cls.server = server
         cls.addClassCleanup(server.server_close)
         cls.base = f"http://127.0.0.1:{server.server_port}"
         base = patch.object(fake_cue, "BASE", cls.base)
@@ -98,6 +98,21 @@ class ScreenshotServerTests(unittest.TestCase):
             self.assertEqual(release["key"], "out-now")
             self.assertEqual(resume, first["rows"][0])
             self.assertEqual(release["items"][0]["tmdbId"], resume["items"][1]["tmdbId"])
+
+    def test_slow_hero_keeps_resume_available(self):
+        with self.get("/api/watch/home?progressive=1", "late-hero") as stream:
+            first = json.loads(stream.readline())
+            self.assertNotIn("hero", first)
+            movie = first["rows"][0]["items"][1]
+            self.assertEqual(movie["title"], "Signal Fire")
+            gate = self.server.resume_gates["late-hero"]
+            self.get("/api/watch/movie/102", "refresh-shelves").close()
+            self.assertFalse(gate.is_set())
+            self.get("/api/watch/movie/102", "late-hero").close()
+            self.assertTrue(gate.is_set())
+            leading, complete = json.loads(stream.readline()), json.loads(stream.readline())
+            self.assertEqual(leading["hero"], complete["hero"])
+            self.assertEqual(first["rows"][0], complete["rows"][0])
 
     def test_menu_fixtures_are_isolated(self):
         with self.assertRaises(HTTPError) as error:
