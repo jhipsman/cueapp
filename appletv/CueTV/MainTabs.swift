@@ -64,7 +64,7 @@ struct MainTabs: View {
                     pages.pick(target)
                 }
                 .disabled(!pages.menuReady)
-                .onExitCommand(perform: pages.pending == nil ? nil : { pages.cancel() })
+                .onExitCommand(perform: pages.pending == nil ? nil : cancelEntry)
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
             .animation(nil, value: page)
@@ -96,6 +96,14 @@ struct MainTabs: View {
         .task(id: pages.entry) {
             guard let request = pages.entry else { return }
             CueTrace.note(.enter)
+            if !pages.menuReady {
+                // Home's first usable control must get a focus pass before
+                // the rail becomes a candidate on a cold start.
+                if active { resetFocus(in: scope) }
+                await Task.yield()
+                if !Task.isCancelled, pages.entry == request { pages.enableMenu() }
+                return
+            }
             await Task.yield()
             guard !Task.isCancelled, pages.entry == request, menu == page, active else { return }
             resetFocus(in: scope)
@@ -136,6 +144,12 @@ struct MainTabs: View {
         guard page != next else { return }
         backdrop = nil
         pages.preview(next)
+    }
+
+    private func cancelEntry() {
+        guard let target = pages.pending else { return }
+        pages.cancel()
+        menu = target
     }
 
     @ViewBuilder private var current: some View {

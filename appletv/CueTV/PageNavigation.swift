@@ -16,17 +16,25 @@ struct PageNavigation {
 
     private enum Phase: Equatable {
         case launching
+        case startingHome(UUID)
         case browsing
         case waiting
         case entered(UUID)
     }
     private var phase: Phase = .launching
 
-    var menuReady: Bool { phase != .launching }
+    var menuReady: Bool {
+        switch phase {
+        case .launching, .startingHome: return false
+        case .browsing, .waiting, .entered: return true
+        }
+    }
     var pending: Page? { phase == .waiting ? page : nil }
     var entry: UUID? {
-        if case .entered(let id) = phase { return id }
-        return nil
+        switch phase {
+        case .startingHome(let id), .entered(let id): return id
+        case .launching, .browsing, .waiting: return nil
+        }
     }
 
     func allowsContent(while highlight: Page?) -> Bool {
@@ -34,7 +42,11 @@ struct PageNavigation {
     }
 
     mutating func enableMenu() {
-        if phase == .launching { phase = .browsing }
+        switch phase {
+        case .launching: phase = .browsing
+        case .startingHome(let id): phase = .entered(id)
+        default: break
+        }
     }
 
     mutating func moved(to highlight: Page?) {
@@ -66,6 +78,10 @@ struct PageNavigation {
         ready = true
         let initial = phase == .launching && highlight == nil
         let selected = phase == .waiting && highlight == page
-        phase = active && (initial || selected) ? .entered(UUID()) : .browsing
+        if active && initial {
+            phase = .startingHome(UUID())
+        } else {
+            phase = active && selected ? .entered(UUID()) : .browsing
+        }
     }
 }

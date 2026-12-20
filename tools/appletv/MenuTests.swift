@@ -7,6 +7,10 @@ struct MenuTests {
         var nav = PageNavigation()
         precondition(!nav.menuReady)
         nav.appeared(nav.visit, highlight: nil, active: true)
+        precondition(!nav.menuReady && nav.entry != nil)
+        let launch = nav.entry
+        nav.enableMenu()
+        precondition(nav.entry == launch)
         precondition(nav.menuReady && nav.entry != nil)
 
         for page in Page.allCases {

@@ -58,6 +58,8 @@ struct CollectionsView: View {
     @Environment(\.pageReady) private var pageReady
     @State private var home: BrowseHomeData?
     @State private var problem = ""
+    @State private var retry = 0
+    @State private var loading = false
 
     var body: some View {
         Group {
@@ -133,7 +135,12 @@ struct CollectionsView: View {
             } else if !problem.isEmpty {
                 VStack(spacing: 28) {
                     Text(problem).foregroundStyle(.secondary)
-                    Button("Try Again") { problem = "" }.buttonStyle(PillStyle(primary: true))
+                    // Keep the focused button mounted during a retry. A
+                    // spinner by itself sends the remote back to the menu.
+                    Button(loading ? "Trying…" : "Try Again") {
+                        if !loading { retry += 1 }
+                    }
+                        .buttonStyle(PillStyle(primary: true))
                         .accessibilityIdentifier("browse.retry")
                         .entryControl()
                         .onAppear { pageReady() }
@@ -153,10 +160,17 @@ struct CollectionsView: View {
             case .myList: MyListView()
             }
         }
-        .task(id: problem.isEmpty) {
-            guard home == nil, problem.isEmpty else { return }
-            do { home = try await cue.get("/api/watch/browse") }
-            catch { if !Task.isCancelled { problem = error.localizedDescription } }
+        .task(id: retry) {
+            guard home == nil else { return }
+            loading = true
+            defer { loading = false }
+            do {
+                let result: BrowseHomeData = try await cue.get("/api/watch/browse")
+                guard !Task.isCancelled else { return }
+                home = result
+            } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
         }
     }
 
