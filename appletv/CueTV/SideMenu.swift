@@ -1,9 +1,8 @@
 import SwiftUI
 
-// The side menu, as on Fire TV / Google TV: icons down the left; moving onto
-// it opens it over the page (the names fade in and the page dims), and the
-// page follows the highlight. Right goes back into the page, Back from a
-// page comes here.
+// Left opens the menu on the current page’s item. Moving through the menu
+// previews a page once the highlight settles. Right and Select enter that
+// page when its controls are ready, even if the preview hasn’t started.
 
 extension Page {
     var name: String {

@@ -105,6 +105,8 @@ struct MainTabs: View {
             // Slide a fixed-size page aside. Reflowing every shelf
             // while the focus engine is moving can change its target.
             .clipped()
+            // Keep the menu gutter outside the focus section so Right
+            // can reach the page even when no control lines up with the item.
             .focusSection()
             .padding(.leading, Rail.closed)
             .offset(x: preview ? Rail.open - Rail.closed : 0)
