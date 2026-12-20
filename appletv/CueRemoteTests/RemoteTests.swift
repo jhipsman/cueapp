@@ -29,7 +29,8 @@ final class RemoteTests: XCTestCase {
         let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
         if outcome != .completed {
             let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
-            XCTFail("Expected \(id), found \(actual?.identifier ?? "no button")", line: line)
+            let state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
+            XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button")", line: line)
         }
     }
 
@@ -258,6 +259,13 @@ final class RemoteTests: XCTestCase {
         let remote = XCUIRemote.shared
         startFromHome()
         remote.press(.select)
+        XCTAssertTrue(app.buttons["player.retry"].waitForExistence(timeout: 15),
+                      "Missing Retry after the simulated outage. Timeline visible: \(app.buttons["player.timeline"].exists)")
+        XCTAssertTrue(app.staticTexts["Fixture stream unavailable"].exists, "Expected the local fixture's outage message")
+        expectFocus("player.retry")
+        remote.press(.right)
+        expectFocus("player.back")
+        remote.press(.left)
         expectFocus("player.retry")
         remote.press(.select)
         XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))

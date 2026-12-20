@@ -15,7 +15,6 @@ struct PlayerControls: View {
 
     @FocusState private var focus: Control?
     @Namespace private var transportScope
-    @Environment(\.resetFocus) private var resetFocus
     @State private var visible = true
     @State private var panel: PlayerPanel?
     @State private var returnTo: Control = .play
@@ -37,16 +36,21 @@ struct PlayerControls: View {
 
     var body: some View {
         ZStack {
-            if let panel {
-                PlayerMenus(panel: panel, playback: playback, player: player, done: dismissPanel)
-                    .onExitCommand(perform: dismissPanel)
-            } else if visible {
-                // Back inserts the transport again. A focus write while its
-                // buttons are still absent is lost on tvOS. Have the focus
-                // engine prefer the exact opener when laying out this scope.
+            if visible {
+                // Keep the button identities across a menu. Recreating the
+                // row on Back makes tvOS pick the timeline above it.
                 transport
                     .focusScope(transportScope)
-                    .onAppear { resetFocus(in: transportScope) }
+                    .disabled(panel != nil)
+                    .accessibilityHidden(panel != nil)
+                    .opacity(panel == nil ? 1 : 0)
+                    .task(id: panel) {
+                        guard panel == nil else { return }
+                        // Let SwiftUI re-enable the row before moving focus.
+                        await Task.yield()
+                        guard !Task.isCancelled, panel == nil, visible else { return }
+                        focus = entry
+                    }
             } else if showNext, let episode = playback.upNext {
                 nextCard(episode)
             } else if let prompt = clock.prompt(playback.skips) {
@@ -64,6 +68,10 @@ struct PlayerControls: View {
                 .buttonStyle(TransportSurface())
                 .accessibilityLabel(paused ? "Play" : "Pause")
                 .onMoveCommand(perform: reveal)
+            }
+            if let panel {
+                PlayerMenus(panel: panel, playback: playback, player: player, done: dismissPanel)
+                    .onExitCommand(perform: dismissPanel)
             }
             if waiting && panel == nil && preview == nil {
                 LoadingMark().allowsHitTesting(false)
@@ -91,7 +99,6 @@ struct PlayerControls: View {
             }
         }
         .task {
-            focus = .play
             while !Task.isCancelled, player === playback.player {
                 refresh()
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }

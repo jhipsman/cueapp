@@ -1,12 +1,53 @@
 import AVKit
 import SwiftUI
 
+// The failed player or loading indicator has no focusable descendants.
+// Give the remote a consistent landing point across all three players.
+@MainActor
+struct PlaybackFailure: View {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var retryFocused: Bool
+    @Namespace private var scope
+    let title: String
+    let message: String
+    let retry: () -> Void
+    var otherVersion: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 28) {
+            Text(title).font(.title2.bold()).lineLimit(2)
+            Text(message).lineLimit(5)
+            HStack(spacing: 24) {
+                Button("Retry", action: retry)
+                    .buttonStyle(PillStyle(primary: true))
+                    .accessibilityIdentifier("player.retry")
+                    .focused($retryFocused)
+                    .prefersDefaultFocus(in: scope)
+                if let otherVersion {
+                    Button("Other Version", action: otherVersion).buttonStyle(PillStyle())
+                }
+                Button("Back") { dismiss() }.buttonStyle(PillStyle())
+                    .accessibilityIdentifier("player.back")
+            }
+            .padding(.top, 10)
+        }
+        .multilineTextAlignment(.center)
+        .padding(60)
+        .frame(maxWidth: 1180)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .focusScope(scope)
+        .task {
+            await Task.yield()
+            if !Task.isCancelled { retryFocused = true }
+        }
+    }
+}
+
 // A channel full screen, in the Apple TV's own player: the provider's HLS
 // stream first, then the same stream through Cue if that fails.
 @MainActor
 struct PlayerScreen: View {
     @EnvironmentObject var cue: Cue
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     let channel: Channel
     @State private var switched: Channel?
@@ -21,16 +62,8 @@ struct PlayerScreen: View {
                 SystemPlayer(player: player).ignoresSafeArea()
             }
             if !playback.problem.isEmpty {
-                VStack(spacing: 24) {
-                    Text(shown.name).font(.title2.bold())
-                    Text(playback.problem).multilineTextAlignment(.center)
-                    HStack {
-                        Button("Retry") { playback.start(shown, cue: cue) }
-                        Button("Back") { dismiss() }
-                    }
-                }
-                .padding(60)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+                PlaybackFailure(title: shown.name, message: playback.problem,
+                                retry: { playback.start(shown, cue: cue) })
             } else if playback.player == nil {
                 LoadingMark()
             }

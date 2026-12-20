@@ -506,7 +506,6 @@ struct PlayingRecording: Identifiable {
 struct RecordingPlayer: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.scenePhase) private var phase
-    @Environment(\.dismiss) private var dismiss
     let recording: PlayingRecording
     @State private var player: AVPlayer?
     @State private var monitor = PlayerMonitor()
@@ -520,13 +519,8 @@ struct RecordingPlayer: View {
             if let player {
                 SystemPlayer(player: player).ignoresSafeArea()
             } else if failed {
-                VStack(spacing: 24) {
-                    Text("This recording stopped playing.").font(.title2.bold())
-                    HStack {
-                        Button("Retry") { paused = false; start() }
-                        Button("Back") { dismiss() }
-                    }
-                }
+                PlaybackFailure(title: recording.title, message: "This recording stopped playing.",
+                                retry: { paused = false; start() })
             } else { LoadingMark() }
         }
         .onAppear {

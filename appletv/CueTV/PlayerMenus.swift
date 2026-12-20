@@ -16,6 +16,7 @@ struct PlayerMenus: View {
     let player: AVPlayer
     let done: () -> Void
     @Namespace private var menuScope
+    @FocusState private var focusedRate: Float?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 36) {
@@ -48,10 +49,15 @@ struct PlayerMenus: View {
                         }
                         .buttonStyle(ChoiceStyle(selected: playback.speed == speed, accent: .white))
                         .accessibilityIdentifier("player.rate.\(Int(speed * 100))")
+                        .focused($focusedRate, equals: speed)
                         .prefersDefaultFocus(playback.speed == speed, in: menuScope)
                     }
                 }
                 .focusSection()
+                .task {
+                    await Task.yield()
+                    if !Task.isCancelled { focusedRate = playback.speed }
+                }
             }
         }
         .padding(60)

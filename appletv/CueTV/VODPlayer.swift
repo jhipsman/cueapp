@@ -634,18 +634,9 @@ struct VODPlayerScreen: View {
                 }
             }
             if !playback.problem.isEmpty {
-                VStack(spacing: 24) {
-                    Text(playback.request.title).font(.title2.bold())
-                    Text(playback.problem).multilineTextAlignment(.center)
-                    HStack {
-                        Button("Retry") { playback.retry() }
-                            .accessibilityIdentifier("player.retry")
-                        if playback.hasOtherVersion { Button("Other Version") { playback.otherVersion() } }
-                        Button("Back") { dismiss() }
-                    }
-                }
-                .padding(60)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+                PlaybackFailure(title: playback.request.title, message: playback.problem,
+                                retry: { playback.retry() },
+                                otherVersion: playback.hasOtherVersion ? { playback.otherVersion() } : nil)
             } else if playback.player == nil {
                 VStack(spacing: 24) {
                     LoadingMark()
