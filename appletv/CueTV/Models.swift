@@ -58,6 +58,15 @@ struct Programme: Decodable, Hashable {
         return "\(Programme.clock.string(from: a)) – \(Programme.clock.string(from: b))"
     }
 
+    // Recheck at Select time, even if the guide hasn't redrawn since a
+    // programme boundary. Only the current programme opens a live stream.
+    func playbackNotice(at now: Date) -> String? {
+        guard let startDate, let stopDate, startDate < stopDate else { return "Airtime unavailable." }
+        if now >= stopDate { return "\(title) ended at \(Programme.clock.string(from: stopDate))." }
+        if now < startDate { return "\(title) starts at \(Programme.clock.string(from: startDate))." }
+        return nil
+    }
+
     private static let plain = ISO8601DateFormatter()
     private static let fractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()

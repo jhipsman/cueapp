@@ -96,6 +96,10 @@ struct HomeTests {
         let live = #"{"configured":true,"channels":[\#(channels.joined(separator: ","))]}"#
         let listing = try JSONDecoder().decode(LiveChannels.self, from: Data(live.utf8))
         precondition(listing.onNow.map(\.num) == [2, 4, 1])
+        let programme = listing.onNow[0].now!
+        precondition(programme.playbackNotice(at: programme.startDate!.addingTimeInterval(-1))?.contains("starts") == true)
+        precondition(programme.playbackNotice(at: programme.startDate!) == nil)
+        precondition(programme.playbackNotice(at: programme.stopDate!)?.contains("ended") == true)
         print("Movie resume, season zero and visible favorite order passed")
     }
 }

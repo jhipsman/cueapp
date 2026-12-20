@@ -66,18 +66,26 @@ struct SettingsView: View {
             .traceFrame(.sections)
             .focusSection()
 
-            ZStack(alignment: .topLeading) {
-                switch section {
-                case .account: AccountSettings(firstRow: $firstRow)
-                case .playback: PlaybackSettings(firstRow: $firstRow)
-                case .about: AboutSettings(firstRow: $firstRow)
+            ScrollView(.vertical) {
+                Group {
+                    switch section {
+                    case .account: AccountSettings(firstRow: $firstRow)
+                    case .playback: PlaybackSettings(firstRow: $firstRow)
+                    case .about: AboutSettings(firstRow: $firstRow)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
+            // Opening the profile QR code can make the panel taller than
+            // the screen. Keep the section picker fixed while rows scroll.
             .id(section)
             .traceFrame(.options)
             .transition(.identity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .focusSection()
+            .onExitCommand { focusedSection = section }
         }
         .padding(.leading, Look.gutter)
         .padding(.trailing, 90)
@@ -127,6 +135,7 @@ struct SettingButtonStyle: ButtonStyle {
         let configuration: Configuration
         let selected: Bool
         @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             configuration.label
@@ -135,9 +144,9 @@ struct SettingButtonStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(focused ? Color.white : Color.white.opacity(selected ? 0.12 : 0.07))
                 )
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.03 : 1)
+                .scaleEffect(still ? 1 : (configuration.isPressed ? 0.98 : focused ? 1.03 : 1))
                 .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 18, y: 10)
-                .animation(.cueSettle(0.2), value: focused)
+                .animation(still ? nil : .cueSettle(0.2), value: focused)
         }
     }
 }
@@ -222,7 +231,8 @@ private struct AccountSettings: View {
                 AvatarFace(name: cue.profileName, avatar: cue.profileAvatar, color: cue.accentColor)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(cue.profileName.isEmpty ? "Profile" : cue.profileName).font(.system(size: 40, weight: .bold))
-                    Text(cue.server).font(.system(size: 24)).foregroundStyle(Look.dim)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(cue.server).font(.system(size: 24)).foregroundStyle(Look.dim).lineLimit(1).truncationMode(.middle)
                 }
             }
             .padding(.bottom, 26)
@@ -317,6 +327,7 @@ private struct PlaybackSettings: View {
             SettingRow(title: "Release reminders", detail: "Show the Out now row on this Apple TV. Your saved reminders stay on your profile.",
                        value: showReleases ? "On" : "Off") { showReleases.toggle() }
                 .accessibilityIdentifier("settings.releases")
+                .accessibilityValue(showReleases ? "On" : "Off")
             if Infuse.installed {
                 SettingRow(title: "MKV files",
                            detail: "Infuse plays them straight from the link, with no converting on your Cue server, so they don't buffer and you can skip anywhere. Where you got to stays in Infuse.",

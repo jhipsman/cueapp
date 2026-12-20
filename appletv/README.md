@@ -15,6 +15,9 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
 - **Live TV**: a programme guide with channel tiles, shows across a timeline,
   a line at now and LIVE on what's on; press and hold a channel for
   Favorites.
+  Select a past or upcoming programme to check its airtime. Multiview
+  releases hidden tiles when the layout shrinks and stops tuning while
+  the app is in the background.
 - **Browse**: Top 10 and Coming Soon (Remind Me on a film not out yet),
   then each streaming service, collections and film series.
 - **Ask Cue**, from the top of Search: ask for something to watch.
@@ -152,6 +155,11 @@ live, sports and person. Remove the test arguments before using a real account.
 - Try hidden favorites, a channel switch during a slow tune and a failed
   direct stream with a working server relay. Check for stale audio after
   leaving playback. Verify 4K, HDR, surround sound and Infuse on hardware.
+- Change Multiview from nine tiles to two while the last channel loads.
+  Check that only visible tiles continue playing and that audio follows
+  focus. Open one full screen, return, then background and reopen Cue.
+  Try the same interruption while paused in a recording. Leave the
+  player open longer than three minutes and check for stray idle slides.
 
 ## Remote diagnostics on a trusted home network
 

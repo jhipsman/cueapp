@@ -5,8 +5,9 @@ import ImageIO
 private struct ArtworkRequest: Hashable {
     let url: URL
     let pixels: Int
+    let session: UUID?
 
-    init?(_ source: String?, edge: CGFloat, scale: CGFloat, card: Bool = false) {
+    init?(_ source: String?, edge: CGFloat, scale: CGFloat, card: Bool = false, session: UUID? = nil) {
         guard var address = source, !address.isEmpty, edge > 0, edge.isFinite else { return nil }
         // Allow for the focused card's lift. Round to avoid new requests for
         // small layout changes. A backdrop and a card can share a source URL.
@@ -25,9 +26,10 @@ private struct ArtworkRequest: Hashable {
         }
         guard let url = URL(string: address) else { return nil }
         self.url = url
+        self.session = session
     }
 
-    var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
+    var key: NSString { "\(session?.uuidString ?? ""):\(pixels):\(url.absoluteString)" as NSString }
 }
 
 // URLCache keeps encoded responses. This small second cache lets a row
@@ -37,6 +39,7 @@ private actor ArtworkStore {
     static let shared = ArtworkStore()
 
     private struct Load {
+        let headers: [String: String]
         var viewers: [UUID: CheckedContinuation<UIImage?, Never>] = [:]
         var task: Task<Void, Never>?
     }
@@ -51,14 +54,14 @@ private actor ArtworkStore {
         decoded.countLimit = 128
     }
 
-    func image(_ request: ArtworkRequest) async -> UIImage? {
+    func image(_ request: ArtworkRequest, headers: [String: String] = [:]) async -> UIImage? {
         if let hit = decoded.object(forKey: request.key) { return hit }
         let id = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { continuation.resume(returning: nil); return }
                 if loads[request] == nil {
-                    loads[request] = Load()
+                    loads[request] = Load(headers: headers)
                     // A new backdrop can arrive while posters are queued.
                     waiting.insert(request, at: request.pixels > 1024 ? 0 : waiting.count)
                 }
@@ -82,9 +85,10 @@ private actor ArtworkStore {
     private func startNext() {
         while active < 4, !waiting.isEmpty {
             let request = waiting.removeFirst()
+            guard let headers = loads[request]?.headers else { continue }
             active += 1
             loads[request]?.task = Task {
-                let image = await fetch(request)
+                let image = await fetch(request, headers: headers)
                 active -= 1
                 // A new viewer may already be waiting for the same URL.
                 if !Task.isCancelled, let load = loads.removeValue(forKey: request) {
@@ -98,8 +102,12 @@ private actor ArtworkStore {
         }
     }
 
-    private func fetch(_ request: ArtworkRequest) async -> UIImage? {
-        let query = URLRequest(url: request.url, timeoutInterval: 15)
+    private func fetch(_ request: ArtworkRequest, headers: [String: String]) async -> UIImage? {
+        var query = URLRequest(url: request.url, timeoutInterval: 15)
+        if request.session != nil {
+            query.cachePolicy = .reloadIgnoringLocalCacheData
+            query.allHTTPHeaderFields = headers
+        }
         guard !Task.isCancelled, let (data, response) = try? await URLSession.shared.data(for: query),
               !Task.isCancelled else { return nil }
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
@@ -113,6 +121,37 @@ private actor ArtworkStore {
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+// Guide rows and On Now share the same bounded queue as poster artwork.
+// A private channel image belongs to one signed-in profile session.
+@MainActor
+struct Logo: View {
+    @EnvironmentObject var cue: Cue
+    @Environment(\.displayScale) private var scale
+    let channel: Channel
+    @State private var loaded: (request: ArtworkRequest, image: UIImage)?
+
+    var body: some View {
+        let path = channel.logo.flatMap { $0.hasPrefix("/") ? cue.url($0)?.absoluteString : nil }
+        let request = ArtworkRequest(path, edge: 120, scale: scale, session: cue.sessionID)
+        ZStack {
+            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
+            if let loaded, loaded.request == request {
+                Image(uiImage: loaded.image).resizable().scaledToFit().padding(8)
+            } else {
+                Text(String(channel.name.prefix(3)).uppercased()).font(.caption.weight(.heavy)).foregroundStyle(.white)
+            }
+        }
+        .task(id: request) {
+            guard let request, request.session == cue.sessionID else { loaded = nil; return }
+            if let image = await ArtworkStore.shared.image(request, headers: cue.headers),
+               !Task.isCancelled, request.session == cue.sessionID {
+                loaded = (request, image)
+            }
+        }
+        .onDisappear { loaded = nil }
     }
 }
 

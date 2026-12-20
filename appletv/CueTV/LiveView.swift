@@ -25,6 +25,7 @@ struct LiveView: View {
     @State private var loading = true
     @State private var playing: Channel?
     @State private var guide: [String: [Programme]] = [:]
+    @State private var guideRequest = UUID()
     // What the guide covers (from half an hour back), and the part of it
     // on screen, from viewStart, spanMinutes wide.
     @State private var windowStart = LiveView.startOfWindow()
@@ -289,7 +290,7 @@ struct LiveView: View {
         if minutes >= 0 && minutes <= spanMinutes {
             let x = Look.gutter - 8 + LiveView.tileWidth + LiveView.gap + CGFloat(minutes) * LiveView.perMinute
             Rectangle().fill(Color.white.opacity(0.55)).frame(width: 3)
-                .frame(height: height - 54)
+                .frame(height: max(0, height - 54))
                 .offset(x: x - 1, y: 54)
             .allowsHitTesting(false)
         }
@@ -343,6 +344,8 @@ struct LiveView: View {
     }
 
     private func loadGuide() async {
+        let request = UUID()
+        guideRequest = request
         let ids = shown.map(\.id)
         guard !ids.isEmpty else { return }
         let start = LiveView.startOfWindow()
@@ -355,7 +358,7 @@ struct LiveView: View {
             if let g = try? await cue.guide(ids: part, from: start, hours: LiveView.hours + 1) {
                 all.merge(g.programmes) { _, new in new }
             }
-            if Task.isCancelled { return }
+            guard !Task.isCancelled, request == guideRequest else { return }
         }
         if start != windowStart {
             windowStart = start
@@ -502,6 +505,7 @@ struct GuideStyle: ButtonStyle {
 // One channel's shows across the part of the timeline on screen.
 @MainActor
 struct GuideRow: View {
+    @EnvironmentObject var cue: Cue
     let channel: Channel
     let shows: [Programme]
     let start: Date
@@ -522,7 +526,10 @@ struct GuideRow: View {
                     if c.gap > 0 { Color.clear.frame(width: c.gap) }
                     let live = (c.show.startDate ?? .distantFuture) <= now && now < (c.show.stopDate ?? .distantPast)
                     ShowCell(title: c.show.title, times: Programme.clock.string(from: c.show.startDate ?? start), tint: tint,
-                             live: live, progress: live ? c.show.progress(at: now) : 0, onPlay: live ? onPlay : nil)
+                             live: live, progress: live ? c.show.progress(at: now) : 0) {
+                        if let notice = c.show.playbackNotice(at: Date()) { cue.say(notice) }
+                        else { onPlay() }
+                    }
                         .frame(width: max(c.width - 8, 30))
                         .padding(.trailing, 8)
                         .focused(focus, equals: ShowKey(channel: channel.id, index: c.index, start: c.show.startDate, stop: c.show.stopDate))
@@ -543,7 +550,7 @@ struct GuideRow: View {
         var out: [Cell] = []
         var x: CGFloat = 0
         for (i, p) in shows.enumerated() {
-            guard let a = p.startDate, let b = p.stopDate, b > start, a < end else { continue }
+            guard let a = p.startDate, let b = p.stopDate, a < b, b > start, a < end else { continue }
             let from = max(a, start), to = min(b, end)
             let left = CGFloat(from.timeIntervalSince(start) / 60) * LiveView.perMinute
             let w = CGFloat(to.timeIntervalSince(from) / 60) * LiveView.perMinute
@@ -563,10 +570,10 @@ struct ShowCell: View {
     let tint: Color
     let live: Bool
     let progress: Double
-    var onPlay: (() -> Void)?
+    var onPlay: () -> Void
 
     var body: some View {
-        Button { onPlay?() } label: {
+        Button(action: onPlay) {
             ZStack(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 24, weight: live ? .semibold : .regular)).lineLimit(1)
@@ -589,43 +596,4 @@ struct ShowCell: View {
         .accessibilityLabel(Text(title))
         .buttonStyle(GuideStyle(live: live))
     }
-}
-
-// A channel's logo, through Cue (which fetches it from the provider).
-@MainActor
-struct Logo: View {
-    @EnvironmentObject var cue: Cue
-    let channel: Channel
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().padding(8)
-            } else {
-                Text(String(channel.name.prefix(3)).uppercased()).font(.caption.weight(.heavy)).foregroundStyle(.white)
-            }
-        }
-        .task(id: channel.id) { await fetch() }
-    }
-
-    private func fetch() async {
-        guard let path = channel.logo, let u = cue.url(path) else { return }
-        if let hit = Logo.cache.object(forKey: u as NSURL) {
-            image = hit
-            return
-        }
-        var req = URLRequest(url: u)
-        cue.headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-        guard let got = try? await URLSession.shared.data(for: req),
-              (got.1 as? HTTPURLResponse)?.statusCode == 200 else { return }
-        // Decoded away from the main thread, so scrolling stays smooth.
-        let data = got.0
-        guard let img = await Task.detached(operation: { UIImage(data: data)?.preparingForDisplay() }).value else { return }
-        Logo.cache.setObject(img, forKey: u as NSURL)
-        image = img
-    }
-
-    static let cache = NSCache<NSURL, UIImage>()
 }

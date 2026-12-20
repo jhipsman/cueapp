@@ -444,11 +444,31 @@ struct SearchView: View {
     }
 }
 
+// Keep a failed page actionable with the remote. A network error should
+// never be displayed as a successful, empty collection.
+struct CatalogStatus: View {
+    let problem: String
+    let retry: () -> Void
+
+    var body: some View {
+        if problem.isEmpty {
+            LoadingMark(size: 48)
+        } else {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(problem).foregroundStyle(Look.dim).lineLimit(3)
+                Button("Try Again", action: retry).buttonStyle(PillStyle(primary: true))
+            }
+        }
+    }
+}
+
 // My List: the titles saved for later.
 @MainActor
 struct MyListView: View {
     @EnvironmentObject var cue: Cue
     @State private var items: [WatchCard]?
+    @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView {
@@ -462,14 +482,19 @@ struct MyListView: View {
             } else if let items {
                 PosterGrid(items: items)
             } else {
-                LoadingMark().padding(80)
+                CatalogStatus(problem: problem) { retry += 1 }.padding(80)
             }
         }
-        .task {
-            if let h = try? await cue.home() {
+        .task(id: [cue.homeChanges, retry]) {
+            problem = ""
+            do {
+                let h = try await cue.home()
+                guard !Task.isCancelled else { return }
                 items = h.rows.first { $0.key == "my-list" }?.items ?? []
-            } else {
-                items = []
+            } catch {
+                guard !Task.isCancelled else { return }
+                if items == nil { problem = error.localizedDescription }
+                else { cue.say("Couldn’t refresh My List.") }
             }
         }
     }

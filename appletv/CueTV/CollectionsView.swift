@@ -188,22 +188,28 @@ struct ServiceBrowseView: View {
     let service: BrowseHomeData.Service
     @State private var page: BrowseServiceData?
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 30) {
                 Text(service.name).font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4).padding(.top, 30)
-                if let page {
+                if let page, page.rows.allSatisfy({ $0.items.isEmpty }) {
+                    Text("No titles available yet.").foregroundStyle(Look.dim).padding(.leading, Look.gutter)
+                } else if let page {
                     ForEach(page.rows) { r in
                         CardRow(title: r.title, items: r.items)
                     }
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary).padding(.leading, Look.gutter + 4)
+                    CatalogStatus(problem: problem) { retry += 1 }.padding(.leading, Look.gutter)
                 }
             }
         }
-        .task {
-            do { page = try await cue.get("/api/watch/browse/service/\(service.key)") } catch { problem = error.localizedDescription }
+        .task(id: retry) {
+            guard page == nil else { return }
+            problem = ""
+            do { page = try await cue.get("/api/watch/browse/service/\(service.key)") }
+            catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }
@@ -217,13 +223,16 @@ struct BrowseGridView: View {
     let path: String
     @State private var items: [WatchCard]?
     @State private var problem = ""
+    @State private var retry = 0
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).font(.system(size: 56, weight: .bold))
                 Text(blurb).foregroundStyle(.secondary)
-                if let items {
+                if let items, items.isEmpty {
+                    Text("No titles available yet.").foregroundStyle(Look.dim)
+                } else if let items {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 48), count: 6), alignment: .leading, spacing: 56) {
                         ForEach(items) { c in
                             PosterCard(card: c)
@@ -231,17 +240,19 @@ struct BrowseGridView: View {
                     }
                     .padding(.top, 30)
                 } else {
-                    Text(problem.isEmpty ? "Loading…" : problem).foregroundStyle(.secondary)
+                    CatalogStatus(problem: problem) { retry += 1 }
                 }
             }
             .padding(.horizontal, Look.gutter)
             .padding(.vertical, 30)
         }
-        .task {
+        .task(id: retry) {
+            guard items == nil else { return }
+            problem = ""
             do {
                 let list: BrowseListData = try await cue.get(path)
                 items = list.items
-            } catch { problem = error.localizedDescription }
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }

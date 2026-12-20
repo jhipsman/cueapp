@@ -115,6 +115,8 @@ struct ChoiceStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: 26, weight: selected ? .bold : .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .padding(.horizontal, 32)
                 .frame(height: 68)
                 .foregroundStyle(focused ? Look.ink : (selected ? .white : .white.opacity(0.65)))
