@@ -22,49 +22,17 @@ struct MainTabs: View {
     }
 
     var body: some View {
-        let preview = !pages.allowsContent(while: menu)
         NavigationStack(path: $nav.path) {
             ZStack(alignment: .leading) {
                 Backdrop(url: page == .home || page == .movies || page == .shows ? backdrop : nil)
-                current
-                    .id(pages.visit)
-                    // Never composite the outgoing page's text over the next one.
-                    .transition(.identity)
-                    .prefersDefaultFocus(!preview, in: scope)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    // Slide a fixed-size page aside. Reflowing every shelf
-                    // while the focus engine is moving can change its target.
-                    .clipped()
-                    .focusSection()
-                    .padding(.leading, Rail.closed)
-                    .offset(x: preview ? Rail.open - Rail.closed : 0)
-                    .disabled(preview)
-                    .accessibilityHidden(preview)
-                    // Back from a page goes to the menu (and Back there leaves Cue).
-                    .onExitCommand {
-                        pages.enableMenu()
-                        menu = page
-                    }
-                    .environment(\.setBackdrop, { [owner = pages.visit] url in
-                        if owner == pages.visit { backdrop = url }
-                    })
-                    .environment(\.pageReady, { [owner = pages.visit] in
-                        pages.appeared(owner, highlight: menu, active: active)
-                    })
-                    .environment(\.pageEntry, pages.entry)
+                pageView
                 // Open, the page dims behind the menu.
                 Look.background.opacity(menu != nil ? 0.35 : 0)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 // A pinned game's score (Sports), over every page.
                 PinnedScoreView()
-                SideMenu(page: page, focus: $menu, open: menu != nil, pending: pages.pending) { target in
-                    guard active else { return }
-                    show(target)
-                    pages.pick(target)
-                }
-                .disabled(!pages.menuReady)
-                .onExitCommand(perform: pages.pending == nil ? nil : cancelEntry)
+                sideMenu
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
             .animation(nil, value: page)
@@ -91,26 +59,7 @@ struct MainTabs: View {
             if menu == page, nav.path.isEmpty { CueTrace.note(.blocked) }
         }
         #endif
-        // Let the requested control focus itself first. Only fall back to
-        // the page default if the rail still owns this exact request.
-        .task(id: pages.entry) {
-            guard let request = pages.entry else { return }
-            CueTrace.note(.enter)
-            if !pages.menuReady {
-                // Home's first usable control must get a focus pass before
-                // the rail becomes a candidate on a cold start.
-                if active { resetFocus(in: scope) }
-                await Task.yield()
-                if !Task.isCancelled, pages.entry == request { pages.enableMenu() }
-                return
-            }
-            await Task.yield()
-            guard !Task.isCancelled, pages.entry == request, menu == page, active else { return }
-            resetFocus(in: scope)
-            do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
-            guard !Task.isCancelled, pages.entry == request, menu == page, active else { return }
-            resetFocus(in: scope)
-        }
+        .task(id: pages.entry) { await finishEntry() }
         .task(id: pages.menuReady) {
             // A stalled Home must never lock the viewer out of the menu.
             guard !pages.menuReady else { return }
@@ -138,6 +87,67 @@ struct MainTabs: View {
                 PlayerScreen(channel: ch).environmentObject(cue)
             }
         }
+    }
+
+    private var pageView: some View {
+        let preview = !pages.allowsContent(while: menu)
+        return current
+            .id(pages.visit)
+            // Never composite the outgoing page's text over the next one.
+            .transition(.identity)
+            .prefersDefaultFocus(!preview, in: scope)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // Slide a fixed-size page aside. Reflowing every shelf
+            // while the focus engine is moving can change its target.
+            .clipped()
+            .focusSection()
+            .padding(.leading, Rail.closed)
+            .offset(x: preview ? Rail.open - Rail.closed : 0)
+            .disabled(preview)
+            .accessibilityHidden(preview)
+            // Back from a page goes to the menu (and Back there leaves Cue).
+            .onExitCommand {
+                pages.enableMenu()
+                menu = page
+            }
+            .environment(\.setBackdrop, { [owner = pages.visit] url in
+                if owner == pages.visit { backdrop = url }
+            })
+            .environment(\.pageReady, { [owner = pages.visit] in
+                pages.appeared(owner, highlight: menu, active: active)
+            })
+            .environment(\.pageEntry, pages.entry)
+    }
+
+    private var sideMenu: some View {
+        SideMenu(page: page, focus: $menu, open: menu != nil, pending: pages.pending) { target in
+            guard active else { return }
+            show(target)
+            pages.pick(target)
+        }
+        .disabled(!pages.menuReady)
+        .onExitCommand(perform: pages.pending == nil ? nil : { cancelEntry() })
+    }
+
+    // Let the requested control focus itself first. Only fall back to
+    // the page default if the rail still owns this exact request.
+    private func finishEntry() async {
+        guard let request = pages.entry else { return }
+        CueTrace.note(.enter)
+        if !pages.menuReady {
+            // Home's first usable control must get a focus pass before
+            // the rail becomes a candidate on a cold start.
+            if active { resetFocus(in: scope) }
+            await Task.yield()
+            if !Task.isCancelled, pages.entry == request { pages.enableMenu() }
+            return
+        }
+        await Task.yield()
+        guard !Task.isCancelled, pages.entry == request, menu == page, active else { return }
+        resetFocus(in: scope)
+        do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
+        guard !Task.isCancelled, pages.entry == request, menu == page, active else { return }
+        resetFocus(in: scope)
     }
 
     private func show(_ next: Page) {
