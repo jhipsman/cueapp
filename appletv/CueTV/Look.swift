@@ -23,19 +23,6 @@ extension Color {
     static var cueBackground: Color { Look.background }
 }
 
-// Whatever a card wants to say when the highlight reaches it (Home's banner
-// follows it).
-private struct CardFocusKey: EnvironmentKey {
-    static let defaultValue: ((WatchCard) -> Void)? = nil
-}
-
-extension EnvironmentValues {
-    var cardFocus: ((WatchCard) -> Void)? {
-        get { self[CardFocusKey.self] }
-        set { self[CardFocusKey.self] = newValue }
-    }
-}
-
 // A rounded button: faintly lit, and white with dark words when the
 // highlight is on it (Play, My List, More Info).
 struct PillStyle: ButtonStyle {

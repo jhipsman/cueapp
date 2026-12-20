@@ -134,6 +134,14 @@ reminder stay clear of the title and timeline. It opens Episodes, checks
 that the overlays hide, then moves to the next episode before returning
 to the original poster. The 90-second video with a visible clock and subtitle track lives only in
 tools/appletv. It is excluded from the app target.
+
+The title tests use two additional fixture profiles with `-shot home`.
+`shelf-shots` includes a 20-film strip and six more collections of
+different lengths. The remote goes beyond the first screenful, switches
+between long and short rows, opens details, and returns through the rail.
+`refresh-shelves` holds the full catalog until Signal Fire opens. Back
+should return to the wide Continue Watching poster even though the same
+movie now also appears in Out now above it.
 On the Household development branch, the workflow also builds the CueTV
 scheme in Release for the simulator without signing. It checks the executable
 and compiled artwork and excludes viewer settings and the sample video.
@@ -162,6 +170,10 @@ live, sports and person. Remove the test arguments before using a real account.
   Check that the selected card stays visible as additional shelves load.
 - Use Left, Up, Down, Right, Select and Back on the Siri Remote. Repeat
   with Reduce Motion enabled. Check a long title and missing logo.
+- Move at least eight posters right, then down through a mix of short and
+  long rows. Select a title, return with Back and go up to the first row.
+  Verify both the focused poster and its caption remain visible. Repeat
+  with fast touch-surface swipes and while new titles are arriving.
 - Resume a film and an episode. Try a different version, interrupt a
   stream, background while paused, then return. Verify the saved position,
   one Next Episode transition and the selected audio/subtitles.
@@ -229,7 +241,9 @@ change can indicate a boundary. A missed rail Select or delayed transfer can als
 loading. Swipes may produce only focus updates. The layout check compares stable
 frames in Home, Live TV, title and Ask Cue headers, Search and Settings
 controls, the focused poster and its captions, and the player title,
-episode line, timeline, controls and hints. It cannot see every rendered
+episode line, timeline, controls and hints. A focused poster outside the
+visible rows or a caption under the banner raises a separate warning.
+Only the warning code leaves the TV. It cannot see every rendered
 glyph. A main thread delay means the app took a late sample. A lost heartbeat can mean
 backgrounding, a network failure, a hang or a crash. Use Xcode device reports for
 crash stacks. There is no automatic screenshot or crash upload.

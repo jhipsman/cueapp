@@ -17,7 +17,7 @@ enum CueEvent: String {
     case up, down, left, right, select, menu, focus, rail, content, pick, enter
     case search, home, movies, shows, live, sports, browse, profile, push, back
     case askFocus, askOpen, settingsEnter, playing, stalled, failed, gap, beat, paused
-    case wideFocus, posterFocus, posterPressed, titleOpen, titleReady, titleError, posterOverlap
+    case wideFocus, posterFocus, posterPressed, titleOpen, titleReady, titleError, posterOverlap, posterClipped
     case playFocus, listFocus, infoFocus, channelFocus, playAction, listAction, infoAction, channelAction
     case searchOverlap, settingsOverlap, ignoredSelect, bannerOverlap, liveOverlap, titleOverlap, askOverlap, narrow, blocked
 }
@@ -26,7 +26,7 @@ enum CueRegion: Int {
     case banner, facts, synopsis, liveTitle, liveTime, liveDetail
     case titleLogo, titleFacts, titleText, askTitle, askHint
     case askButton, queryBox, sections, options
-    case posterImage, posterTitle, posterEpisode
+    case posterImage, posterTitle, posterEpisode, shelfViewport
     case playerTitle, playerEpisode, playerTime, playerActions, playerHint
 
     var warning: CueEvent {
@@ -38,6 +38,7 @@ enum CueRegion: Int {
         case .askButton, .queryBox: return .searchOverlap
         case .sections, .options: return .settingsOverlap
         case .posterImage, .posterTitle, .posterEpisode: return .posterOverlap
+        case .shelfViewport: return .posterClipped
         case .playerTitle, .playerEpisode, .playerTime, .playerActions, .playerHint: return .playerOverlap
         }
     }
@@ -57,6 +58,17 @@ extension CueRegion {
         var issues: Set<CueEvent> = []
         if frames.values.contains(where: { $0.width < 20 || $0.height < 12 }) {
             issues.insert(.narrow)
+        }
+        if let viewport = frames[.shelfViewport] {
+            // The image lifts by up to 20 points. Its caption should stay
+            // inside the visible part of the shelf, below the fixed banner.
+            for region in [CueRegion.posterImage, .posterTitle, .posterEpisode] {
+                guard let card = frames[region] else { continue }
+                let bleed: CGFloat = region == .posterImage ? 22 : 5
+                if !viewport.insetBy(dx: -bleed, dy: -bleed).contains(card) {
+                    issues.insert(.posterClipped)
+                }
+            }
         }
         for (first, a) in frames {
             for (second, b) in frames where first.rawValue < second.rawValue &&

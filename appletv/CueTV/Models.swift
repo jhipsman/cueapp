@@ -165,11 +165,57 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     }
 }
 
-struct WatchRow: Decodable, Identifiable {
+struct WatchRow: Decodable, Identifiable, Equatable {
     let key: String
     let title: String
     let items: [WatchCard]
     var id: String { key }
+
+    var wide: Bool { key == "continue" || key == "new-episodes" }
+}
+
+// A movie can appear in several rows, sometimes with different progress
+// or artwork. A title ID by itself can't restore the poster that was opened.
+struct ShelfPosition: Equatable {
+    let row: String
+    let item: String
+
+    func card(in rows: [WatchRow]) -> WatchCard? {
+        rows.first { $0.id == row }?.items.first { $0.id == item }
+    }
+
+    // Keep the same poster as the catalog fills in. On removal prefer the
+    // next card in that slot, then the previous one. Only change shelves
+    // if the entire row disappeared.
+    func retained(from old: [WatchRow], in rows: [WatchRow]) -> Self? {
+        guard !rows.isEmpty else { return nil }
+        if card(in: rows) != nil { return self }
+        guard let y = old.firstIndex(where: { $0.id == row }) else { return nil }
+        let next = rows.first { $0.id == row } ?? rows[min(y, rows.count - 1)]
+        guard !next.items.isEmpty else { return nil }
+        let x = old[y].items.firstIndex { $0.id == item } ?? 0
+        return Self(row: next.id, item: next.items[min(x, next.items.count - 1)].id)
+    }
+}
+
+// A lazy stack can discard an entire strip while scrolling. Keep a single
+// identifier per visible catalog row (never a view, focus object or image).
+struct ShelfHistory {
+    private(set) var selection: ShelfPosition?
+    private(set) var remembered: [String: String] = [:]
+
+    mutating func select(_ position: ShelfPosition?) {
+        selection = position
+        if let position { remembered[position.row] = position.item }
+    }
+
+    mutating func update(from old: [WatchRow], to rows: [WatchRow]) {
+        let next = selection?.retained(from: old, in: rows)
+        remembered = remembered.filter { key, value in
+            ShelfPosition(row: key, item: value).card(in: rows) != nil
+        }
+        select(next)
+    }
 }
 
 struct WatchHome: Decodable {

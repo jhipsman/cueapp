@@ -28,8 +28,8 @@ class ScreenshotServerTests(unittest.TestCase):
         cls.addClassCleanup(worker.join)
         cls.addClassCleanup(server.shutdown)
 
-    def get(self, path):
-        req = Request(self.base + path, headers={"X-Cue-Profile": "shots"})
+    def get(self, path, profile="shots"):
+        req = Request(self.base + path, headers={"X-Cue-Profile": profile})
         return urlopen(req, timeout=5)
 
     def get_json(self, path):
@@ -75,6 +75,41 @@ class ScreenshotServerTests(unittest.TestCase):
         self.assertEqual(movies["items"], rows["trending-movies"]["items"][:6])
         self.assertEqual(leading["hero"], final["hero"])
         self.assertEqual(final, legacy)
+
+    def test_title_rows_match_their_detail_pages(self):
+        with self.get("/api/watch/home", "shelf-shots") as response:
+            rows = json.load(response)["rows"]
+        movies = [r for r in rows if r["items"][0]["kind"] == "movie"]
+        self.assertEqual([len(r["items"]) for r in movies], [20, 1, 8, 2, 14, 1, 4])
+        for row in movies:
+            movie = row["items"][-1]
+            with self.get(f"/api/watch/movie/{movie['tmdbId']}", "shelf-shots") as response:
+                self.assertEqual(json.load(response)["title"], movie["title"])
+
+    def test_refresh_while_title_is_open(self):
+        with self.get("/api/watch/home?progressive=1", "refresh-shelves") as response:
+            first, leading = json.loads(response.readline()), json.loads(response.readline())
+            self.assertEqual(first["rows"][0]["key"], "continue")
+            self.assertNotIn("out-now", [row["key"] for row in leading["rows"]])
+            with self.get("/api/watch/movie/102", "refresh-shelves") as detail:
+                self.assertEqual(json.load(detail)["title"], "Signal Fire")
+            final = json.loads(response.readline())
+            release, resume = final["rows"][:2]
+            self.assertEqual(release["key"], "out-now")
+            self.assertEqual(resume, first["rows"][0])
+            self.assertEqual(release["items"][0]["tmdbId"], resume["items"][1]["tmdbId"])
+
+    def test_menu_fixtures_are_isolated(self):
+        with self.assertRaises(HTTPError) as error:
+            self.get("/api/watch/browse", "retry-menu")
+        self.assertEqual(error.exception.code, 503)
+        with self.get("/api/watch/browse", "retry-menu") as retry:
+            self.assertEqual(json.load(retry), fake_cue.browse())
+        with patch.object(fake_cue, "sleep") as paused:
+            self.get("/api/watch/browse", "slow-menu").close()
+            paused.assert_called_once_with(4)
+            self.get("/api/watch/browse").close()
+            paused.assert_called_once_with(4)
 
     def test_resume_title_and_artwork(self):
         episode = self.get_json("/api/watch/home")["rows"][0]["items"][0]

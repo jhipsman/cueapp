@@ -17,6 +17,7 @@ import struct
 import sys
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event
 from time import sleep
 from urllib.parse import urlparse, parse_qs
 
@@ -37,6 +38,12 @@ def card(i, kind=None):
 
 def cards(count, start=0, kind=None):
     return [card(start + i, kind) for i in range(count)]
+
+
+def shelf_card(i):
+    # Unique titles let the remote tests check which details page opened,
+    # including beyond the first screenful of a horizontally scrolling row.
+    return card(100 + i, "movie") | {"title": f"Reel {i:02d}"}
 
 
 def home():
@@ -205,6 +212,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def catalog(self):
         data = home()
+        profile = self.headers.get("X-Cue-Profile")
+        if profile == "shelf-shots":
+            data["rows"][2]["items"] = [shelf_card(i) for i in range(1, 21)]
+            for row, length in enumerate([1, 8, 2, 14, 1, 4], start=1):
+                data["rows"].append({"key": f"strip-{row}", "title": f"Collection {row}",
+                                     "items": [shelf_card(row * 20 + i) for i in range(1, length + 1)]})
+        if profile == "refresh-shelves":
+            # The real server puts Out now above Continue Watching. Both
+            # rows carry the same movie but only one carries its progress.
+            data["rows"].insert(0, {"key": "out-now", "title": "Out now", "items": [card(2, "movie")]})
         if self.reminded():
             data["rows"].append({"key": "out-now", "title": "Out now", "items": [card(2, "movie")]})
         return data
@@ -220,6 +237,9 @@ class Handler(BaseHTTPRequestHandler):
         early = {"partial": True, "rows": [resume]}
         leading = {"partial": True, "hero": complete["hero"],
                    "rows": [resume, movies | {"items": movies["items"][:6]}]}
+        gate = None
+        if self.headers.get("X-Cue-Profile") == "refresh-shelves":
+            gate = self.server.open_resume = Event()
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("X-Accel-Buffering", "no")
@@ -228,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
             for frame in (early, leading, complete):
                 self.wfile.write(json.dumps(frame).encode() + b"\n")
                 self.wfile.flush()
+                if gate and frame is leading:
+                    gate.wait(25)
                 if frame.get("partial"):
                     sleep(0.15)
         except (BrokenPipeError, ConnectionResetError):
@@ -288,7 +310,11 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/watch/movie/100":
                 print("featured title loaded", flush=True)
             result = title(parts[2], int(parts[3]))
+            if self.headers.get("X-Cue-Profile") == "shelf-shots" and int(parts[3]) >= 201:
+                result["title"] = shelf_card(int(parts[3]) - 200)["title"]
             if p == "/api/watch/movie/102":
+                if self.headers.get("X-Cue-Profile") == "refresh-shelves" and hasattr(self.server, "open_resume"):
+                    self.server.open_resume.set()
                 result["reminding"] = self.reminded()
             return self.send(200, result)
         if p == "/api/watch/browse":

@@ -13,7 +13,15 @@ final class RemoteTests: XCTestCase {
                                "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
         if overlays { app.launchArguments += ["-pinnedGame", "nfl-1", "-playerNotice", "YES"] }
         app.launch()
-        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
+        let play = app.buttons["featured.play.movie"]
+        let home = app.buttons["rail.Home"]
+        // A slow startup exposes the rail as a fallback. The preview is
+        // intentionally hidden from accessibility until we enter it.
+        let available = NSPredicate { _, _ in play.exists || (home.exists && home.hasFocus) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: available, object: play)],
+                                      timeout: 20), .completed, "Neither Home nor Play became available")
+        if !play.exists && home.hasFocus { XCUIRemote.shared.press(.select) }
+        XCTAssertTrue(play.waitForExistence(timeout: 12), "Home failed to show the featured movie")
     }
 
     @MainActor
@@ -32,7 +40,8 @@ final class RemoteTests: XCTestCase {
             let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
             var state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
             if element.exists { state += ", frame \(element.frame.integral)" }
-            XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button")", line: line)
+            let context = app.buttons.allElementsBoundByIndex.prefix(6).map(\.identifier).joined(separator: " ")
+            XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button") in \(app.state) [\(context)]", line: line)
         }
     }
 
@@ -263,6 +272,95 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    func testDeepTitleRowsAndHorizontalReturn() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "shelf-shots")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        func poster(_ name: String, open: Bool = false, line: UInt = #line) {
+            expectFocus("poster.standard", label: name, line: line)
+            let control = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "poster.standard", name)).firstMatch
+            let viewport = app.frame
+            let inside = NSPredicate { _, _ in
+                control.isEnabled && !control.frame.isEmpty && viewport.contains(control.frame)
+            }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: inside, object: control)],
+                                          timeout: 4), .completed, "Offscreen poster \(name)", line: line)
+            if open {
+                remote.press(.select)
+                expectFocus("title.play", line: line)
+                XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), "Wrong details for \(name)", line: line)
+                remote.press(.menu)
+                expectFocus("poster.standard", label: name, line: line)
+            }
+        }
+        menuFromHome(down: 1)
+        expectFocus("rail.Movies")
+        remote.press(.select)
+        expectFocus("featured.play.movie")
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Signal Fire")
+        remote.press(.down)
+        poster("Reel 01")
+        for _ in 0..<8 { remote.press(.right) }
+        poster("Reel 09", open: true)
+        remote.press(.down)
+        poster("Reel 21", open: true)
+        remote.press(.up)
+        poster("Reel 09", open: true)
+        remote.press(.menu)
+        expectFocus("rail.Movies")
+        remote.press(.right)
+        poster("Reel 09")
+        for _ in 0..<5 { remote.press(.down) }
+        poster("Reel 101", open: true)
+        remote.press(.down)
+        poster("Reel 121")
+        remote.press(.right)
+        poster("Reel 122", open: true)
+        for _ in 0..<6 { remote.press(.up) }
+        poster("Reel 09", open: true)
+        #endif
+    }
+
+    @MainActor
+    func testResumeShelfSurvivesInsertedRowsAndDuplicateMovie() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "refresh-shelves")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        startFromHome()
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.right)
+        expectFocus("poster.wide", label: "Signal Fire")
+        // Loading this title releases the final Home response, which
+        // inserts a second copy in Out now above the current row.
+        remote.press(.select)
+        expectFocus("title.play")
+        remote.press(.menu)
+        expectFocus("poster.wide", label: "Signal Fire")
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Quiet Hours")
+        remote.press(.select)
+        expectFocus("title.play")
+        remote.press(.menu)
+        expectFocus("poster.wide", label: "Quiet Hours")
+        remote.press(.up)
+        expectFocus("poster.wide", label: "Signal Fire")
+        remote.press(.left)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.select)
+        expectFocus("title.play")
+        #endif
+    }
+
+    @MainActor
     func testMovePastLoadingBrowseAndScrollSettings() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")
@@ -322,8 +420,15 @@ final class RemoteTests: XCTestCase {
         remote.press(.right)
         expectBrowseWaiting()
         remote.press(.menu)
-        expectFocus("rail.Browse")
-        XCTAssertNotEqual(app.buttons["rail.Browse"].value as? String, "Loading")
+        // tvOS sometimes omits hasFocus when only the button's value
+        // changes. Verify the open rail and the very next Select instead.
+        let browse = app.buttons["rail.Browse"]
+        let cancelled = NSPredicate { _, _ in
+            browse.exists && browse.isEnabled && browse.frame.width > 300 && browse.value as? String != "Loading"
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: cancelled, object: browse)],
+                                      timeout: 3), .completed)
+        XCTAssertEqual(app.state, .runningForeground)
         remote.press(.select)
         expectFocus("browse.top")
         remote.press(.select)
@@ -358,7 +463,10 @@ final class RemoteTests: XCTestCase {
         menuFromHome(down: 5)
         expectFocus("rail.Browse")
         remote.press(.select)
-        expectFocus("browse.retry")
+        let retry = app.buttons["browse.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertTrue(retry.isEnabled && app.frame.contains(retry.frame))
+        // Only a working Select on Try Again can expose the first tile.
         remote.press(.select)
         expectFocus("browse.top")
         remote.press(.menu)

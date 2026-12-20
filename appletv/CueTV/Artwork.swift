@@ -236,14 +236,18 @@ struct Artwork: View {
 @MainActor
 struct PosterCard: View {
     @EnvironmentObject var cue: Cue
-    @Environment(\.cardFocus) private var cardFocus
     @Environment(\.accessibilityReduceMotion) private var still
     let card: WatchCard
     var wide = false
     // On Continue Watching and New Episodes: press and hold to take it off.
     var removable = false
     var releaseReminder = false
-    @FocusState private var focused: Bool
+    // Rows share a focus binding. Standalone posters (grids, Top 10)
+    // still own their own focus. Keep a single native link in both cases.
+    var rowFocus: FocusState<String?>.Binding? = nil
+    @FocusState private var localFocus: String?
+    private var focus: FocusState<String?>.Binding { rowFocus ?? $localFocus }
+    private var focused: Bool { focus.wrappedValue == card.id }
     @State private var logo: (id: String, url: String)?
 
     var body: some View {
@@ -289,7 +293,7 @@ struct PosterCard: View {
         }
         .buttonStyle(PosterLinkStyle(scale: wide ? 1.09 : 1.11, caption: caption(width: w)))
         .accessibilityIdentifier(wide ? "poster.wide" : "poster.standard")
-        .focused($focused)
+        .focused(focus, equals: card.id)
         .accessibilityLabel(Text(card.title + (card.episodeLine.isEmpty ? "" : ", " + card.episodeLine)))
         .contextMenu {
             if releaseReminder {
@@ -319,7 +323,6 @@ struct PosterCard: View {
         .onChange(of: focused) { _, isFocused in
             if isFocused {
                 CueTrace.note(wide ? .wideFocus : .posterFocus)
-                cardFocus?(card)
             }
         }
         .task(id: wide && focused ? card.id : nil) {
@@ -350,6 +353,9 @@ struct PosterCard: View {
                     .offset(y: focused && !still ? 12 : 0)
             }
         }
+        // A film and an episode can share a lazy horizontal row. Reserve
+        // the episode line so the next shelf never jumps under the remote.
+        .frame(width: w, height: wide ? 82 : 52, alignment: .topLeading)
     }
 
     private var badges: some View {
@@ -396,6 +402,12 @@ struct CardRow: View {
     var wide = false
     var removable = false
     var releaseReminder = false
+    var remembered: String? = nil
+    var restore: String? = nil
+    var onFocus: ((String) -> Void)? = nil
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @FocusState private var focused: String?
+    @State private var last: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -403,17 +415,43 @@ struct CardRow: View {
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.95))
                 .padding(.leading, Look.gutter + 4)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 32) {
-                    ForEach(items) { c in
-                        PosterCard(card: c, wide: wide, removable: removable, releaseReminder: releaseReminder)
+            ScrollViewReader { strip in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 32) {
+                        ForEach(items) { c in
+                            PosterCard(card: c, wide: wide, removable: removable,
+                                       releaseReminder: releaseReminder, rowFocus: $focused)
+                                .id(c.id)
+                        }
                     }
+                    .padding(.horizontal, Look.gutter)
+                    .padding(.top, 24)
+                    .padding(.bottom, 40)
                 }
-                .padding(.horizontal, Look.gutter)
-                .padding(.top, 24)
-                .padding(.bottom, 40)
+                .scrollClipDisabled()
+                .onChange(of: focused) { previous, next in
+                    guard let next else { return }
+                    // A vertical move can land on the geometrically nearest
+                    // card, especially when returning from a one-card row.
+                    // Never redirect a horizontal move or VoiceOver.
+                    if previous == nil, !voiceOver, let target = restore ?? remembered ?? last,
+                       target != next, items.contains(where: { $0.id == target }) {
+                        strip.scrollTo(target)
+                        focused = target
+                        return
+                    }
+                    last = next
+                    onFocus?(next)
+                }
+                .task(id: restore) {
+                    guard let restore, items.contains(where: { $0.id == restore }) else { return }
+                    if focused == restore { onFocus?(restore); return }
+                    strip.scrollTo(restore)
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    focused = restore
+                }
             }
-            .scrollClipDisabled()
         }
         .focusSection()
     }

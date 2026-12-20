@@ -84,13 +84,40 @@ struct HomeView: View {
 private struct HomeShelves: View {
     @EnvironmentObject var cue: Cue
     @EnvironmentObject var catalog: HomeCatalog
+    @EnvironmentObject var nav: Nav
     @Environment(\.setBackdrop) private var setBackdrop
+    @Environment(\.pageEntry) private var entry
+    @Environment(\.isEnabled) private var enabled
     let only: String?
     let rows: [WatchRow]
     let featured: WatchCard?
     let incomplete: Bool
-    @State private var spot: WatchCard?
+    @State private var history = ShelfHistory()
+    @State private var restore: ShelfPosition?
+    @State private var live: [Channel] = []
     @State private var settled: WatchCard?
+    private var spot: WatchCard? { history.selection?.card(in: rows) }
+
+    // A LazyVStack needs one stable child per element. In particular, the
+    // live row must not change identity when a new first shelf arrives.
+    private enum Shelf: Identifiable {
+        case titles(WatchRow)
+        case live
+
+        enum ID: Hashable { case titles(String), live }
+        var id: ID {
+            switch self {
+            case .titles(let row): return .titles(row.id)
+            case .live: return .live
+            }
+        }
+    }
+
+    private var shelves: [Shelf] {
+        var result = rows.map(Shelf.titles)
+        if !live.isEmpty && !result.isEmpty { result.insert(.live, at: 1) }
+        return result
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -108,31 +135,62 @@ private struct HomeShelves: View {
             } else {
                 Spacer().frame(height: 120)
             }
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if let f = featured {
-                        FeaturedActions(card: f, browsingRow: spot != nil) { spot = nil }
-                            .id(f.id)
+            ScrollViewReader { column in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if let f = featured {
+                            FeaturedActions(card: f, browsingRow: history.selection != nil) { select(nil) }
+                                .id(f.id)
+                        }
+                        ForEach(shelves) { shelf in
+                            switch shelf {
+                            case .live:
+                                OnNowRow(channels: live) { select(nil) }
+                            case .titles(let row):
+                                CardRow(title: row.title, items: row.items, wide: row.wide,
+                                        removable: row.wide, releaseReminder: row.key == "out-now",
+                                        remembered: history.remembered[row.id],
+                                        restore: restore?.row == row.id ? restore?.item : nil) { item in
+                                    select(ShelfPosition(row: row.id, item: item))
+                                }
+                            }
+                        }
+                        if catalog.problem != nil {
+                            Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
+                                .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
+                        }
                     }
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                        let wide = r.key == "continue" || r.key == "new-episodes"
-                        CardRow(title: r.title, items: r.items, wide: wide, removable: wide,
-                                releaseReminder: r.key == "out-now")
-                        if only == nil && i == 0 { OnNowRow() }
-                    }
-                    if catalog.problem != nil {
-                        Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
-                            .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
-                    }
+                    .padding(.top, 10)
+                    .padding(.bottom, 300)
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 300)
+                // Scrolled headings and captions must stay below the fixed banner.
+                .scrollClipDisabled(false)
+                .clipped()
+                .traceFrame(.shelfViewport, when: enabled && nav.path.isEmpty)
+                .onChange(of: entry) { _, request in
+                    restore = request == nil ? nil : history.selection
+                }
+                .onChange(of: rows) { previous, current in
+                    let before = history.selection
+                    history.update(from: previous, to: current)
+                    if history.selection != before && enabled && nav.path.isEmpty { restore = history.selection }
+                }
+                .onChange(of: shelves.map(\.id)) { old, new in
+                    guard enabled, nav.path.isEmpty, let target = history.selection else { return }
+                    let key = Shelf.ID.titles(target.row)
+                    if old.firstIndex(of: key) != new.firstIndex(of: key) { column.scrollTo(key) }
+                }
+                .onChange(of: restore) { _, target in
+                    if let target { column.scrollTo(Shelf.ID.titles(target.row)) }
+                }
             }
-            // Scrolled headings and captions must stay below the fixed banner.
-            .scrollClipDisabled(false)
-            .clipped()
         }
-        .environment(\.cardFocus, { spot = $0 })
+        .task {
+            guard only == nil, live.isEmpty, let result = try? await cue.channels(),
+                  result.configured, !Task.isCancelled else { return }
+            live = result.onNow
+        }
+        .onDisappear { restore = nil }
         .task(id: spot ?? featured) {
             // Paint the initial backdrop at once. Skip transient highlights.
             if spot != nil {
@@ -142,12 +200,12 @@ private struct HomeShelves: View {
             settled = spot
             setBackdrop((spot ?? featured)?.backdropUrl)
         }
-        .onReceive(catalog.$home) { newHome in
-            guard let spot else { return }
-            self.spot = newHome?.rows.lazy.flatMap(\.items).first { $0.id == spot.id }
-        }
     }
 
+    private func select(_ position: ShelfPosition?) {
+        restore = nil
+        history.select(position)
+    }
 }
 
 // The top of Home: the highlighted title's logo (or name), its facts and
@@ -278,41 +336,38 @@ struct FeaturedActions: View {
 @MainActor
 struct OnNowRow: View {
     @EnvironmentObject var cue: Cue
-    @State private var channels: [Channel] = []
+    let channels: [Channel]
+    let onFocus: () -> Void
     @FocusState private var focusedChannel: String?
     @State private var playing: Channel?
 
     var body: some View {
-        Group {
-            if !channels.isEmpty {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("On Now")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.95))
-                        .padding(.leading, Look.gutter + 4)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 30) {
-                            ForEach(channels) { ch in
-                                Button { CueTrace.note(.channelAction); playing = ch } label: { OnNowCard(channel: ch) }
-                                    .focused($focusedChannel, equals: ch.id)
-                                    .buttonStyle(LiftStyle(scale: 1.06))
-                            }
-                        }
-                        .padding(.horizontal, Look.gutter)
-                        .padding(.top, 24)
-                        .padding(.bottom, 40)
+        VStack(alignment: .leading, spacing: 18) {
+            Text("On Now")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.95))
+                .padding(.leading, Look.gutter + 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 30) {
+                    ForEach(channels) { ch in
+                        Button { CueTrace.note(.channelAction); playing = ch } label: { OnNowCard(channel: ch) }
+                            .focused($focusedChannel, equals: ch.id)
+                            .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("home.channel")
                     }
-                    .scrollClipDisabled()
                 }
-                .focusSection()
+                .padding(.horizontal, Look.gutter)
+                .padding(.top, 24)
+                .padding(.bottom, 40)
             }
+            .scrollClipDisabled()
         }
-        .task {
-            guard channels.isEmpty, let live = try? await cue.channels(), live.configured, !Task.isCancelled else { return }
-            channels = live.onNow
-        }
+        .focusSection()
         .onChange(of: focusedChannel) { _, id in
-            if id != nil { CueTrace.note(.channelFocus) }
+            if id != nil {
+                CueTrace.note(.channelFocus)
+                onFocus()
+            }
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
