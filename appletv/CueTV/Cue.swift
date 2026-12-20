@@ -35,6 +35,7 @@ final class Cue: ObservableObject {
     @Published var liveSwitch: Channel?
     @Published var livePlaying: Channel?
     var liveOpen = 0
+    var auxiliaryPlayers = 0 // Multiview and the recordings player also suppress idle slides.
     private var noticeClear: Task<Void, Never>?
 
     func say(_ s: String) {

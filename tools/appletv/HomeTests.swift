@@ -14,6 +14,7 @@ struct HomeTests {
     @MainActor
     static func main() async throws {
         checkPlayer()
+        checkLivePlayback()
         let card = #"{"kind":"movie","title":"Café 🎞","tmdbId":10,"backdropUrl":"/image"}"#
         let show = #"{"kind":"tv","title":"Series","tmdbId":2,"backdropUrl":"/image"}"#
         let quiet = #"{"kind":"movie","title":"Private","tmdbId":99,"backdropUrl":"/image","quiet":true}"#
@@ -97,6 +98,41 @@ struct HomeTests {
         precondition(listing.onNow.map(\.num) == [2, 4, 1])
         print("Movie resume, season zero and visible favorite order passed")
     }
+}
+
+private func checkLivePlayback() {
+    for old in MultiviewLayout.all {
+        for new in MultiviewLayout.all {
+            let diff = new.changes(from: old)
+            let before = Set(old.rects.indices), after = Set(new.rects.indices)
+            precondition(Set(diff.added) == after.subtracting(before))
+            precondition(Set(diff.removed) == before.subtracting(after))
+        }
+    }
+    let server = "https://cue.example"
+    func routes(_ direct: String?, _ relay: String = "/api/live/hls") -> [String] {
+        LivePlay(id: "1", name: "Channel", url: relay, direct: direct).sources(server: server).map(\.absoluteString)
+    }
+    let proxy = server + "/api/live/hls"
+    let stream = "https://tv.example/guide.m3u8"
+    precondition(routes(stream) == [stream, proxy] && routes(stream, "") == [stream])
+    precondition(routes(proxy) == [proxy] && routes("invalid") == [proxy])
+    precondition(routes(nil, "").isEmpty && routes("file:///bad", "").isEmpty)
+    var live = PlaybackWatchdog(live: true)
+    precondition(live.sample(time: 1, paused: false) == .playing)
+    precondition(live.sample(time: 2, paused: false) == nil)
+    precondition(live.sample(time: 2, paused: false) == nil)
+    precondition(live.sample(time: 2, paused: false) == .stalled)
+    precondition(live.sample(time: 3, paused: false) == .playing)
+    for _ in 1...60 { precondition(live.sample(time: 3, paused: true) == nil) }
+    for _ in 1...5 { precondition(live.sample(time: 3, paused: false) != .timeout) }
+    precondition(live.sample(time: 3, paused: false) == .timeout)
+    var conversion = PlaybackWatchdog(live: false, converted: true)
+    for _ in 1...19 { precondition(conversion.sample(time: .nan, paused: false) != .timeout) }
+    precondition(conversion.sample(time: 1, paused: false) == .playing)
+    for _ in 1...9 { precondition(conversion.sample(time: 1, paused: false) != .timeout) }
+    precondition(conversion.sample(time: 1, paused: false) == .timeout)
+    print("Multiview layout changes, live relay order, playback stalls, recovery and pause passed")
 }
 
 private func checkPlayer() {

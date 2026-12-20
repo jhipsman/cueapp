@@ -68,6 +68,8 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
     private(set) var last = Date()
     var onActivity: (() -> Void)?
     private weak var installedOn: UIWindow?
+    private weak var watcher: Watcher?
+    private var focusObserver: NSObjectProtocol?
 
     func touched() {
         last = Date()
@@ -80,6 +82,7 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
             .flatMap(\.windows)
             .first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first
         guard let window, window !== installedOn else { return }
+        if let watcher { installedOn?.removeGestureRecognizer(watcher) }
         let w = Watcher(target: nil, action: nil)
         #if DEBUG
         if CueTrace.enabled {
@@ -92,9 +95,11 @@ final class Activity: NSObject, UIGestureRecognizerDelegate {
         w.delaysTouchesEnded = false
         w.delegate = self
         window.addGestureRecognizer(w)
+        watcher = w
         installedOn = window
         // Swipes move the highlight: that's using the remote too.
-        NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { _ in
+        guard focusObserver == nil else { return }
+        focusObserver = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Activity.shared.touched(); CueTrace.note(.focus) }
         }
     }

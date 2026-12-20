@@ -86,13 +86,7 @@ private final class LivePlayback: ObservableObject {
                 let play = try await cue.play(channel.id)
                 guard !Task.isCancelled, cue.sessionID == sessionID, let self else { return }
                 self.tune = nil
-                var urls: [URL] = []
-                if let direct = play.direct, let url = URL(string: direct), url.host != nil {
-                    urls.append(url)
-                }
-                if !play.url.isEmpty, let url = cue.url(play.url), !urls.contains(url) {
-                    urls.append(url)
-                }
+                let urls = play.sources(server: cue.server)
                 self.attempt(urls, channel: channel, cue: cue, paused: paused)
             } catch {
                 guard !Task.isCancelled, cue.sessionID == sessionID else { return }
@@ -176,7 +170,8 @@ final class PlayerMonitor {
     private var notifications: [NSObjectProtocol] = []
     private var watchdog: Task<Void, Never>?
 
-    func start(_ player: AVPlayer, item: AVPlayerItem, live: Bool, converted: Bool = false, failed: @escaping @MainActor () -> Void) {
+    func start(_ player: AVPlayer, item: AVPlayerItem, live: Bool, converted: Bool = false,
+               ready: (@MainActor () -> Void)? = nil, failed: @escaping @MainActor () -> Void) {
         stop()
         current = item
         let fail: @MainActor () -> Void = { [weak self, weak player, weak item] in
@@ -185,8 +180,12 @@ final class PlayerMonitor {
             self.stop()
             failed()
         }
-        observation = item.observe(\.status, options: [.initial, .new]) { item, _ in
-            if item.status == .failed { Task { @MainActor in fail() } }
+        observation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            Task { @MainActor [weak item] in
+                guard let self, let item, item === self.current else { return }
+                if item.status == .failed { fail() }
+                else if item.status == .readyToPlay { ready?() }
+            }
         }
         var events = [AVPlayerItem.failedToPlayToEndTimeNotification]
         if live { events.append(AVPlayerItem.didPlayToEndTimeNotification) }
@@ -198,30 +197,17 @@ final class PlayerMonitor {
         // Some stalled streams emit neither failure signal. Give AVPlayer time
         // to recover on its own. A deliberate pause can last indefinitely.
         watchdog = Task { [weak player, weak item] in
-            var previous = 0.0
-            var stalled = 0
-            var started = false
-            // Cue can spend 30 seconds waiting for the first HLS segment
-            // after probing the stream. Allow that only on initial load.
-            var timeout = converted ? 60 : (live ? 18 : 30)
+            var progress = PlaybackWatchdog(live: live, converted: converted)
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 guard let player, let item, item === player.currentItem else { return }
                 if player.status == .failed { fail(); return }
-                let now = player.currentTime().seconds
-                if now.isFinite && abs(now - previous) > 0.05 {
-                    stalled = 0
-                    if !started || stalled >= 6 { CueTrace.note(.playing) }
-                    started = true
-                    timeout = live ? 18 : 30
-                } else if player.timeControlStatus == .paused {
-                    stalled = 0
-                } else {
-                    stalled += 3
-                    if stalled == 6 { CueTrace.note(.stalled) }
-                    if stalled >= timeout { fail(); return }
+                switch progress.sample(time: player.currentTime().seconds, paused: player.timeControlStatus == .paused) {
+                case .playing: CueTrace.note(.playing)
+                case .stalled: CueTrace.note(.stalled)
+                case .timeout: fail(); return
+                case nil: break
                 }
-                if now.isFinite { previous = now }
             }
         }
     }

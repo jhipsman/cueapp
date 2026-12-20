@@ -107,6 +107,14 @@ struct Root: View {
         }
         #endif
         .task { await watchForIdle() }
+        .task(id: saver != nil) {
+            guard saver != nil else { return }
+            // One timer per presentation. Dismissing a saver cancels it
+            // even when the same slides appear again in the next hour.
+            do { try await Task.sleep(for: .seconds(60 * 60)) } catch { return }
+            saverSpent = true
+            closeSaver()
+        }
         .task { await watchReminders() }
     }
 
@@ -126,7 +134,7 @@ struct Root: View {
 
     private func watchForIdle() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(10))
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
             guard saver == nil, quiet else { continue }
             let identity = cue.sessionID
             guard let home = try? await cue.home(), cue.sessionID == identity else { continue }
@@ -134,21 +142,13 @@ struct Root: View {
             guard slides.count >= 2, saver == nil, quiet else { continue }
             saver = slides
             UIApplication.shared.isIdleTimerDisabled = true
-            // After an hour Cue lets go, so the Apple TV can still sleep.
-            Task {
-                try? await Task.sleep(for: .seconds(60 * 60))
-                if saver == slides {
-                    saverSpent = true
-                    closeSaver()
-                }
-            }
         }
     }
 
     // Nothing has happened for a while, and nothing is playing.
     private var quiet: Bool {
         cue.stage == .ready && phase == .active && !saverSpent && !cue.touring && !shooting && cue.playing == nil
-            && cue.livePlaying == nil && cue.liveOpen == 0
+            && cue.livePlaying == nil && cue.liveOpen == 0 && cue.auxiliaryPlayers == 0
             && Date().timeIntervalSince(Activity.shared.last) > saverIdle
     }
 
@@ -160,7 +160,7 @@ struct Root: View {
 
     private func watchReminders() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(30))
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
             guard cue.stage == .ready, phase == .active, !shooting else { continue }
             if let due = await reminders.check(cue) {
                 closeSaver()

@@ -172,6 +172,7 @@ struct PlannerView: View {
     @State private var note = ""
     @State private var makingSlot = false
     @State private var playing: PlayingRecording?
+    @State private var opening: Task<Void, Never>?
 
     private let tabs = ["Coming up", "Recorded", "Repeats"]
 
@@ -230,6 +231,7 @@ struct PlannerView: View {
             } cancel: { makingSlot = false }
             .environmentObject(cue)
         }
+        .onDisappear { opening?.cancel() }
         .fullScreenCover(item: $playing) { p in RecordingPlayer(recording: p).environmentObject(cue) }
         .cueNotices()
     }
@@ -362,7 +364,10 @@ struct PlannerView: View {
         case .recording(let r):
             switch r.status {
             case "done":
-                Button("Play") { Task { await play(r) } }
+                Button("Play") {
+                    opening?.cancel()
+                    opening = Task { await play(r) }
+                }
                 Button("Delete", role: .destructive) { act("Deleted \(r.title).") { try await cue.dropRecording(r.id) } }
             case "failed":
                 Button("Delete", role: .destructive) { act("Deleted \(r.title).") { try await cue.dropRecording(r.id) } }
@@ -456,10 +461,14 @@ struct PlannerView: View {
         struct Answer: Decodable { let url: String }
         do {
             let a: Answer = try await cue.get("/api/live/recordings/\(r.id)/play")
-            guard let u = cue.url(a.url) else { return }
+            guard !Task.isCancelled, playing == nil else { return }
+            guard a.url.hasPrefix("/"), let u = cue.url(a.url) else {
+                note = "Couldn't open this recording."
+                return
+            }
             playing = PlayingRecording(url: u, title: r.title, subtitle: "\(r.channel) · recorded \(Plans.when(r.startDate))")
         } catch {
-            note = error.localizedDescription
+            if !Task.isCancelled { note = error.localizedDescription }
         }
     }
 }
@@ -496,37 +505,78 @@ struct PlayingRecording: Identifiable {
 @MainActor
 struct RecordingPlayer: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
     let recording: PlayingRecording
     @State private var player: AVPlayer?
+    @State private var monitor = PlayerMonitor()
+    @State private var failed = false
+    @State private var position: CMTime = .zero
+    @State private var paused = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let player { SystemPlayer(player: player).ignoresSafeArea() } else { LoadingMark() }
+            if let player {
+                SystemPlayer(player: player).ignoresSafeArea()
+            } else if failed {
+                VStack(spacing: 24) {
+                    Text("This recording stopped playing.").font(.title2.bold())
+                    HStack {
+                        Button("Retry") { paused = false; start() }
+                        Button("Back") { dismiss() }
+                    }
+                }
+            } else { LoadingMark() }
         }
         .onAppear {
-            let options: [String: Any] = [
-                AVURLAssetHTTPCookiesKey: HTTPCookieStorage.shared.cookies ?? [],
-                "AVURLAssetHTTPHeaderFieldsKey": cue.headers,
-            ]
-            let item = AVPlayerItem(asset: AVURLAsset(url: recording.url, options: options))
-            let title = AVMutableMetadataItem()
-            title.identifier = .commonIdentifierTitle
-            title.value = recording.title as NSString
-            title.extendedLanguageTag = "und"
-            let sub = AVMutableMetadataItem()
-            sub.identifier = .iTunesMetadataTrackSubTitle
-            sub.value = recording.subtitle as NSString
-            sub.extendedLanguageTag = "und"
-            item.externalMetadata = [title.copy() as! AVMetadataItem, sub.copy() as! AVMetadataItem]
-            let p = AVPlayer(playerItem: item)
-            player = p
-            p.play()
+            cue.auxiliaryPlayers += 1
+            if phase == .active { start() }
+        }
+        .onChange(of: phase) { _, next in
+            if next == .background { stop() }
+            if next == .active && !failed { start() }
         }
         .onDisappear {
-            player?.pause()
-            player = nil
+            cue.auxiliaryPlayers -= 1
+            stop()
         }
+        .cueNotices()
+    }
+
+    private func start() {
+        guard player == nil else { return }
+        failed = false
+        let item = AVPlayerItem(asset: SystemPlayer.asset(recording.url, cue: cue))
+        let title = AVMutableMetadataItem()
+        title.identifier = .commonIdentifierTitle
+        title.value = recording.title as NSString
+        title.extendedLanguageTag = "und"
+        let sub = AVMutableMetadataItem()
+        sub.identifier = .iTunesMetadataTrackSubTitle
+        sub.value = recording.subtitle as NSString
+        sub.extendedLanguageTag = "und"
+        item.externalMetadata = [title.copy() as! AVMetadataItem, sub.copy() as! AVMetadataItem]
+        let p = AVPlayer(playerItem: item)
+        player = p
+        monitor.start(p, item: item, live: false) {
+            stop()
+            failed = true
+        }
+        if position.seconds > 0 { p.seek(to: position) }
+        if !paused { p.play() }
+    }
+
+    private func stop() {
+        guard let player else { return }
+        monitor.stop()
+        let time = player.currentTime()
+        if time.seconds.isFinite, time.seconds > 0 { position = time }
+        paused = player.timeControlStatus == .paused
+        player.pause()
+        player.currentItem?.cancelPendingSeeks()
+        player.replaceCurrentItem(with: nil)
+        self.player = nil
     }
 }
 

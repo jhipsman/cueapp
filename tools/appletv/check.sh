@@ -13,7 +13,7 @@ echo "Checking layout diagnostics"
 swiftc -swift-version 5 -D FRAME_TEST appletv/CueTV/Diagnostics.swift tools/appletv/FrameTests.swift -o "$out/frames"
 "$out/frames"
 echo "Checking playback and Home"
-swiftc -swift-version 5 appletv/CueTV/Models.swift appletv/CueTV/HomeStream.swift appletv/CueTV/PlayerTimeline.swift tools/appletv/HomeTests.swift -o "$out/home-tests"
+swiftc -swift-version 5 appletv/CueTV/Models.swift appletv/CueTV/HomeStream.swift appletv/CueTV/PlayerTimeline.swift appletv/CueTV/LivePlaybackSupport.swift tools/appletv/HomeTests.swift -o "$out/home-tests"
 "$out/home-tests"
 echo "Checking the local fixtures, schemes and viewer"
 python3 -B -m unittest discover -s tools/appletv -v
