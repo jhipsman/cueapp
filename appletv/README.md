@@ -29,7 +29,8 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
   **Dismiss Reminder**, or use the same button on the title page. This
   clears the current profile’s reminder across Cue and leaves My List,
   viewing progress and ratings alone. **Profile → Playback → Release
-  reminders** hides the Out now row for all profiles on just this Apple TV.
+  reminders** hides the Out now row and its screensaver suggestions for all
+  profiles on just this Apple TV. A movie in another row can still appear.
   This preference leaves phone and live channel notifications alone.
 
 ## Watching movies and episodes

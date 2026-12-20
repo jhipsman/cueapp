@@ -29,6 +29,7 @@ struct CueApp: App {
 struct Root: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.scenePhase) private var phase
+    @AppStorage("showReleaseReminders") private var showReleases = true
     // The screensaver's slides while it shows (Screensaver.swift).
     @State private var saver: [SaverSlide]?
     @State private var saverSpent = false // ran its hour: not again until a button
@@ -138,7 +139,7 @@ struct Root: View {
             guard saver == nil, quiet else { continue }
             let identity = cue.sessionID
             guard let home = try? await cue.home(), cue.sessionID == identity else { continue }
-            let slides = saverSlides(home)
+            let slides = saverSlides(home, showReleases: showReleases)
             guard slides.count >= 2, saver == nil, quiet else { continue }
             saver = slides
             UIApplication.shared.isIdleTimerDisabled = true

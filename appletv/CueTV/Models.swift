@@ -207,6 +207,56 @@ struct WatchHome: Decodable {
     }
 }
 
+struct SaverSlide: Identifiable, Equatable {
+    let card: WatchCard
+    let line: String
+    let detail: String
+    var id: String { "\(card.kind)-\(card.tmdbId)" }
+}
+
+// Yours (where you stopped, new episodes, your list) and ones you haven't
+// watched (trending, the rest of Home), taken in turn, a new one first;
+// the new ones shuffled each time. Twenty at most.
+func saverSlides(_ home: WatchHome, showReleases: Bool) -> [SaverSlide] {
+    let rows = home.visibleRows(only: nil, showReleases: showReleases)
+    var mine: [SaverSlide] = []
+    var fresh: [SaverSlide] = []
+    var seen = Set<String>()
+    func add(_ to: inout [SaverSlide], _ c: WatchCard, _ line: String, _ detail: String) {
+        guard c.canFeature, seen.insert("\(c.kind)-\(c.tmdbId)").inserted else { return }
+        to.append(SaverSlide(card: c, line: line, detail: detail))
+    }
+    func kindYear(_ c: WatchCard) -> String {
+        [c.year.map(String.init), c.kind == "tv" ? "Series" : "Movie"].compactMap { $0 }.joined(separator: " · ")
+    }
+    let yours: Set<String> = ["continue", "new-episodes", "my-list"]
+    for r in rows where yours.contains(r.key) {
+        for c in r.items.prefix(8) {
+            switch r.key {
+            case "new-episodes": add(&mine, c, "New episode", c.episodeLine)
+            case "continue":
+                let percent = Int(min(1, max(0, c.progress ?? 0)) * 100)
+                add(&mine, c, "You stopped here", c.episodeLine.isEmpty ? "\(percent)% watched" : c.episodeLine)
+            default: add(&mine, c, "On your list", kindYear(c))
+            }
+        }
+    }
+    for r in rows where !yours.contains(r.key) {
+        for c in r.items.prefix(10) {
+            add(&fresh, c, r.key.hasPrefix("trending") ? "Trending this week" : r.title, kindYear(c))
+        }
+    }
+    fresh.shuffle()
+    var out: [SaverSlide] = []
+    var i = 0
+    while out.count < 20 && (i < fresh.count || i < mine.count) {
+        if i < fresh.count { out.append(fresh[i]) }
+        if i < mine.count && out.count < 20 { out.append(mine[i]) }
+        i += 1
+    }
+    return out
+}
+
 struct SeasonInfo: Decodable, Hashable {
     let number: Int
     let name: String

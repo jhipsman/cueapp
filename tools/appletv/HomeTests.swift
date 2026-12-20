@@ -42,6 +42,15 @@ struct HomeTests {
             WatchRow(key: "out-now", title: "Out now", items: movies[0].items), movies[0]
         ], partial: false)
         precondition(releases.visibleRows(only: nil).count == 2)
+        let reminderOnly = WatchHome(hero: nil, rows: [releases.rows[0]], partial: false)
+        precondition(saverSlides(reminderOnly, showReleases: false).isEmpty)
+        precondition(saverSlides(reminderOnly, showReleases: true).map(\.card.tmdbId) == [10])
+        // A second shelf can still feature a title with a hidden reminder.
+        precondition(saverSlides(releases, showReleases: false).map(\.line) == ["Titles"])
+        let large = #"{"kind":"movie","title":"Example","tmdbId":42,"backdropUrl":"/picture","progress":1e100}"#
+        let stalled = try JSONDecoder().decode(WatchCard.self, from: Data(large.utf8))
+        let resumed = WatchHome(hero: nil, rows: [WatchRow(key: "continue", title: "Resume", items: [stalled])], partial: false)
+        precondition(saverSlides(resumed, showReleases: true).first?.detail == "100% watched")
         for kind in [nil, "movie"] as [String?] {
             let hidden = releases.visibleRows(only: kind, showReleases: false)
             precondition(hidden.count == 1 && hidden[0].key == "list" && hidden[0].items == movies[0].items)

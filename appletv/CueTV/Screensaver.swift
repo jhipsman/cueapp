@@ -12,53 +12,6 @@ import UIKit.UIGestureRecognizerSubclass
 let saverIdle: TimeInterval = 3 * 60
 private let slideSeconds: Double = 9
 
-struct SaverSlide: Identifiable, Equatable {
-    let card: WatchCard
-    let line: String
-    let detail: String
-    var id: String { "\(card.kind)-\(card.tmdbId)" }
-}
-
-// Yours (where you stopped, new episodes, your list) and ones you haven't
-// watched (trending, the rest of Home), taken in turn, a new one first;
-// the new ones shuffled each time. Twenty at most.
-func saverSlides(_ home: WatchHome) -> [SaverSlide] {
-    var mine: [SaverSlide] = []
-    var fresh: [SaverSlide] = []
-    var seen = Set<String>()
-    func add(_ to: inout [SaverSlide], _ c: WatchCard, _ line: String, _ detail: String) {
-        guard c.canFeature, seen.insert("\(c.kind)-\(c.tmdbId)").inserted else { return }
-        to.append(SaverSlide(card: c, line: line, detail: detail))
-    }
-    func kindYear(_ c: WatchCard) -> String {
-        [c.year.map(String.init), c.kind == "tv" ? "Series" : "Movie"].compactMap { $0 }.joined(separator: " · ")
-    }
-    let yours: Set<String> = ["continue", "new-episodes", "my-list"]
-    for r in home.rows where yours.contains(r.key) {
-        for c in r.items.prefix(8) {
-            switch r.key {
-            case "new-episodes": add(&mine, c, "New episode", c.episodeLine)
-            case "continue": add(&mine, c, "You stopped here", c.episodeLine.isEmpty ? "\(Int((c.progress ?? 0) * 100))% watched" : c.episodeLine)
-            default: add(&mine, c, "On your list", kindYear(c))
-            }
-        }
-    }
-    for r in home.rows where !yours.contains(r.key) {
-        for c in r.items.prefix(10) {
-            add(&fresh, c, r.key.hasPrefix("trending") ? "Trending this week" : r.title, kindYear(c))
-        }
-    }
-    fresh.shuffle()
-    var out: [SaverSlide] = []
-    var i = 0
-    while out.count < 20 && (i < fresh.count || i < mine.count) {
-        if i < fresh.count { out.append(fresh[i]) }
-        if i < mine.count && out.count < 20 { out.append(mine[i]) }
-        i += 1
-    }
-    return out
-}
-
 // When a button was last pressed (or the touch surface touched), anywhere
 // in the app: a watcher on the window that sees every press and lets it
 // carry on as before.
@@ -156,6 +109,7 @@ struct Screensaver: View {
                 .padding(.trailing, 110)
                 Caption(slide: slide, tint: tint ?? cue.accentColor)
                     .id(slide.id)
+                    .frame(maxWidth: 1000, alignment: .leading)
                     .transition(.asymmetric(
                         insertion: .opacity.combined(with: .offset(y: 40)).animation(.cueSettle(1).delay(0.5)),
                         removal: .opacity.animation(.easeOut(duration: 0.6))))
@@ -163,6 +117,7 @@ struct Screensaver: View {
                     .padding(.bottom, 96)
                 Text("Press any button to come back")
                     .font(.system(size: 22))
+                    .lineLimit(2).frame(maxWidth: 380, alignment: .trailing)
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 110)
@@ -179,7 +134,7 @@ struct Screensaver: View {
         .onPlayPauseCommand { close() }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(slideSeconds))
+                do { try await Task.sleep(for: .seconds(slideSeconds)) } catch { return }
                 withAnimation(.easeInOut(duration: 2.2)) { index += 1 }
             }
         }
@@ -190,7 +145,8 @@ struct Screensaver: View {
             }
         }
         .task(id: slide.id) {
-            tint = await cue.colour(slide.card.kind, slide.card.tmdbId)
+            let colour = await cue.colour(slide.card.kind, slide.card.tmdbId)
+            if !Task.isCancelled { tint = colour }
         }
     }
 }
@@ -225,35 +181,21 @@ private struct DriftingPicture: View {
 // The title's logo (or its name), and a line about it with a dot in its colour.
 @MainActor
 private struct Caption: View {
-    @EnvironmentObject var cue: Cue
     let slide: SaverSlide
     let tint: Color
-    @State private var logo: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Group {
-                if let logo, !logo.isEmpty, let u = URL(string: logo) {
-                    AsyncImage(url: u) { img in
-                        img.resizable().aspectRatio(contentMode: .fit)
-                    } placeholder: { Color.clear }
-                    .frame(maxWidth: 760, maxHeight: 240, alignment: .bottomLeading)
-                } else if logo != nil {
-                    Text(slide.card.title)
-                        .font(.system(size: 76, weight: .bold))
-                        .lineLimit(2)
-                        .frame(maxWidth: 1000, alignment: .leading)
-                }
-            }
-            .frame(minHeight: 120, alignment: .bottomLeading)
+            TitleLogo(kind: slide.card.kind, tmdbId: slide.card.tmdbId, title: slide.card.title,
+                      known: slide.card.logoUrl, maxHeight: 240)
             HStack(spacing: 16) {
                 Circle().fill(tint).frame(width: 14, height: 14)
-                Text(slide.line).font(.system(size: 26, weight: .semibold))
+                Text(slide.line).font(.system(size: 26, weight: .semibold)).layoutPriority(1)
                 if !slide.detail.isEmpty {
                     Text(slide.detail).font(.system(size: 26)).foregroundStyle(.white.opacity(0.85))
                 }
             }
+            .lineLimit(1)
         }
-        .task { logo = await cue.logo(slide.card.kind, slide.card.tmdbId) }
     }
 }

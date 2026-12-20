@@ -242,17 +242,19 @@ struct SportsView: View {
     }
 }
 
+@MainActor
 private struct TeamLogo: View {
     let team: SportsTeam
     let size: CGFloat
     var body: some View {
-        ZStack {
-            if let s = team.logo, let u = URL(string: s) {
-                AsyncImage(url: u) { img in img.resizable().scaledToFit() } placeholder: { Color.clear }
+        ArtworkImage(url: team.logo, edge: size) { image in
+            if let image {
+                image.resizable().scaledToFit()
             } else {
                 Circle().fill(Color(hex: team.color ?? "") ?? Color.white.opacity(0.12))
                 Text(String(team.abbr ?? String(team.label.prefix(3))).uppercased())
                     .font(.system(size: size * 0.28, weight: .heavy))
+                    .lineLimit(1).minimumScaleFactor(0.65)
             }
         }
         .frame(width: size, height: size)

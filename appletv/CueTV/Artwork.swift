@@ -158,7 +158,7 @@ struct Logo: View {
 // A lazy stack can keep a disappeared card's state. Release its strong
 // reference so only the cost-limited cache keeps offscreen pictures.
 @MainActor
-private struct ArtworkImage<Content: View>: View {
+struct ArtworkImage<Content: View>: View {
     let url: String?
     let edge: CGFloat
     var card = false

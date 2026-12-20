@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV screensaver.** Hiding release reminders also hides Out now suggestions while idle. Long episode captions leave room for the return prompt. Missing title and team logos fall back to text.
 - **Apple TV guide.** Channel lists and guide listings decode off the main thread so the remote stays responsive. Missing listings refresh while the guide is open. The banner follows programme changes, and a failed Favorites or hidden channel update keeps the existing order and shows a message.
 - **Apple TV focus.** Closing an audio, subtitle, speed or episode menu returns focus to its button. Retry takes focus after a failed stream or recording. Long profile lists scroll horizontally. Cancelling a server change discards its pending connection, and the profile picker ignores duplicate selections.
 - **Apple TV controls.** Left and Right follow the visible buttons as playback options load. The speed button shows the current rate, and reopening the menu puts focus on that rate. A pause or buffering delay resets the hide timer so controls stay visible when playback resumes. Native controls hide Other Version when there is only one source, ignore expired skip prompts and load Up Next previews through the shared artwork queue.
