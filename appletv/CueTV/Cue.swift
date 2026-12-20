@@ -143,6 +143,7 @@ final class Cue: ObservableObject {
 
     // Change server: check the address really is a Cue, then keep it.
     func useServer(_ typed: String) async throws {
+        let identity = sessionID
         let address = Cue.tidy(typed)
         guard !address.isEmpty, let u = URL(string: address + "/api/onboarding/status") else {
             throw CueError(message: "Type your server's address first.")
@@ -161,6 +162,7 @@ final class Cue: ObservableObject {
             throw CueError(message: "That address answered, but it isn't Cue (status \(code)).")
         }
         try Task.checkCancellation()
+        guard identity == sessionID, stage == .signIn else { throw CancellationError() }
         if server != address { clearProfile() }
         server = address
         defaults.set(server, forKey: "server")
@@ -173,6 +175,7 @@ final class Cue: ObservableObject {
         if me.twoStep == true {
             throw CueError(message: "This account uses two-step sign-in. Choose \"Sign in with your phone\" and scan the code instead.")
         }
+        guard stage == .signIn else { throw CancellationError() }
         stage = .profiles
     }
 
@@ -190,6 +193,7 @@ final class Cue: ObservableObject {
     }
 
     func linkSignedIn() {
+        guard stage == .signIn, !Task.isCancelled else { return }
         defaults.set(server, forKey: "server")
         stage = .profiles
     }
@@ -198,6 +202,10 @@ final class Cue: ObservableObject {
 
     func choose(_ p: Profile, pin: String = "") async throws {
         let picked: Picked = try await send("POST", "/api/profiles/\(p.id)/select", body: ["pin": pin])
+        guard stage == .profiles else { throw CancellationError() }
+        guard picked.profile.id == p.id, !picked.token.isEmpty else {
+            throw CueError(message: "Couldn't confirm this profile. Please choose again.")
+        }
         sessionID = UUID()
         catalog.clear()
         profileToken = picked.token
@@ -246,7 +254,9 @@ final class Cue: ObservableObject {
     }
 
     func signOut() async {
+        let identity = sessionID
         let _: Empty? = try? await send("POST", "/api/auth/logout", body: [:])
+        guard identity == sessionID else { return }
         HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         clearProfile()
         stage = .signIn
@@ -555,6 +565,7 @@ final class Cue: ObservableObject {
     }
 
     func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+        try Task.checkCancellation()
         let identity = sessionID
         let req = try request(method, path, body: body)
         let data: Data

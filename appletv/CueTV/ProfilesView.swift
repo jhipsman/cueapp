@@ -7,6 +7,7 @@ struct ProfilesView: View {
     @State private var problem = ""
     @State private var askingPin: Profile?
     @State private var pin = ""
+    @State private var busy = false
 
     var body: some View {
         VStack(spacing: 48) {
@@ -15,43 +16,64 @@ struct ProfilesView: View {
             if list.isEmpty && problem.isEmpty {
                 LoadingMark()
             }
-            HStack(spacing: 48) {
-                ForEach(list) { p in
-                    Button {
-                        if p.hasPin {
-                            pin = ""
-                            askingPin = p
-                        } else {
-                            Task { await choose(p) }
-                        }
-                    } label: {
-                        VStack(spacing: 16) {
-                            Circle()
-                                .fill(Color(hex: p.theme?.accent ?? "") ?? Self.avatarColor(p.avatar))
-                                .frame(width: 180, height: 180)
-                                .overlay(face(p))
-                            Text(p.name).font(.title3)
-                        }
-                        .padding(20)
-                    }
-                    .buttonStyle(.card)
+            ViewThatFits(in: .horizontal) {
+                profiles.fixedSize(horizontal: true, vertical: false)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    profiles.padding(.horizontal, 36)
                 }
+                .frame(height: 350)
             }
+            .focusSection()
             if !problem.isEmpty {
                 Text(problem).foregroundStyle(.red)
                 Button("Try again") { Task { await load() } }
             }
-            Button("Sign out") { Task { await cue.signOut() } }
-                .padding(.top, 40)
+            Button("Sign out") {
+                guard !busy else { return }
+                busy = true
+                Task { await cue.signOut(); busy = false }
+            }
+            .padding(.top, 40)
         }
+        .disabled(busy)
         .task { await load() }
         .alert("PIN for \(askingPin?.name ?? "")", isPresented: Binding(get: { askingPin != nil }, set: { if !$0 { askingPin = nil } })) {
             SecureField("PIN", text: $pin)
                 .keyboardType(.numberPad)
             Button("OK") {
-                if let p = askingPin { Task { await choose(p, pin: pin) } }
+                if let p = askingPin {
+                    let submitted = pin
+                    pin = ""
+                    Task { await choose(p, pin: submitted) }
+                }
             }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var profiles: some View {
+        HStack(spacing: 48) {
+            ForEach(list) { p in
+                Button {
+                    if p.hasPin {
+                        pin = ""
+                        askingPin = p
+                    } else {
+                        Task { await choose(p) }
+                    }
+                } label: {
+                    VStack(spacing: 16) {
+                        Circle()
+                            .fill(Color(hex: p.theme?.accent ?? "") ?? Self.avatarColor(p.avatar))
+                            .frame(width: 180, height: 180)
+                            .overlay(face(p))
+                        Text(p.name).font(.title3)
+                            .lineLimit(1).minimumScaleFactor(0.8).frame(width: 224)
+                    }
+                    .padding(20)
+                }
+                .buttonStyle(.card)
+            }
         }
     }
 
@@ -59,6 +81,7 @@ struct ProfilesView: View {
         problem = ""
         do {
             let all = try await cue.profiles()
+            guard !Task.isCancelled, cue.stage == .profiles else { return }
             list = all.profiles
             if all.liveTV == false {
                 problem = "Live TV isn't set up on this Cue yet: add your IPTV provider in Cue's settings."
@@ -68,15 +91,18 @@ struct ProfilesView: View {
                 await choose(only)
             }
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 
     private func choose(_ p: Profile, pin: String = "") async {
+        guard !busy, cue.stage == .profiles, !Task.isCancelled else { return }
+        busy = true
+        defer { busy = false }
         do {
             try await cue.choose(p, pin: pin)
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 

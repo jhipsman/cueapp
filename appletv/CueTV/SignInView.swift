@@ -36,6 +36,7 @@ private struct SignInScreen: View {
     @State private var username = ""
     @State private var password = ""
     @State private var busy = false
+    @State private var signingIn: Task<Void, Never>?
     @State private var problem = ""
     @State private var link: Cue.TVLink?
     @FocusState private var focus: Field?
@@ -62,6 +63,7 @@ private struct SignInScreen: View {
             .padding(.top, 52)
         }
         .onAppear { focus = .username }
+        .onDisappear { signingIn?.cancel() }
         // A new code whenever the server changes; this asks every couple of
         // seconds, and gets a new code when one runs out.
         .task(id: cue.server) { await waitForPhone() }
@@ -131,10 +133,15 @@ private struct SignInScreen: View {
             }
             HStack(spacing: 24) {
                 Button(busy ? "Signing in…" : "Sign in") {
-                    Task { await signIn() }
+                    guard !busy else { return }
+                    busy = true
+                    signingIn = Task { await signIn() }
                 }
                 .disabled(busy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-                Button("Change server", action: changeServer)
+                Button("Change server") {
+                    signingIn?.cancel()
+                    changeServer()
+                }
             }
             .padding(.top, 12)
         }
@@ -142,13 +149,12 @@ private struct SignInScreen: View {
     }
 
     private func signIn() async {
-        busy = true
         problem = ""
         defer { busy = false }
         do {
             try await cue.signIn(username: username.trimmingCharacters(in: .whitespaces), password: password)
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 
@@ -194,6 +200,7 @@ private struct ServerView: View {
     let done: () -> Void
     @State private var address = ""
     @State private var busy = false
+    @State private var connection: Task<Void, Never>?
     @State private var status = ""
     @State private var failed = false
 
@@ -212,12 +219,13 @@ private struct ServerView: View {
                 .keyboardType(.URL)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .onSubmit { Task { await connect() } }
+                .onSubmit(connect)
+                .disabled(busy)
                 .frame(width: 1120)
             HStack(spacing: 24) {
-                Button(busy ? "Connecting…" : "Connect") { Task { await connect() } }
+                Button(busy ? "Connecting…" : "Connect", action: connect)
                     .disabled(busy)
-                Button("Cancel", action: done)
+                Button("Cancel") { connection?.cancel(); done() }
             }
             .padding(.top, 40)
             if !status.isEmpty {
@@ -229,9 +237,11 @@ private struct ServerView: View {
         }
         .frame(maxWidth: 1400, alignment: .leading)
         .onAppear { address = cue.server }
+        .onDisappear { connection?.cancel() }
     }
 
-    private func connect() async {
+    private func connect() {
+        guard !busy else { return }
         let tidy = Cue.tidy(address)
         guard !tidy.isEmpty else {
             failed = true
@@ -241,13 +251,16 @@ private struct ServerView: View {
         busy = true
         failed = false
         status = "Connecting to \(tidy)…"
-        defer { busy = false }
-        do {
-            try await cue.useServer(address)
-            done()
-        } catch {
-            failed = true
-            status = error.localizedDescription
+        connection = Task { [address] in
+            defer { busy = false }
+            do {
+                try await cue.useServer(address)
+                done()
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+                status = error.localizedDescription
+            }
         }
     }
 }

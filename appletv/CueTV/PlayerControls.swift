@@ -14,6 +14,8 @@ struct PlayerControls: View {
     }
 
     @FocusState private var focus: Control?
+    @Namespace private var transportScope
+    @Environment(\.resetFocus) private var resetFocus
     @State private var visible = true
     @State private var panel: PlayerPanel?
     @State private var returnTo: Control = .play
@@ -37,8 +39,14 @@ struct PlayerControls: View {
         ZStack {
             if let panel {
                 PlayerMenus(panel: panel, playback: playback, player: player, done: dismissPanel)
+                    .onExitCommand(perform: dismissPanel)
             } else if visible {
-                transport.onAppear { focus = entry }
+                // Back inserts the transport again. A focus write while its
+                // buttons are still absent is lost on tvOS. Have the focus
+                // engine prefer the exact opener when laying out this scope.
+                transport
+                    .focusScope(transportScope)
+                    .onAppear { resetFocus(in: transportScope) }
             } else if showNext, let episode = playback.upNext {
                 nextCard(episode)
             } else if let prompt = clock.prompt(playback.skips) {
@@ -114,8 +122,8 @@ struct PlayerControls: View {
     private func show(_ control: Control = .play) {
         lastAction = .now
         entry = control
+        if visible && panel == nil { focus = control }
         visible = true
-        focus = control
     }
 
     private func toggle() {
@@ -162,9 +170,10 @@ struct PlayerControls: View {
     }
 
     private func dismissPanel() {
-        panel = nil
+        guard panel != nil else { return }
         resumeIfNeeded()
         show(returnTo)
+        panel = nil
     }
 
     private func scrub(_ direction: MoveCommandDirection) {
@@ -276,6 +285,7 @@ struct PlayerControls: View {
         .accessibilityLabel(label)
         .accessibilityIdentifier("player.\(control)")
         .focused($focus, equals: control)
+        .prefersDefaultFocus(entry == control, in: transportScope)
     }
 
     private var hint: String {
@@ -322,6 +332,7 @@ struct PlayerControls: View {
         }
         .buttonStyle(TransportSurface())
         .focused($focus, equals: .timeline)
+        .prefersDefaultFocus(entry == .timeline, in: transportScope)
         .accessibilityLabel("Playback position")
         .accessibilityValue(PlayerTimeline.time(selected))
         .accessibilityIdentifier("player.timeline")

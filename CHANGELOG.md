@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV focus.** Closing an audio, subtitle, speed or episode menu returns focus to its button. Long profile lists scroll horizontally. Cancelling a server change discards its pending connection, and the profile picker ignores duplicate selections.
 - **Apple TV controls.** The playback speed menu highlights the current speed. A pause or buffering delay resets the hide timer so the controls stay visible when playback resumes.
 - **Apple TV navigation.** Settings scrolls when a QR code or extra playback options need more room. Back returns to the selected section. A failed catalog request offers a retry, and changing the Top 10 filter clears the old results. Selecting a past or upcoming show in the guide explains its airtime. Channel logos now share a bounded image queue and stay separate across profile sessions.
 - **Apple TV live playback.** Shrinking a Multiview layout keeps the remaining channels playing. Leaving a tile cancels its pending tune and reconnect attempts. Multiview and recordings release streams in the background and keep the screensaver out of playback. Diagnostics now report when a stalled stream recovers.
