@@ -127,6 +127,14 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    private func holdBrowse(_ held: Bool) async throws {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8899/fixture/hold-browse")!)
+        request.httpMethod = held ? "PUT" : "DELETE"
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    @MainActor
     private func expectBrowseWaiting() {
         let button = app.buttons["rail.Browse"]
         let pending = NSPredicate { _, _ in
@@ -524,10 +532,11 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
-    func testMovePastLoadingBrowseAndScrollSettings() throws {
+    func testMovePastLoadingBrowseAndScrollSettings() async throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")
         #else
+        try await holdBrowse(true)
         launch(profile: "slow-menu")
         defer { app.terminate() }
         let remote = XCUIRemote.shared
@@ -536,6 +545,8 @@ final class RemoteTests: XCTestCase {
         remote.press(.select)
         expectBrowseWaiting()
         remote.press(.down)
+        expectFocus("rail.Profile")
+        try await holdBrowse(false)
         expectFocus("rail.Profile")
         remote.press(.right)
         expectFocus("settings.account")
@@ -571,10 +582,11 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
-    func testCancelBrowseThenEnterAndOpenSports() throws {
+    func testCancelBrowseThenEnterAndOpenSports() async throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")
         #else
+        try await holdBrowse(true)
         launch(profile: "slow-menu")
         defer { app.terminate() }
         let remote = XCUIRemote.shared
@@ -593,6 +605,8 @@ final class RemoteTests: XCTestCase {
                                       timeout: 3), .completed)
         XCTAssertEqual(app.state, .runningForeground)
         remote.press(.select)
+        expectBrowseWaiting()
+        try await holdBrowse(false)
         expectFocus("browse.top")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["top.heading"].waitForExistence(timeout: 6))

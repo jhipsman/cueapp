@@ -266,6 +266,14 @@ class Handler(BaseHTTPRequestHandler):
         p, q = u.path, parse_qs(u.query)
         m = self.command
         parts = p.strip("/").split("/")
+        if p == "/fixture/hold-browse" and m in ("PUT", "DELETE"):
+            # The simulator can be slower than a fixed delay. Only the
+            # slow-menu fixture waits, and only until the test releases it.
+            previous = self.server.browse_gate
+            self.server.browse_gate = Event() if m == "PUT" else None
+            if previous:
+                previous.set()
+            return self.send(200, {})
         if p == "/clock.mp4":
             return self.sample()
         if p.startswith("/api/play/tmdb/"):
@@ -327,7 +335,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/watch/browse":
             if self.headers.get("X-Cue-Profile") == "slow-menu":
                 # The remote can move away or cancel before Browse arrives.
-                sleep(4)
+                gate = self.server.browse_gate
+                if gate:
+                    gate.wait(45)
+                else:
+                    sleep(4)
             if self.headers.get("X-Cue-Profile") == "retry-menu":
                 self.server.fail_browse = not getattr(self.server, "fail_browse", False)
                 if self.server.fail_browse:
@@ -383,6 +395,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(port):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.resume_gates = {}
+    server.browse_gate = None
     return server
 
 

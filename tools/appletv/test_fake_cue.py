@@ -125,6 +125,17 @@ class ScreenshotServerTests(unittest.TestCase):
             paused.assert_called_once_with(4)
             self.get("/api/watch/browse").close()
             paused.assert_called_once_with(4)
+        hold = self.base + "/fixture/hold-browse"
+        urlopen(Request(hold, method="PUT"), timeout=5).close()
+        gate = self.server.browse_gate
+        with patch.object(gate, "wait", return_value=True) as waiting:
+            self.get("/api/watch/browse").close()
+            waiting.assert_not_called()
+            self.get("/api/watch/browse", "slow-menu").close()
+            waiting.assert_called_once_with(45)
+        urlopen(Request(hold, method="DELETE"), timeout=5).close()
+        self.assertTrue(gate.is_set())
+        self.assertIsNone(self.server.browse_gate)
 
     def test_browse_service_and_film_series(self):
         for service in self.get_json("/api/watch/browse")["services"]:

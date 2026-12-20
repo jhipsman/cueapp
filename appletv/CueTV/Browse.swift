@@ -107,7 +107,7 @@ private struct HomeShelves: View {
     let incomplete: Bool
     @Binding var history: ShelfHistory
     @State private var restore: ShelfPosition?
-    @State private var initialFocus = true
+    @Namespace private var shelfScope
     @State private var live: [Channel] = []
     @State private var settled: WatchCard?
     private var spot: WatchCard? { history.selection?.card(in: rows) }
@@ -154,10 +154,8 @@ private struct HomeShelves: View {
                     // swipe hasn't brought their artwork on screen yet.
                     VStack(alignment: .leading, spacing: 10) {
                         if let f = featured {
-                            FeaturedActions(card: f, browsingRow: spot != nil) {
-                                initialFocus = false
-                                select(nil)
-                            }
+                            FeaturedActions(card: f, browsingRow: spot != nil, scope: shelfScope,
+                                            onDown: enterFirstRow) { select(nil) }
                                 .id(f.id)
                         }
                         ForEach(shelves) { shelf in
@@ -173,7 +171,6 @@ private struct HomeShelves: View {
                                 }
                             }
                         }
-                        .disabled(initialFocus && featured != nil && spot == nil)
                         if catalog.problem != nil {
                             Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
                                 .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
@@ -185,16 +182,8 @@ private struct HomeShelves: View {
                 // Scrolled headings and captions must stay below the fixed banner.
                 .scrollClipDisabled(false)
                 .clipped()
+                .focusScope(shelfScope)
                 .traceFrame(.shelfViewport, when: enabled && nav.path.isEmpty)
-                .task(id: entry) {
-                    guard initialFocus, entry != nil else { return }
-                    // Focus usually arrives on Play in the first layout
-                    // pass. Never leave the rows waiting for it indefinitely.
-                    if featured != nil && spot == nil {
-                        do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-                    }
-                    if !Task.isCancelled { initialFocus = false }
-                }
                 .onChange(of: entry, initial: true) { _, request in
                     guard request != nil else { restore = nil; return }
                     // A different tab may have refreshed the shared catalog.
@@ -236,6 +225,14 @@ private struct HomeShelves: View {
             settled = spot
             setBackdrop((spot ?? featured)?.backdropUrl)
         }
+    }
+
+    // On the first layout pass a downward move can scroll the entire
+    // viewport instead of finding the first link. Use the same request
+    // as a menu return, leaving every row enabled from the start.
+    private func enterFirstRow() {
+        guard enabled, nav.path.isEmpty, let row = rows.first, let first = row.items.first else { return }
+        restore = ShelfPosition(row: row.id, item: history.remembered[row.id] ?? first.id)
     }
 
     private func select(_ position: ShelfPosition?) {
@@ -288,6 +285,8 @@ struct FeaturedActions: View {
     @Environment(\.pageEntry) private var entry
     let card: WatchCard
     let browsingRow: Bool
+    let scope: Namespace.ID
+    let onDown: () -> Void
     var onFocus: () -> Void
     @State private var handledEntry: UUID?
     @State private var info: WatchTitle?
@@ -303,7 +302,11 @@ struct FeaturedActions: View {
             }
             .buttonStyle(PillStyle(primary: true))
             .focused($focused, equals: 0)
+            .prefersDefaultFocus(!browsingRow, in: scope)
             .accessibilityIdentifier("featured.play.\(card.kind)")
+            .onMoveCommand { direction in
+                if direction == .down, focused == 0 { onDown() }
+            }
             Button {
                 guard !editingList else { return }
                 CueTrace.note(.listAction)
