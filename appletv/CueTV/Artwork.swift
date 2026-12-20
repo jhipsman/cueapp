@@ -291,7 +291,7 @@ struct PosterCard: View {
             .background(Look.panel)
             .traceFrame(.posterImage, when: focused)
         }
-        .buttonStyle(PosterLinkStyle(scale: wide ? 1.09 : 1.11, caption: caption(width: w)))
+        .buttonStyle(CaptionedCardStyle(scale: wide ? 1.09 : 1.11, caption: caption(width: w), poster: true))
         .accessibilityIdentifier(wide ? "poster.wide" : "poster.standard")
         .focused(focus, equals: card.id)
         .accessibilityLabel(Text(card.title + (card.episodeLine.isEmpty ? "" : ", " + card.episodeLine)))
@@ -376,9 +376,10 @@ struct PosterCard: View {
 }
 
 // Lift only the image, keeping caption space in the link's layout.
-private struct PosterLinkStyle<Caption: View>: ButtonStyle {
+struct CaptionedCardStyle<Caption: View>: ButtonStyle {
     let scale: CGFloat
     let caption: Caption
+    var poster = false
 
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -388,7 +389,7 @@ private struct PosterLinkStyle<Caption: View>: ButtonStyle {
         .contentShape(Rectangle())
         #if DEBUG
         .onChange(of: configuration.isPressed) { _, pressed in
-            if pressed { Task { @MainActor in CueTrace.note(.posterPressed) } }
+            if poster && pressed { Task { @MainActor in CueTrace.note(.posterPressed) } }
         }
         #endif
     }

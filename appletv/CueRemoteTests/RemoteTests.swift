@@ -65,6 +65,17 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    private func focusedLabel(_ id: String, line: UInt = #line) -> String {
+        let matches = app.descendants(matching: .any).matching(identifier: id)
+        let focused = NSPredicate { _, _ in matches.allElementsBoundByIndex.contains { $0.hasFocus } }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: matches)],
+                                      timeout: 8), .completed, "No focus in \(id)", line: line)
+        let control = matches.allElementsBoundByIndex.first { $0.hasFocus }
+        XCTAssertTrue(control?.isEnabled == true, line: line)
+        return control?.label ?? ""
+    }
+
+    @MainActor
     private func startFromHome() {
         if app.buttons["rail.Home"].hasFocus { XCUIRemote.shared.press(.select) }
         expectFocus("featured.play.movie")
@@ -323,6 +334,55 @@ final class RemoteTests: XCTestCase {
         poster("Reel 122", open: true)
         for _ in 0..<6 { remote.press(.up) }
         poster("Reel 09", open: true)
+        #endif
+    }
+
+    @MainActor
+    func testTitleRowsOpenEpisodesPeopleAndRelatedTitles() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch()
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        startFromHome()
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.select)
+        expectFocus("title.play")
+        remote.press(.down)
+        remote.press(.left)
+        expectFocus("title.season.1")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["episode.1.1"].waitForExistence(timeout: 8))
+        remote.press(.down)
+        expectFocus("episode.1.1")
+        remote.press(.right)
+        expectFocus("episode.1.2")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        remote.press(.playPause)
+        expectFocus("player.play")
+        XCTAssertEqual(app.staticTexts["player.episode"].label, "S1:E2 · Episode 2")
+        remote.press(.menu)
+        remote.press(.menu)
+        expectFocus("episode.1.2")
+        remote.press(.down)
+        let actor = focusedLabel("title.cast")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Known For"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["person.heading"].label, actor)
+        remote.press(.menu)
+        expectFocus("title.cast", label: actor)
+        remote.press(.down)
+        let related = focusedLabel("poster.standard")
+        remote.press(.select)
+        expectFocus("title.play")
+        XCTAssertTrue(app.staticTexts[related].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expectFocus("poster.standard", label: related)
+        remote.press(.menu)
+        expectFocus("poster.wide", label: "Paper Moons")
         #endif
     }
 

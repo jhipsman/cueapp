@@ -163,8 +163,9 @@ def sports():
 
 
 def person(pid):
-    return {"id": pid, "name": "Ana Reyes", "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
-            "biography": "Ana Reyes is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before her first film.",
+    name = {500: "Ana Reyes", 501: "Mark Hale", 502: "Li Chen"}.get(pid, "Ana Reyes")
+    return {"id": pid, "name": name, "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
+            "biography": f"{name} is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before the first film.",
             "credits": cards(12, 2)}
 
 

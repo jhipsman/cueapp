@@ -7,7 +7,6 @@ import SwiftUI
 @MainActor
 struct TitleView: View {
     @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: Nav
     let kind: String
     let tmdbId: Int
     @State private var title: WatchTitle?
@@ -41,15 +40,26 @@ struct TitleView: View {
                         if kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 seasonPicker(seasons)
-                                if !episodeProblem.isEmpty, let season {
-                                    HStack(spacing: 24) {
-                                        Text(episodeProblem).foregroundStyle(Look.dim)
-                                        Button("Try Again") { selectSeason(season.number) }
-                                            .buttonStyle(PillStyle())
+                                if let season {
+                                    // Keep Cast and More Like This stationary while
+                                    // the new season replaces the old one.
+                                    Group {
+                                        if !episodeProblem.isEmpty {
+                                            HStack(spacing: 24) {
+                                                Text(episodeProblem).foregroundStyle(Look.dim).lineLimit(3)
+                                                Button("Try Again") { selectSeason(season.number) }
+                                                    .buttonStyle(PillStyle())
+                                                    .accessibilityIdentifier("title.retryEpisodes")
+                                            }
+                                            .padding(.leading, Look.gutter)
+                                        } else if episodes.isEmpty {
+                                            LoadingMark(size: 54).padding(.leading, Look.gutter)
+                                        } else {
+                                            episodeRow(t, selection: season)
+                                        }
                                     }
-                                    .padding(.leading, Look.gutter)
-                                } else if let season {
-                                    episodeRow(t, selection: season)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(height: EpisodeCard.height + 50)
                                 }
                             }
                         }
@@ -203,8 +213,10 @@ struct TitleView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(seasons, id: \.number) { s in
-                    Button(s.name) { selectSeason(s.number) }
+                    Button(s.name.isEmpty ? "Season \(s.number)" : s.name) { selectSeason(s.number) }
                         .buttonStyle(ChoiceStyle(selected: season?.number == s.number, accent: cue.accentColor))
+                        .accessibilityIdentifier("title.season.\(s.number)")
+                        .accessibilityAddTraits(season?.number == s.number ? .isSelected : [])
                 }
                 // The whole season watched (or not) at once.
                 let aired = episodes.filter { $0.aired != false }
@@ -256,7 +268,7 @@ struct TitleView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 32) {
                     ForEach(people.prefix(15)) { p in
-                        CastCard(person: p) { nav.path.append(PersonRoute(id: p.id, name: p.name)) }
+                        CastCard(person: p)
                     }
                 }
                 .padding(.horizontal, Look.gutter)
@@ -318,7 +330,8 @@ struct TitleView: View {
         do {
             let list = try await cue.season(tmdbId, selection.number)
             guard current(selection) else { return }
-            withAnimation(.easeInOut(duration: 0.25)) { episodes = list.filter { $0.season == selection.number } }
+            episodes = list.filter { $0.season == selection.number }
+            if episodes.isEmpty { episodeProblem = "No episodes available for this season." }
         } catch {
             guard current(selection) else { return }
             episodeProblem = error.localizedDescription
@@ -376,91 +389,102 @@ struct RoundAction: View {
 // and its story underneath.
 @MainActor
 struct EpisodeCard: View {
+    static let height: CGFloat = 360
     @EnvironmentObject var cue: Cue
+    @Environment(\.accessibilityReduceMotion) private var still
     let episode: WatchEpisode
     let onPlay: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
         let e = episode
-        VStack(alignment: .leading, spacing: 6) {
-            Button(action: onPlay) {
-                ZStack(alignment: .bottomLeading) {
-                    Artwork(url: e.stillUrl, label: e.title)
-                        .frame(width: 448, height: 252)
-                        .clipped()
-                    if let p = e.progress, p > 0, e.finished != true {
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(cue.accentColor).frame(width: 416 * min(p, 1))
-                        }
-                        .frame(height: 6)
-                        .padding(.horizontal, 16).padding(.bottom, 12)
+        Button(action: onPlay) {
+            ZStack(alignment: .bottomLeading) {
+                Artwork(url: e.stillUrl, label: e.title)
+                    .frame(width: 448, height: 252)
+                    .clipped()
+                if let p = e.progress, p > 0, e.finished != true {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(cue.accentColor).frame(width: 416 * min(p, 1))
                     }
-                    if e.finished == true {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(.white, cue.accentColor)
-                            .padding(14)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    }
-                    if e.aired == false {
-                        Chip(text: "COMING SOON").padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    }
+                    .frame(height: 6)
+                    .padding(.horizontal, 16).padding(.bottom, 12)
                 }
-                .frame(width: 448, height: 252)
-                .background(Look.panel)
+                if e.finished == true {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.white, cue.accentColor)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
+                if e.aired == false {
+                    Chip(text: "COMING SOON").padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
-            .buttonStyle(LiftStyle(scale: 1.08))
-            .focused($focused)
-            Text("\(e.episode). \(e.title)")
-                .font(.system(size: 22, weight: .semibold)).lineLimit(1)
-                .padding(.top, 16)
-                .opacity(focused ? 1 : 0.8)
-                .offset(y: focused ? 12 : 0)
-            HStack(spacing: 12) {
-                if let r = e.runtime, r > 0 { Text(runtimeText(r)).foregroundStyle(Look.dim) }
-                if let o = e.overview { Text(o).foregroundStyle(Look.dim).lineLimit(2) }
-            }
-            .font(.system(size: 19))
-            .offset(y: focused ? 12 : 0)
+            .frame(width: 448, height: 252)
+            .background(Look.panel)
         }
-        .frame(width: 448, alignment: .leading)
-        .animation(Look.settle, value: focused)
+        .buttonStyle(CaptionedCardStyle(scale: 1.08, caption: caption))
+        .accessibilityIdentifier("episode.\(e.season).\(e.episode)")
+        .accessibilityLabel(Text("Season \(e.season), episode \(e.episode), \(e.title)"))
+        .accessibilityValue(e.aired == false ? "Coming soon" : e.finished == true ? "Watched" : "")
+        .focused($focused)
+    }
+
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(episode.episode). \(episode.title)")
+                .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                .opacity(focused ? 1 : 0.8)
+            HStack(spacing: 12) {
+                if let r = episode.runtime, r > 0 { Text(runtimeText(r)).lineLimit(1).fixedSize() }
+                if let o = episode.overview { Text(o).lineLimit(2) }
+            }
+            .foregroundStyle(Look.dim)
+            .font(.system(size: 19))
+        }
+        .padding(.top, 20)
+        .offset(y: focused && !still ? 10 : 0)
+        .frame(width: 448, height: Self.height - 252, alignment: .topLeading)
+        .animation(still ? nil : Look.settle, value: focused)
     }
 }
 
-// Someone in the cast: their photo (or initial), name and part. Opens their page.
+// One link owns both the face and the caption. Back returns to this actor.
 @MainActor
 struct CastCard: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     let person: Person
-    let onOpen: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(action: onOpen) {
-                ZStack {
-                    Color(white: 0.27)
-                    Text(String(person.name.prefix(1))).font(.system(size: 64, weight: .light)).foregroundStyle(.white.opacity(0.6))
-                    if let u = person.photo, !u.isEmpty {
-                        Artwork(url: u, quiet: true)
-                    }
-                }
-                .frame(width: 192, height: 232)
+        NavigationLink(value: PersonRoute(id: person.id, name: person.name)) {
+            ZStack {
+                Color(white: 0.27)
+                Text(String(person.name.prefix(1))).font(.system(size: 64, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                if let u = person.photo, !u.isEmpty { Artwork(url: u, quiet: true) }
             }
-            .buttonStyle(LiftStyle(scale: 1.08))
-            .focused($focused)
-            Text(person.name).font(.system(size: 22, weight: .medium)).lineLimit(1)
-                .padding(.top, 14)
+            .frame(width: 192, height: 232)
+        }
+        .buttonStyle(CaptionedCardStyle(scale: 1.08, caption: caption))
+        .accessibilityIdentifier("title.cast")
+        .accessibilityLabel(Text(person.name))
+        .accessibilityValue(person.character ?? "")
+        .focused($focused)
+    }
+
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(person.name).font(.system(size: 22, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                 .opacity(focused ? 1 : 0.8)
-                .offset(y: focused ? 12 : 0)
             if let c = person.character, !c.isEmpty {
                 Text(c).font(.system(size: 19)).foregroundStyle(Look.dim).lineLimit(1)
-                    .offset(y: focused ? 12 : 0)
             }
         }
-        .frame(width: 192, alignment: .leading)
-        .animation(Look.settle, value: focused)
+        .padding(.top, 18)
+        .offset(y: focused && !still ? 10 : 0)
+        .frame(width: 192, height: 84, alignment: .topLeading)
+        .animation(still ? nil : Look.settle, value: focused)
     }
 }

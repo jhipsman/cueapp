@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV title details.** Episode and cast captions stay with their buttons as you scroll. Switching seasons reserves space for the episodes so the rows below stay put.
 - **Apple TV title rows.** Each shelf remembers its last poster. A movie in two rows keeps the correct artwork and progress when new titles arrive. Continue Watching reserves room for episode captions so moving between a film and a show keeps the next row steady.
 - **Apple TV menus.** Previewing a page keeps the remote in the side menu. Select or Right opens the highlighted page, moving away cancels a pending selection, and Back cancels a slow handoff. In Settings, Right enters the first option and Left returns to the same section. Pinned scores leave room for the Search field.
 - **Apple TV overlays.** Live reminders appear below the player title, away from the playback controls and subtitles. Pinned scores and notices hide while the episode, track or speed menu is open.

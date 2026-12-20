@@ -187,6 +187,7 @@ struct PersonView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
                     VStack(alignment: .leading, spacing: 16) {
                         Text(page?.name ?? person.name).font(.system(size: 64, weight: .bold))
+                            .accessibilityIdentifier("person.heading")
                         Text(facts).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.75))
                         if let b = page?.biography, !b.isEmpty {
                             Text(b).font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))

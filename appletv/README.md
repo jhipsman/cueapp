@@ -142,6 +142,9 @@ between long and short rows, opens details, and returns through the rail.
 `refresh-shelves` holds the full catalog until Signal Fire opens. Back
 should return to the wide Continue Watching poster even though the same
 movie now also appears in Out now above it.
+The series walkthrough switches seasons, plays a specific episode,
+opens the actor currently highlighted, then opens a related title.
+Back must return to the same episode, actor or poster each time.
 On the Household development branch, the workflow also builds the CueTV
 scheme in Release for the simulator without signing. It checks the executable
 and compiled artwork and excludes viewer settings and the sample video.

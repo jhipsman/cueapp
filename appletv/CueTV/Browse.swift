@@ -19,6 +19,7 @@ struct BrowseStack<Content: View>: View {
                 .navigationDestination(for: WatchCard.self) { c in
                     TitleView(kind: c.kind, tmdbId: c.tmdbId)
                 }
+                .navigationDestination(for: PersonRoute.self) { PersonView(person: $0) }
         }
         .environmentObject(nav)
     }
