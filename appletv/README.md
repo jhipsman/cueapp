@@ -123,8 +123,10 @@ unavailable channel and returns to the same row. A Multiview test checks
 that two tiles load, only the focused player is unmuted, and Back returns
 to the guide. Player tests cover a failed start, Retry, the seek bar,
 preview cancellation, the embedded subtitle track, changing speed and Back. The
-series test resumes an episode, checks its title and controls, opens Episodes
-and moves to the next episode before returning to the original poster. The
+series test resumes an episode and checks that a pinned score and a long
+reminder stay clear of the title and timeline. It opens Episodes, checks
+that the overlays hide, then moves to the next episode before returning
+to the original poster. The
 90-second video with a visible clock and subtitle track lives only in
 tools/appletv. It is excluded from the app target.
 On the Household development branch, the workflow also builds the CueTV

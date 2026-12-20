@@ -67,7 +67,7 @@ struct PlayerScreen: View {
             } else if playback.player == nil {
                 LoadingMark()
             }
-            PinnedScoreView()
+            PlayerStatusOverlay()
         }
         .onAppear {
             cue.liveOpen += 1
@@ -94,7 +94,6 @@ struct PlayerScreen: View {
             pausedInBackground = false
             if phase == .active { playback.start(ch, cue: cue) } else { playback.stop() }
         }
-        .cueNotices()
     }
 }
 

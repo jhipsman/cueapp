@@ -77,6 +77,7 @@ struct PlayerControls: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 40).padding(.vertical, 24)
+        .overlay { PlayerStatusOverlay(menuOpen: panel != nil) }
         .onPlayPauseCommand {
             if panel != nil { dismissPanel() }
             else if preview != nil { finishScrub(commit: true) }

@@ -101,26 +101,29 @@ final class LiveReminders {
     }
 }
 
-// A note across the bottom of the screen for a few seconds (Fire TV's
-// toast): a reminder, or a channel being switched to.
+// While browsing, notices sit at the bottom. During playback leave the
+// transport and subtitles clear and keep the first line below the title.
 @MainActor
 struct NoticeBanner: ViewModifier {
     @EnvironmentObject var cue: Cue
+    let playing: Bool
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
+        content.overlay(alignment: playing ? .top : .bottom) {
             if let note = cue.notice {
                 HStack(spacing: 18) {
                     Image(systemName: "bell.fill").foregroundStyle(cue.accentColor)
                     Text(note).lineLimit(2)
+                        .accessibilityIdentifier(playing ? "player.notice" : "cue.notice")
                 }
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 36)
                 .padding(.vertical, 22)
                 .background(Color(rgb: 0x202228).opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .padding(.bottom, 70)
-                .transition(.opacity.combined(with: .offset(y: 30)))
+                .frame(maxWidth: playing ? 1120 : nil)
+                .padding(playing ? .top : .bottom, playing ? 164 : 70)
+                .transition(.opacity.combined(with: .offset(y: playing ? -30 : 30)))
                 .allowsHitTesting(false)
                 .id(note)
             }
@@ -130,5 +133,20 @@ struct NoticeBanner: ViewModifier {
 }
 
 extension View {
-    func cueNotices() -> some View { modifier(NoticeBanner()) }
+    func cueNotices(playing: Bool = false) -> some View { modifier(NoticeBanner(playing: playing)) }
+}
+
+// Leave the score subscribed while a menu is up, without drawing it
+// over the heading or Done button. Neither overlay should accept focus.
+struct PlayerStatusOverlay: View {
+    var menuOpen = false
+
+    var body: some View {
+        Color.clear
+            .overlay { PinnedScoreView(playing: true) }
+            .cueNotices(playing: true)
+            .opacity(menuOpen ? 0 : 1)
+            .accessibilityHidden(menuOpen)
+            .allowsHitTesting(false)
+    }
 }

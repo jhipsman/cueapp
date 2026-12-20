@@ -535,7 +535,7 @@ struct RecordingPlayer: View {
             cue.auxiliaryPlayers -= 1
             stop()
         }
-        .cueNotices()
+        .cueNotices(playing: true)
     }
 
     private func start() {

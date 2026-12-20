@@ -14,10 +14,19 @@ enum Shot {
 struct ShotScreen: View {
     let name: String
     @StateObject private var nav = Nav()
+    @EnvironmentObject private var cue: Cue
 
     var body: some View {
         if name == "home" {
             MainTabs()
+                #if targetEnvironment(simulator)
+                // Keep the synthetic notice up throughout the layout test,
+                // including a slow player launch on a cold simulator.
+                .onChange(of: cue.playing?.id) { _, id in
+                    guard UserDefaults.standard.bool(forKey: "playerNotice") else { return }
+                    cue.notice = id == nil ? nil : "Starting in a minute on Sports One · The championship game and the complete postgame show with interviews and highlights"
+                }
+                #endif
         } else {
             NavigationStack(path: $nav.path) {
                 content

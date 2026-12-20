@@ -644,7 +644,7 @@ struct VODPlayerScreen: View {
                     Text(playback.status).foregroundStyle(.secondary)
                 }
             }
-            PinnedScoreView()
+            if playback.nativeControls || playback.player == nil { PlayerStatusOverlay() }
         }
         .onAppear { if phase == .active { playback.start(cue: cue) } }
         .onChange(of: phase) { _, phase in
@@ -652,6 +652,5 @@ struct VODPlayerScreen: View {
             if phase == .active { playback.start(cue: cue) }
         }
         .onDisappear { playback.stop() }
-        .cueNotices()
     }
 }

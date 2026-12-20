@@ -368,6 +368,7 @@ private struct GameTile: View {
 // over), it unpins itself. Never takes the highlight.
 struct PinnedScoreView: View {
     static let key = "pinnedGame"
+    var playing = false
     @EnvironmentObject var cue: Cue
     @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var game: SportsGame?
@@ -378,11 +379,13 @@ struct PinnedScoreView: View {
                 HStack(spacing: 12) {
                     if g.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
                     Text(line(g)).font(.system(size: 22, weight: .bold)).monospacedDigit()
+                        .accessibilityIdentifier(playing ? "player.score" : "score.teams")
                     Text(g.when).font(.system(size: 20, weight: .medium)).opacity(0.7)
                 }
                 .lineLimit(1)
                 .padding(.horizontal, 22).padding(.vertical, 12)
                 .background(Color.black.opacity(0.82), in: Capsule())
+                .frame(maxWidth: 450, alignment: .trailing)
                 .padding(.top, 40).padding(.trailing, 60)
                 .transition(.opacity)
             }

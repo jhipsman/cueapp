@@ -7,10 +7,11 @@ final class RemoteTests: XCTestCase {
     @MainActor private lazy var app = XCUIApplication()
 
     @MainActor
-    private func launch(profile: String = "shots") {
+    private func launch(profile: String = "shots", overlays: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-server", "http://127.0.0.1:8899", "-profileToken", profile,
                                "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
+        if overlays { app.launchArguments += ["-pinnedGame", "nfl-1", "-playerNotice", "YES"] }
         app.launch()
         XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
     }
@@ -302,7 +303,7 @@ final class RemoteTests: XCTestCase {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The series is simulator-only.")
         #else
-        launch()
+        launch(overlays: true)
         defer { app.terminate() }
         let remote = XCUIRemote.shared
         startFromHome()
@@ -317,14 +318,24 @@ final class RemoteTests: XCTestCase {
         let episode = app.staticTexts["player.episode"]
         expectSeparate(app.staticTexts["player.title"], episode)
         XCTAssertEqual(episode.label, "S2:E4")
+        let score = app.staticTexts["player.score"]
+        let notice = app.staticTexts["player.notice"]
+        expectSeparate(app.staticTexts["player.title"], score)
+        expectSeparate(episode, notice)
+        expectSeparate(score, notice)
+        expectSeparate(notice, app.buttons["player.timeline"])
+        XCTAssertLessThan(notice.frame.maxY, app.buttons["player.timeline"].frame.minY)
         for control in ["rewind", "forward", "start", "episodes"] {
             remote.press(.right)
             expectFocus("player." + control)
         }
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 8))
+        XCTAssertFalse(notice.exists, "A reminder covered the episode menu")
+        XCTAssertFalse(score.exists, "A pinned score covered the episode menu")
         remote.press(.menu)
         expectFocus("player.episodes")
+        expectSeparate(score, notice)
         remote.press(.right)
         expectFocus("player.tracks")
         remote.press(.right)

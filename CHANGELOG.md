@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV overlays.** Live reminders appear below the player title, away from the playback controls and subtitles. Pinned scores and notices hide while the episode, track or speed menu is open.
 - **Apple TV screensaver.** Hiding release reminders also hides Out now suggestions while idle. Long episode captions leave room for the return prompt. Missing title and team logos fall back to text.
 - **Apple TV guide.** Channel lists and guide listings decode off the main thread so the remote stays responsive. Missing listings refresh while the guide is open. The banner follows programme changes, and a failed Favorites or hidden channel update keeps the existing order and shows a message.
 - **Apple TV focus.** Closing an audio, subtitle, speed or episode menu returns focus to its button. Retry takes focus after a failed stream or recording. Long profile lists scroll horizontally. Cancelling a server change discards its pending connection, and the profile picker ignores duplicate selections.
