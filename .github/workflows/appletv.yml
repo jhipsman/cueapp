@@ -134,7 +134,9 @@ jobs:
           retention-days: 14
 
       - name: Navigate with the Siri Remote in the simulator
-        timeout-minutes: 12
+        # The full suite also scrolls deep shelves, switches seasons and
+        # exercises delayed responses on a single, serial tvOS simulator.
+        timeout-minutes: 20
         shell: bash
         run: |
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
