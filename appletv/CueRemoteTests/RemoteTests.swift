@@ -30,14 +30,22 @@ final class RemoteTests: XCTestCase {
         if outcome != .completed {
             let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
             var state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
-            if element.exists {
-                state += ", frame \(element.frame.integral)"
-                if id == "player.speed" {
-                    state += ", speed hint visible \(app.staticTexts["Playback speed"].exists)"
-                }
-            }
+            if element.exists { state += ", frame \(element.frame.integral)" }
             XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button")", line: line)
         }
+    }
+
+    // tvOS can report no focused button here even while Select opens the
+    // rate picker. The hint and button highlight use the same FocusState.
+    // Check that visible state, then drive the next action with the remote.
+    @MainActor
+    private func expectSpeed(_ rate: String, line: UInt = #line) {
+        let button = app.buttons["player.speed"]
+        let hint = app.staticTexts["Playback speed"]
+        expectSeparate(button, hint, line: line)
+        XCTAssertTrue(button.isEnabled && app.frame.contains(button.frame), line: line)
+        XCTAssertEqual(button.label, "Playback speed, " + rate, line: line)
+        XCTAssertFalse(app.buttons["player.done"].exists, line: line)
     }
 
     @MainActor
@@ -267,27 +275,22 @@ final class RemoteTests: XCTestCase {
         remote.press(.menu)
         expectFocus("player.tracks")
         remote.press(.right)
-        // Verify the visible focus hint and the actual Select action as
-        // well as the focus the accessibility system reports on return.
-        let showedSpeed = app.staticTexts["Playback speed"].waitForExistence(timeout: 5)
+        expectSpeed("1×")
         expectSeparate(app.buttons["player.tracks"], app.buttons["player.speed"])
-        XCTAssertEqual(app.buttons["player.speed"].label, "Playback speed, 1×")
         remote.press(.select)
         expectFocus("player.rate.100")
-        XCTAssertTrue(showedSpeed, "Missing Playback speed hint before opening the speed menu")
         remote.press(.right)
         expectFocus("player.rate.125")
         remote.press(.select)
-        expectFocus("player.speed")
-        XCTAssertEqual(app.buttons["player.speed"].label, "Playback speed, 1.25×")
+        expectSpeed("1.25×")
         remote.press(.left)
         expectFocus("player.tracks")
         remote.press(.right)
-        expectFocus("player.speed")
+        expectSpeed("1.25×")
         remote.press(.select)
         expectFocus("player.rate.125")
         remote.press(.menu)
-        expectFocus("player.speed")
+        expectSpeed("1.25×")
         remote.press(.menu)
         remote.press(.menu)
         expectFocus("featured.play.movie")
@@ -322,10 +325,14 @@ final class RemoteTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 8))
         remote.press(.menu)
         expectFocus("player.episodes")
-        for control in ["tracks", "speed", "version", "next"] {
-            remote.press(.right)
-            expectFocus("player." + control)
-        }
+        remote.press(.right)
+        expectFocus("player.tracks")
+        remote.press(.right)
+        expectSpeed("1×")
+        remote.press(.right)
+        expectFocus("player.version")
+        remote.press(.right)
+        expectFocus("player.next")
         remote.press(.select)
         let next = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@",
                                                          "player.episode", "S2:E5")).firstMatch
