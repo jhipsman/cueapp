@@ -88,6 +88,25 @@ struct HomeTests {
         precondition(memory.selection == copy && memory.remembered.count == 1)
         memory.update(from: cleared.rows, to: [])
         precondition(memory.selection == nil && memory.remembered.isEmpty)
+        // In a long My List, each card must keep the same x position
+        // as the neighbours mounted around it change.
+        for count in [0, 1, 7, 24, 25, 26, 40, 1000] {
+            for index in 0..<max(count, 1) {
+                let range = ShelfPosition.window(around: index, count: count)
+                precondition(range.count == min(count, 25))
+                precondition(range.lowerBound >= 0 && range.upperBound <= count)
+                if count == 0 { continue }
+                for target in max(0, index - 8)...min(count - 1, index + 8) {
+                    precondition(range.contains(target))
+                }
+                for pitch in [256, 480] {
+                    let start = range.lowerBound * pitch
+                    let end = (count - range.upperBound) * pitch
+                    precondition(start + (index - range.lowerBound) * pitch == index * pitch)
+                    precondition(start + range.count * pitch + end == count * pitch)
+                }
+            }
+        }
         print("Shelf identity, duplicate titles, insertion, dismissal and removal passed")
         let legacy = try await HomeStream.read(lines(["{", "\"hero\":" + quiet + ",", "\"rows\":[" + row + "]", "}"]),
                                                streaming: false) { _ in preconditionFailure() }

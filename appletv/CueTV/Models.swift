@@ -180,6 +180,14 @@ struct ShelfPosition: Equatable {
     let row: String
     let item: String
 
+    static let windowSize = 25
+
+    static func window(around index: Int, count: Int) -> Range<Int> {
+        let size = min(count, windowSize)
+        let start = min(max(0, index - size / 2), count - size)
+        return start..<(start + size)
+    }
+
     func card(in rows: [WatchRow]) -> WatchCard? {
         rows.first { $0.id == row }?.items.first { $0.id == item }
     }
@@ -198,8 +206,8 @@ struct ShelfPosition: Equatable {
     }
 }
 
-// A lazy stack can discard an entire strip while scrolling. Keep a single
-// identifier per visible catalog row (never a view, focus object or image).
+// Keep a single identifier per visible catalog row (never a view,
+// focus object or image) even when a preview replaces the page.
 struct ShelfHistory {
     private(set) var selection: ShelfPosition?
     private(set) var remembered: [String: String] = [:]

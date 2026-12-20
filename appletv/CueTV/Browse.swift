@@ -107,12 +107,12 @@ private struct HomeShelves: View {
     let incomplete: Bool
     @Binding var history: ShelfHistory
     @State private var restore: ShelfPosition?
+    @State private var initialFocus = true
     @State private var live: [Channel] = []
     @State private var settled: WatchCard?
     private var spot: WatchCard? { history.selection?.card(in: rows) }
 
-    // A LazyVStack needs one stable child per element. In particular, the
-    // live row must not change identity when a new first shelf arrives.
+    // The live row must not change identity when a new first shelf arrives.
     private enum Shelf: Identifiable {
         case titles(WatchRow)
         case live
@@ -150,9 +150,14 @@ private struct HomeShelves: View {
             }
             ScrollViewReader { column in
                 ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 10) {
+                    // Keep adjacent rows in the focus tree even if a fast
+                    // swipe hasn't brought their artwork on screen yet.
+                    VStack(alignment: .leading, spacing: 10) {
                         if let f = featured {
-                            FeaturedActions(card: f, browsingRow: spot != nil) { select(nil) }
+                            FeaturedActions(card: f, browsingRow: spot != nil) {
+                                initialFocus = false
+                                select(nil)
+                            }
                                 .id(f.id)
                         }
                         ForEach(shelves) { shelf in
@@ -168,6 +173,7 @@ private struct HomeShelves: View {
                                 }
                             }
                         }
+                        .disabled(initialFocus && featured != nil && spot == nil)
                         if catalog.problem != nil {
                             Button("Retry Loading Titles") { catalog.refresh(cue, retry: true) }
                                 .buttonStyle(PillStyle()).padding(.leading, Look.gutter)
@@ -180,6 +186,15 @@ private struct HomeShelves: View {
                 .scrollClipDisabled(false)
                 .clipped()
                 .traceFrame(.shelfViewport, when: enabled && nav.path.isEmpty)
+                .task(id: entry) {
+                    guard initialFocus, entry != nil else { return }
+                    // Focus usually arrives on Play in the first layout
+                    // pass. Never leave the rows waiting for it indefinitely.
+                    if featured != nil && spot == nil {
+                        do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                    }
+                    if !Task.isCancelled { initialFocus = false }
+                }
                 .onChange(of: entry, initial: true) { _, request in
                     guard request != nil else { restore = nil; return }
                     // A different tab may have refreshed the shared catalog.

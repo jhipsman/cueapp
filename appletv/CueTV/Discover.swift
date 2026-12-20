@@ -35,7 +35,7 @@ struct TopTenView: View {
                     Text("No rankings available yet.").foregroundStyle(Look.dim)
                 } else if let page {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .bottom, spacing: 30) {
+                        HStack(alignment: .bottom, spacing: 30) {
                             ForEach(Array(page.items.prefix(10).enumerated()), id: \.element.id) { i, c in
                                 HStack(alignment: .bottom, spacing: -24) {
                                     Text("\(i + 1)")

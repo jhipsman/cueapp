@@ -42,7 +42,7 @@ final class RemoteTests: XCTestCase {
             // After cancelling a pending entry, XCTest can lose the focus
             // flag. Only the focused 448 × 212 tile lifts to 475 × 225.
             // The next press must still open Top 10 or reach the next row.
-            if id == "browse.top" || id == "browse.coming" {
+            if id == "browse.top" || id == "browse.coming" || id == "browse.retry" {
                 let frame = element.frame
                 return frame.width >= 473 && frame.height >= 223
             }
@@ -130,10 +130,12 @@ final class RemoteTests: XCTestCase {
     private func expectBrowseWaiting() {
         let button = app.buttons["rail.Browse"]
         let pending = NSPredicate { _, _ in
-            button.exists && button.hasFocus && button.value as? String == "Loading"
+            // A pending request belongs exclusively to the highlighted
+            // item of the open menu. Updating its value can hide hasFocus.
+            button.exists && button.isEnabled && button.frame.width > 300 && button.value as? String == "Loading"
         }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: pending, object: button)],
-                                      timeout: 3), .completed)
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: pending, object: button)], timeout: 3)
+        XCTAssertEqual(result, .completed, "Expected loading Browse, got \(button.value as? String ?? "no value") \(button.frame)")
     }
 
     @MainActor
@@ -340,7 +342,7 @@ final class RemoteTests: XCTestCase {
         poster("Reel 03", open: true)
         for _ in 0..<5 { remote.press(.down) }
         let last = focusedLabel("poster.standard")
-        XCTAssertTrue(["Reel 101", "Reel 102", "Reel 103", "Reel 104"].contains(last), "Missed last service row")
+        XCTAssertTrue(["Reel 101", "Reel 102", "Reel 103", "Reel 104"].contains(last), "Missed last service row, on \(last)")
         poster(last, open: true)
         for _ in 0..<5 { remote.press(.up) }
         poster("Reel 03")
@@ -626,9 +628,14 @@ final class RemoteTests: XCTestCase {
         remote.press(.select)
         let retry = app.buttons["browse.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        expectFocus("browse.retry")
         XCTAssertTrue(retry.isEnabled && app.frame.contains(retry.frame))
         // Only a working Select on Try Again can expose the first tile.
         remote.press(.select)
+        expectFocus("browse.top")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["top.heading"].waitForExistence(timeout: 6))
+        remote.press(.menu)
         expectFocus("browse.top")
         remote.press(.menu)
         expectFocus("rail.Browse")

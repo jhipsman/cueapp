@@ -49,6 +49,7 @@ enum BrowseTarget: Hashable {
 @MainActor
 struct CollectionsView: View {
     @EnvironmentObject var cue: Cue
+    @EnvironmentObject var nav: Nav
     @Environment(\.pageReady) private var pageReady
     @State private var home: BrowseHomeData?
     @State private var problem = ""
@@ -57,17 +58,12 @@ struct CollectionsView: View {
 
     var body: some View {
         Group {
-            if let home {
+            if home != nil || !problem.isEmpty {
+                let home = self.home ?? BrowseHomeData(services: [], collections: [], franchises: [])
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 50) {
                         shelf("Discover") {
-                            NavigationLink(value: BrowseTarget.topTen) {
-                                DiscoverTile(title: "Top 10", blurb: "What everyone's watching today.", icon: "chart.bar.fill",
-                                             colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
-                            }
-                            .buttonStyle(LiftStyle(scale: 1.06))
-                            .accessibilityIdentifier("browse.top")
-                            .entryControl()
+                            firstTile
                             NavigationLink(value: BrowseTarget.comingSoon) {
                                 DiscoverTile(title: "Coming Soon", blurb: "Upcoming films and release dates.", icon: "calendar",
                                              colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
@@ -130,20 +126,6 @@ struct CollectionsView: View {
                     .padding(.vertical, 40)
                 }
                 .onAppear { pageReady() }
-            } else if !problem.isEmpty {
-                VStack(spacing: 28) {
-                    Text(problem).foregroundStyle(.secondary)
-                    // Keep the focused button mounted during a retry. A
-                    // spinner by itself sends the remote back to the menu.
-                    Button(loading ? "Trying…" : "Try Again") {
-                        if !loading { retry += 1 }
-                    }
-                        .buttonStyle(PillStyle(primary: true))
-                        .accessibilityIdentifier("browse.retry")
-                        .entryControl()
-                        .onAppear { pageReady() }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -170,6 +152,24 @@ struct CollectionsView: View {
                 if !Task.isCancelled { problem = error.localizedDescription }
             }
         }
+    }
+
+    // Replace the contents of the retry tile, never the focused button.
+    // Otherwise removing Retry before Top 10 mounts sends focus to the rail.
+    private var firstTile: some View {
+        let ready = home != nil
+        return Button {
+            if ready { nav.path.append(BrowseTarget.topTen) }
+            else if !loading { retry += 1 }
+        } label: {
+            DiscoverTile(title: ready ? "Top 10" : (loading ? "Trying…" : "Try Again"),
+                         blurb: ready ? "What everyone's watching today." : problem,
+                         icon: ready ? "chart.bar.fill" : "arrow.clockwise",
+                         colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
+        }
+        .buttonStyle(LiftStyle(scale: 1.06))
+        .accessibilityIdentifier(ready ? "browse.top" : "browse.retry")
+        .entryControl()
     }
 
     @ViewBuilder
@@ -214,7 +214,7 @@ struct ServiceBrowseView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 30) {
                 Text(service.name).font(.system(size: 56, weight: .bold)).padding(.leading, Look.gutter + 4).padding(.top, 30)
                 if let page, page.rows.allSatisfy({ $0.items.isEmpty }) {
                     Text("No titles available yet.").foregroundStyle(Look.dim).padding(.leading, Look.gutter)

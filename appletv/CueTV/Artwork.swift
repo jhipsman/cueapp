@@ -228,6 +228,24 @@ struct Artwork: View {
     }
 }
 
+// Let tvOS find the next link before it scrolls. Only artwork near the
+// screen should compete for the four download slots and decoded cache.
+@MainActor
+private struct PosterArtwork: View {
+    let url: String?
+    @State private var nearby = false
+
+    var body: some View {
+        let area = UIScreen.main.bounds.insetBy(dx: -512, dy: -460)
+        Artwork(url: nearby ? url : nil, card: true)
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.frame(in: .global).intersects(area)
+            } action: { visible in
+                nearby = visible
+            }
+    }
+}
+
 // A card as on Fire TV: the poster (or, wide, Continue Watching's picture)
 // with rounded corners, lifting with a thin white edge when the highlight
 // is on it; its name underneath, brightening and stepping down with it.
@@ -258,7 +276,7 @@ struct PosterCard: View {
         // Select opens the destination and a long press retains the menu.
         NavigationLink(value: card) {
             ZStack(alignment: .bottomLeading) {
-                Artwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl, card: true)
+                PosterArtwork(url: wide ? (card.backdropUrl ?? card.posterUrl) : card.posterUrl)
                     .frame(width: w, height: h)
                     .clipped()
                 if wide {
@@ -411,7 +429,19 @@ struct CardRow: View {
     @FocusState private var focused: String?
     @State private var last: String?
 
+    private var range: Range<Int> {
+        // A personal list may contain hundreds of movies. Keep more than
+        // a screen of focus targets on both sides without constructing
+        // every link. VoiceOver can traverse the entire accessibility tree.
+        guard !voiceOver, items.count > ShelfPosition.windowSize else { return items.indices }
+        let target = restore ?? focused ?? last ?? remembered
+        let index = items.firstIndex { $0.id == target } ?? 0
+        return ShelfPosition.window(around: index, count: items.count)
+    }
+
     var body: some View {
+        let range = self.range
+        let step: CGFloat = wide ? 480 : 256
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 28, weight: .semibold))
@@ -419,27 +449,17 @@ struct CardRow: View {
                 .padding(.leading, Look.gutter + 4)
             ScrollViewReader { strip in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 32) {
-                        ForEach(items) { c in
+                    // LazyHStack can stop the focus engine at the last
+                    // visible poster. Keep neighbouring native links alive.
+                    HStack(alignment: .top, spacing: 32) {
+                        ForEach(items[range]) { c in
                             PosterCard(card: c, wide: wide, removable: removable,
                                        releaseReminder: releaseReminder, rowFocus: $focused)
                                 .id(c.id)
-                                .onMoveCommand { direction in
-                                    // The next poster can be just beyond the
-                                    // lazy strip. Help only if native focus
-                                    // hasn't already taken this exact step.
-                                    guard !voiceOver, focused == c.id,
-                                          direction == .left || direction == .right,
-                                          let current = items.firstIndex(where: { $0.id == c.id }) else { return }
-                                    let index = current + (direction == .right ? 1 : -1)
-                                    guard items.indices.contains(index) else { return }
-                                    let next = items[index].id
-                                    strip.scrollTo(next)
-                                    focused = next
-                                }
                         }
                     }
-                    .padding(.horizontal, Look.gutter)
+                    .padding(.leading, Look.gutter + CGFloat(range.lowerBound) * step)
+                    .padding(.trailing, Look.gutter + CGFloat(items.count - range.upperBound) * step)
                     .padding(.top, 24)
                     .padding(.bottom, 28)
                 }
@@ -459,6 +479,11 @@ struct CardRow: View {
                     onFocus?(next)
                 }
                 .task(id: restore) {
+                    // A newly created tab may remember a position far
+                    // into My List even if a different row has focus.
+                    if restore == nil, last == nil, let remembered, items.count > ShelfPosition.windowSize {
+                        strip.scrollTo(remembered, anchor: .center)
+                    }
                     guard let restore, items.contains(where: { $0.id == restore }) else { return }
                     if focused == restore { onFocus?(restore); return }
                     strip.scrollTo(restore)
