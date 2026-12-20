@@ -62,6 +62,7 @@ final class Cue: ObservableObject {
 
     static let userAgent = "CueAppleTV/1"
     private let defaults = UserDefaults.standard
+    private let replies = ReplyDecoder()
 
     init() {
         let saved = UserDefaults.standard
@@ -269,7 +270,7 @@ final class Cue: ObservableObject {
         return try await get("/api/watch/home")
     }
 
-    func homeUpdates(preview: @MainActor (WatchHome) -> Void) async throws -> WatchHome {
+    func homeUpdates(preview: @MainActor @Sendable (WatchHome) -> Void) async throws -> WatchHome {
         let identity = sessionID
         let path = "/api/watch/home?progressive=1"
         let req = try request("GET", path, body: nil)
@@ -533,7 +534,7 @@ final class Cue: ObservableObject {
         s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s
     }
 
-    func get<T: Decodable>(_ path: String) async throws -> T { try await send("GET", path, body: nil) }
+    func get<T: Decodable & Sendable>(_ path: String) async throws -> T { try await send("GET", path, body: nil) }
 
     private func request(_ method: String, _ path: String, body: [String: Any]?) throws -> URLRequest {
         guard let u = url(path) else { throw CueError(message: "That server address doesn't look right.") }
@@ -564,7 +565,7 @@ final class Cue: ObservableObject {
         throw CueError(message: msg ?? "Cue answered \(code).", code: code)
     }
 
-    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+    func send<T: Decodable & Sendable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
         try Task.checkCancellation()
         let identity = sessionID
         let req = try request(method, path, body: body)
@@ -573,7 +574,7 @@ final class Cue: ObservableObject {
         do {
             (data, resp) = try await URLSession.shared.data(for: req)
         } catch {
-            try Task.checkCancellation()
+            guard !Task.isCancelled, identity == sessionID else { throw CancellationError() }
             throw CueError(message: "Couldn't reach Cue at \(server).")
         }
         guard identity == sessionID else { throw CancellationError() }
@@ -581,11 +582,12 @@ final class Cue: ObservableObject {
         if T.self == Empty?.self || data.isEmpty || data == Data("null".utf8) {
             if let none = Empty?.none as? T { return none }
         }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw CueError(message: "Couldn't read Cue's answer.")
-        }
+        let decoded = await replies.read(T.self, from: data)
+        // The user may have left this screen or switched profiles while
+        // the response was waiting its turn to decode.
+        guard !Task.isCancelled, identity == sessionID else { throw CancellationError() }
+        guard let decoded else { throw CueError(message: "Couldn't read Cue's answer.") }
+        return decoded
     }
 }
 

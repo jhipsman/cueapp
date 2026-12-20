@@ -94,7 +94,18 @@ struct HomeTests {
             #"{"id":"\#(id)","name":"Test","num":\#(id),"category":"sport","hidden":\#(id == 3),"favPos":\#([0,2,1,4,0][id-1]),"favorite":\#(id != 5),"now":{"start":"2026-01-01T01:00:00Z","stop":"2026-01-01T02:00:00Z","title":"Live"}}"#
         }
         let live = #"{"configured":true,"channels":[\#(channels.joined(separator: ","))]}"#
-        let listing = try JSONDecoder().decode(LiveChannels.self, from: Data(live.utf8))
+        let replies = ReplyDecoder()
+        guard let listing = await replies.read(LiveChannels.self, from: Data(live.utf8)) else {
+            preconditionFailure("The background decoder rejected a valid channel listing")
+        }
+        let malformed = await replies.read(LiveChannels.self, from: Data("{}".utf8))
+        precondition(malformed == nil)
+        let abandoned = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await replies.read(LiveChannels.self, from: Data(live.utf8))
+        }
+        let interrupted = await abandoned.value
+        precondition(interrupted == nil)
         precondition(listing.onNow.map(\.num) == [2, 4, 1])
         var reordered = listing.channels!
         reordered.applyFavoriteOrder(["4", "2", "1"])
@@ -109,6 +120,11 @@ struct HomeTests {
 }
 
 private func checkGuide(channel: Channel, first: Programme) throws {
+    let reference = first.startDate!
+    precondition(Programme.date("2025-12-31T20:00:00-05:00") == reference)
+    precondition(Programme.date("2026-01-01T06:30:00.500+05:30") == reference.addingTimeInterval(0.5))
+    precondition(Programme.date("2026-01-01T01:00:00.125000000Z") == reference.addingTimeInterval(0.125))
+    precondition(Programme.date("not a time") == nil)
     let decoder = JSONDecoder()
     let partial = #"{"guideLoading":true,"programmes":{"2":[{"title":"New show","start":"2026-01-01T02:00:00Z","stop":"2026-01-01T03:00:00Z"}]}}"#
     var load = GuideRefresh(listings: ["1": [first], "2": [first], "3": [first]])

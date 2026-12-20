@@ -12,9 +12,9 @@ A native Apple TV app for your Cue server, in the look of Apple's own TV apps:
   light when focused.
 - **A title's page**: the artwork big, Play or Resume, My List, a show's
   seasons and episodes, More Like This.
-- **Live TV**: a programme guide with channel tiles, shows across a timeline,
-  a line at now and LIVE on what's on; press and hold a channel for
-  Favorites. The guide retries pending or failed listings every 30 seconds
+- **Live TV** shows what’s on now and coming up in the programme guide.
+  Press and hold a channel for Favorites. The guide decodes listings in
+  the background and retries pending or failed requests every 30 seconds
   while open. Changes to Favorites and hidden channels appear after Cue
   saves them. If a change fails, the previous order stays in place.
   Select a past or upcoming programme to check its airtime. Multiview

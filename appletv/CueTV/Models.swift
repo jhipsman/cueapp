@@ -67,12 +67,10 @@ struct Programme: Decodable, Hashable {
         return nil
     }
 
-    private static let plain = ISO8601DateFormatter()
-    private static let fractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    // A single guide can contain thousands of timestamps. These immutable
+    // strategies are also safe to share with the background reply decoder.
+    private static let plain = Date.ISO8601FormatStyle()
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     static let clock: DateFormatter = {
         let f = DateFormatter()
         f.timeStyle = .short
@@ -80,7 +78,7 @@ struct Programme: Decodable, Hashable {
         return f
     }()
 
-    static func date(_ s: String) -> Date? { plain.date(from: s) ?? fractional.date(from: s) }
+    static func date(_ s: String) -> Date? { (try? plain.parse(s)) ?? (try? fractional.parse(s)) }
 }
 
 struct Channel: Decodable, Identifiable, Hashable {

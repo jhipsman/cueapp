@@ -1,5 +1,16 @@
 import Foundation
 
+// Ordinary single-document replies include the complete channel list and
+// batches of guide listings. Decode one at a time away from the focus engine.
+actor ReplyDecoder {
+    private let decoder = JSONDecoder()
+
+    func read<T: Decodable & Sendable>(_ type: T.Type, from data: Data) -> T? {
+        guard !Task.isCancelled else { return nil }
+        return try? decoder.decode(type, from: data)
+    }
+}
+
 // This runs away from the main actor. URLSession's lines buffer incomplete
 // UTF-8 across network packets. A legacy server may return multi-line JSON.
 enum HomeStream {
@@ -9,7 +20,7 @@ enum HomeStream {
     }
 
     static func read<Lines: AsyncSequence>(_ lines: Lines, streaming: Bool,
-                                           preview: @MainActor (WatchHome) -> Void) async throws -> WatchHome
+                                           preview: @MainActor @Sendable (WatchHome) -> Void) async throws -> WatchHome
         where Lines.Element == String {
         let decoder = JSONDecoder()
         var document = Data()
