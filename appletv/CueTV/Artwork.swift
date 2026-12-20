@@ -355,7 +355,8 @@ struct PosterCard: View {
         }
         // A film and an episode can share a lazy horizontal row. Reserve
         // the episode line so the next shelf never jumps under the remote.
-        .frame(width: w, height: wide ? 82 : 52, alignment: .topLeading)
+        // Include the focused caption offset in the link's scroll bounds.
+        .frame(width: w, height: wide ? 94 : 64, alignment: .topLeading)
     }
 
     private var badges: some View {
@@ -423,11 +424,24 @@ struct CardRow: View {
                             PosterCard(card: c, wide: wide, removable: removable,
                                        releaseReminder: releaseReminder, rowFocus: $focused)
                                 .id(c.id)
+                                .onMoveCommand { direction in
+                                    // The next poster can be just beyond the
+                                    // lazy strip. Help only if native focus
+                                    // hasn't already taken this exact step.
+                                    guard !voiceOver, focused == c.id,
+                                          direction == .left || direction == .right,
+                                          let current = items.firstIndex(where: { $0.id == c.id }) else { return }
+                                    let index = current + (direction == .right ? 1 : -1)
+                                    guard items.indices.contains(index) else { return }
+                                    let next = items[index].id
+                                    strip.scrollTo(next)
+                                    focused = next
+                                }
                         }
                     }
                     .padding(.horizontal, Look.gutter)
                     .padding(.top, 24)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 28)
                 }
                 .scrollClipDisabled()
                 .onChange(of: focused) { previous, next in

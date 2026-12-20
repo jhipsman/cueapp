@@ -26,6 +26,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 NAMES = ["Night Harbor", "Paper Moons", "Signal Fire", "Glass Rivers", "Northbound", "Copper Sky",
          "Quiet Hours", "Last Light", "Marigold", "Orbit", "Dispatch", "The Valley"]
 STORY = "A story told over one long summer in a small coastal town."
+CAST = [("Ana Reyes", "Captain Rhee"), ("Tom Hale", "Jonah"), ("Mira Osei", "Dr. Lane"), ("Sam Ortiz", "The Keeper")]
 
 
 def card(i, kind=None):
@@ -61,8 +62,7 @@ def title(kind, tmdb):
         "logoUrl": "", "genres": ["Drama"], "runtime": 112, "tagline": "Some tides bring things back.",
         "certification": "TV-14", "more": cards(8, 3), "thumb": "up", "inList": True,
         "directors": ["Ana Reyes"],
-        "people": [{"id": 500 + i, "name": n, "character": c} for i, (n, c) in enumerate(
-            [("Ana Reyes", "Captain Rhee"), ("Tom Hale", "Jonah"), ("Mira Osei", "Dr. Lane"), ("Sam Ortiz", "The Keeper")])]}
+        "people": [{"id": 500 + i, "name": n, "character": c} for i, (n, c) in enumerate(CAST)]}
     if kind == "tv":
         t |= {"seasons": [{"number": 1, "name": "Season 1", "episodes": 6}, {"number": 2, "name": "Season 2", "episodes": 6}],
               "resumeSeason": 2, "resumeEpisode": 4}
@@ -163,7 +163,7 @@ def sports():
 
 
 def person(pid):
-    name = {500: "Ana Reyes", 501: "Mark Hale", 502: "Li Chen"}.get(pid, "Ana Reyes")
+    name = CAST[pid - 500][0] if 500 <= pid < 500 + len(CAST) else "Guest"
     return {"id": pid, "name": name, "knownFor": "Acting", "born": "1981-04-02", "birthplace": "Seville, Spain",
             "biography": f"{name} is an actor known for quiet, watchful parts in coastal dramas, and for a long run on stage before the first film.",
             "credits": cards(12, 2)}

@@ -38,13 +38,23 @@ struct HomeView: View {
     @Environment(\.pageReady) private var pageReady
     let only: String?
     @Binding var history: ShelfHistory
+    @State private var resumeReady = false
 
     var body: some View {
         Group {
             if let home = catalog.home {
                 let rows = home.visibleRows(only: only, showReleases: showReleases)
                 let featured = home.featured(only: only, in: rows)
-                if !rows.isEmpty || featured != nil {
+                if featured == nil && !rows.isEmpty && home.partial == true && catalog.problem == nil && !resumeReady {
+                    // Continue Watching can arrive just before the hero.
+                    // Don't give a poster initial focus and then insert the
+                    // Play buttons above it. On a slow feed make the row
+                    // usable on its own and respect any subsequent move.
+                    loading.task {
+                        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                        if !Task.isCancelled { resumeReady = true }
+                    }
+                } else if !rows.isEmpty || featured != nil {
                     HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true,
                                 history: $history)
                         .onAppear { pageReady() }
@@ -185,10 +195,14 @@ private struct HomeShelves: View {
                 .onChange(of: shelves.map(\.id)) { old, new in
                     guard enabled, nav.path.isEmpty, let target = history.selection else { return }
                     let key = Shelf.ID.titles(target.row)
-                    if old.firstIndex(of: key) != new.firstIndex(of: key) { column.scrollTo(key) }
+                    if old.firstIndex(of: key) != new.firstIndex(of: key) { column.scrollTo(key, anchor: .center) }
+                }
+                .onChange(of: featured != nil) { _, _ in
+                    guard enabled, nav.path.isEmpty, let target = history.selection else { return }
+                    column.scrollTo(Shelf.ID.titles(target.row), anchor: .center)
                 }
                 .onChange(of: restore) { _, target in
-                    if let target { column.scrollTo(Shelf.ID.titles(target.row)) }
+                    if let target { column.scrollTo(Shelf.ID.titles(target.row), anchor: .center) }
                 }
             }
         }

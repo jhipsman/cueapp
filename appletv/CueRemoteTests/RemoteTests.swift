@@ -34,14 +34,28 @@ final class RemoteTests: XCTestCase {
         } else {
             element = app.buttons[id].firstMatch
         }
-        let focused = NSPredicate { _, _ in element.exists && element.hasFocus }
+        let focused = NSPredicate { _, _ in
+            guard element.exists && element.isEnabled else { return false }
+            if element.hasFocus { return true }
+            // After cancelling a pending entry, XCTest can lose the focus
+            // flag. Only the focused 448 × 212 tile lifts to 475 × 225.
+            // The next press must still open Top 10 or reach the next row.
+            if id == "browse.top" || id == "browse.coming" {
+                let frame = element.frame
+                return frame.width >= 473 && frame.height >= 223
+            }
+            return false
+        }
         let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
         if outcome != .completed {
             let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
             var state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
             if element.exists { state += ", frame \(element.frame.integral)" }
             let context = app.buttons.allElementsBoundByIndex.prefix(6).map(\.identifier).joined(separator: " ")
-            XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button") in \(app.state) [\(context)]", line: line)
+            let expected = label.map { " " + $0 } ?? ""
+            let name = actual?.label ?? ""
+            let reel = name.hasPrefix("Reel ") ? " \(name)" : ""
+            XCTFail("Expected \(id)\(expected) (\(state)), found \(actual?.identifier ?? "no button")\(reel) in \(app.state) [\(context)]", line: line)
         }
     }
 

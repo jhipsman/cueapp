@@ -127,6 +127,9 @@ class ScreenshotServerTests(unittest.TestCase):
         episode = self.get_json("/api/watch/home")["rows"][0]["items"][0]
         path = f"/api/watch/tv/{episode['tmdbId']}"
         self.assertEqual(self.get_json(path)["title"], episode["title"])
+        for actor in self.get_json(path)["people"]:
+            person = self.get_json(f"/api/watch/person/{actor['id']}")
+            self.assertEqual(person["name"], actor["name"])
         season = self.get_json(f"{path}/season/{episode['season']}")
         self.assertIn(episode["episode"], [item["episode"] for item in season])
         for field, size in (("posterUrl", (300, 450)), ("backdropUrl", (640, 360))):
