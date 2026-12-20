@@ -17,10 +17,41 @@ enum CueEvent: String {
     case up, down, left, right, select, menu, focus, rail, content, pick, enter
     case search, home, movies, shows, live, sports, browse, profile, push, back
     case askFocus, askOpen, settingsEnter, playing, stalled, failed, gap, beat, paused
-    case wideFocus, posterFocus, posterPressed, titleOpen, titleReady, titleError, posterOverlap, posterClipped
+    case wideFocus, posterFocus, posterPressed, titleOpen, titleReady, titleError, posterOverlap, posterClipped, ignoredPoster
     case playFocus, listFocus, infoFocus, channelFocus, playAction, listAction, infoAction, channelAction
     case searchOverlap, settingsOverlap, ignoredSelect, bannerOverlap, liveOverlap, titleOverlap, askOverlap, narrow, blocked
 }
+
+#if DEBUG || FRAME_TEST
+// A single missed click after scrolling can leave the highlight in place.
+// Only monitor known targets. Settings toggles act in place and a long
+// press can open a context menu instead of a title.
+struct SelectionCheck {
+    private var onRail = false
+    private var pending: (since: TimeInterval, issue: CueEvent)?
+
+    mutating func record(_ event: CueEvent, now: TimeInterval, posterVisible: Bool = false) {
+        switch event {
+        case .rail: onRail = true; pending = nil
+        case .content, .push, .back, .paused, .playing, .titleOpen:
+            onRail = false
+            pending = nil
+        case .pick, .enter, .focus, .posterPressed, .menu, .wideFocus, .posterFocus:
+            pending = nil
+        case .select where onRail: pending = (now, .ignoredSelect)
+        case .select where posterVisible: pending = (now, .ignoredPoster)
+        default: break
+        }
+    }
+
+    mutating func warning(now: TimeInterval, posterVisible: Bool) -> CueEvent? {
+        guard let request = pending, now - request.since > 1 else { return nil }
+        pending = nil
+        if request.issue == .ignoredPoster && !posterVisible { return nil }
+        return request.issue
+    }
+}
+#endif
 
 enum CueRegion: Int {
     case banner, facts, synopsis, liveTitle, liveTime, liveDetail
@@ -106,15 +137,8 @@ enum CueTrace {
     static func note(_ event: CueEvent) {
         #if DEBUG
         guard enabled, active, queue.count < 80 else { return }
-        // A rail click should dispatch a pick or transfer focus. Don't use
-        // this heuristic on content buttons that toggle a value in place.
-        switch event {
-        case .rail: onRail = true; selection = nil
-        case .content, .push, .paused: onRail = false; selection = nil
-        case .pick, .focus: selection = nil
-        case .select where onRail: selection = ProcessInfo.processInfo.systemUptime
-        default: break
-        }
+        let posterVisible = event == .select && visibleFrames()[.posterImage] != nil
+        selection.record(event, now: ProcessInfo.processInfo.systemUptime, posterVisible: posterVisible)
         queue.append(event)
         #endif
     }
@@ -154,8 +178,7 @@ enum CueTrace {
     static var measuring: Bool { enabled }
     #endif
     static let boxes = NSHashTable<UIView>.weakObjects()
-    private static var onRail = false
-    private static var selection: TimeInterval?
+    private static var selection = SelectionCheck()
     private static var active = false
     private static var currentPage: CueEvent = .home
     private static var queue: [CueEvent] = []
@@ -193,12 +216,12 @@ enum CueTrace {
         while !Task.isCancelled {
             let now = ProcessInfo.processInfo.systemUptime
             if now - previous > 0.65 { note(.gap) }
-            if let pressed = selection, now - pressed > 1 {
-                selection = nil
-                note(.ignoredSelect)
+            let frames = visibleFrames()
+            if let warning = selection.warning(now: now, posterVisible: frames[.posterImage] != nil) {
+                note(warning)
             }
             previous = now
-            let issues = CueRegion.detect(visibleFrames())
+            let issues = CueRegion.detect(frames)
             let stable = issues.intersection(previousIssues)
             for event in stable.subtracting(reported) { note(event) }
             reported = stable

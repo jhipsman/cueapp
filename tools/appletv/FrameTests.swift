@@ -30,5 +30,27 @@ struct FrameTests {
         precondition(CueRegion.detect([.shelfViewport: viewport, .posterImage: image.offsetBy(dx: 0, dy: -30)]) == [.posterClipped])
         precondition(CueRegion.detect([.facts: CGRect(x: 0, y: 0, width: 18, height: 36)]) == [.narrow])
         print("Header and control overlap, boundary and narrow region checks passed")
+        var check = SelectionCheck()
+        check.record(.select, now: 0)
+        precondition(check.warning(now: 2, posterVisible: true) == nil)
+        check.record(.rail, now: 3)
+        check.record(.select, now: 4)
+        precondition(check.warning(now: 6, posterVisible: false) == .ignoredSelect)
+        check.record(.select, now: 7)
+        check.record(.pick, now: 7.1)
+        precondition(check.warning(now: 9, posterVisible: false) == nil)
+        check.record(.content, now: 10)
+        check.record(.select, now: 11, posterVisible: true)
+        precondition(check.warning(now: 11.8, posterVisible: true) == nil)
+        precondition(check.warning(now: 12.1, posterVisible: true) == .ignoredPoster)
+        precondition(check.warning(now: 13.1, posterVisible: true) == nil)
+        for response in [CueEvent.posterPressed, .focus, .push, .titleOpen, .paused, .menu] {
+            check.record(.select, now: 20, posterVisible: true)
+            check.record(response, now: 20.1)
+            precondition(check.warning(now: 22, posterVisible: true) == nil)
+        }
+        check.record(.select, now: 25, posterVisible: true)
+        precondition(check.warning(now: 27, posterVisible: false) == nil)
+        print("Remote Select, unanswered poster and context menu checks passed")
     }
 }

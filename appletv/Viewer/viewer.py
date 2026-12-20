@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 CONFIG = HERE.parent / 'CueTV' / 'Local.xcconfig'
 EVENTS = set("""up down left right select menu focus rail content pick enter search home movies
 shows live sports browse profile push back askFocus askOpen settingsEnter playing stalled failed
-wideFocus posterFocus posterPressed titleOpen titleReady titleError playFocus listFocus infoFocus channelFocus playAction listAction infoAction channelAction posterOverlap posterClipped
+wideFocus posterFocus posterPressed titleOpen titleReady titleError playFocus listFocus infoFocus channelFocus playAction listAction infoAction channelAction posterOverlap posterClipped ignoredPoster
 playerAction playerScrub playerMenu playerOverlap
 gap beat paused searchOverlap settingsOverlap ignoredSelect bannerOverlap liveOverlap titleOverlap askOverlap narrow blocked""".split())
 PAGES = set("search home movies shows live sports browse profile".split())

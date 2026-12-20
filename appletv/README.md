@@ -240,7 +240,9 @@ refers to the underlying rail page even when a detail screen covers it.
 
 Look for a wide card or poster focus event, Select, a navigation push, then
 Details opened and Details loaded. The card press signal is optional and can
-also occur during a long press. Details failed to load means the app reached
+also occur during a long press. If the poster stays focused for over a
+second after Select with no sign of a press or navigation, the viewer
+flags that click. Details failed to load means the app reached
 the title screen but its request failed. The viewer reports repeated inputs
 once per burst and resets the count on focus changes or observed actions.
 
