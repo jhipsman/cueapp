@@ -369,13 +369,14 @@ private struct GameTile: View {
 struct PinnedScoreView: View {
     static let key = "pinnedGame"
     var playing = false
+    var visible = true
     @EnvironmentObject var cue: Cue
     @AppStorage(PinnedScoreView.key) private var pinned = ""
     @State private var game: SportsGame?
 
     var body: some View {
         Group {
-            if !pinned.isEmpty, let g = game {
+            if visible, !pinned.isEmpty, let g = game {
                 HStack(spacing: 12) {
                     if g.live { Circle().fill(Color.red).frame(width: 10, height: 10) }
                     Text(line(g)).font(.system(size: 22, weight: .bold)).monospacedDigit()

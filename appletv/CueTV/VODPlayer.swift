@@ -611,6 +611,7 @@ struct VODPlayerScreen: View {
     @Environment(\.scenePhase) private var phase
     let request: PlayRequest
     @StateObject private var playback: Playback
+    @State private var panel: PlayerPanel?
 
     init(request: PlayRequest) {
         self.request = request
@@ -630,7 +631,7 @@ struct VODPlayerScreen: View {
                         vc.view.isUserInteractionEnabled = false
                     }
                     .allowsHitTesting(false).ignoresSafeArea()
-                    PlayerControls(playback: playback, player: p) { dismiss() }
+                    PlayerControls(playback: playback, player: p, panel: $panel) { dismiss() }
                         .id(ObjectIdentifier(p))
                 }
             }
@@ -645,13 +646,15 @@ struct VODPlayerScreen: View {
                     Text(playback.status).foregroundStyle(.secondary)
                 }
             }
-            if playback.nativeControls || playback.player == nil { PlayerStatusOverlay() }
+            PinnedScoreView(playing: true, visible: panel == nil)
         }
+        .onChange(of: playback.player) { _, _ in panel = nil }
         .onAppear { if phase == .active { playback.start(cue: cue) } }
         .onChange(of: phase) { _, phase in
             if phase == .background { playback.stop() }
             if phase == .active { playback.start(cue: cue) }
         }
         .onDisappear { playback.stop() }
+        .cueNotices(playing: true, visible: panel == nil)
     }
 }

@@ -16,7 +16,9 @@ struct PlayerMenus: View {
     let player: AVPlayer
     let done: () -> Void
     @Namespace private var menuScope
+    private static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     @FocusState private var focusedRate: Float?
+    @FocusState private var doneFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 36) {
@@ -25,6 +27,7 @@ struct PlayerMenus: View {
                 Spacer()
                 Button("Done", action: done).buttonStyle(PillStyle())
                     .accessibilityIdentifier("player.done")
+                    .focused($doneFocused)
             }
             switch panel {
             case .episodes:
@@ -41,7 +44,7 @@ struct PlayerMenus: View {
                 }
             case .speed:
                 HStack(spacing: 12) {
-                    ForEach([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { speed in
+                    ForEach(Self.rates, id: \.self) { speed in
                         Button(speedLabel(speed)) {
                             guard player === playback.player else { return }
                             playback.setSpeed(speed)
@@ -54,9 +57,18 @@ struct PlayerMenus: View {
                     }
                 }
                 .focusSection()
+                .onMoveCommand { direction in
+                    guard let rate = focusedRate, let index = Self.rates.firstIndex(of: rate) else { return }
+                    switch direction {
+                    case .left where index > 0: focusedRate = Self.rates[index - 1]
+                    case .right where index + 1 < Self.rates.count: focusedRate = Self.rates[index + 1]
+                    case .up: doneFocused = true
+                    default: break
+                    }
+                }
                 .task {
                     await Task.yield()
-                    if !Task.isCancelled { focusedRate = playback.speed }
+                    if !Task.isCancelled, focusedRate == nil { focusedRate = playback.speed }
                 }
             }
         }

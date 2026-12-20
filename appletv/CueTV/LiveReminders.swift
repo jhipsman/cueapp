@@ -107,10 +107,11 @@ final class LiveReminders {
 struct NoticeBanner: ViewModifier {
     @EnvironmentObject var cue: Cue
     let playing: Bool
+    let visible: Bool
 
     func body(content: Content) -> some View {
         content.overlay(alignment: playing ? .top : .bottom) {
-            if let note = cue.notice {
+            if visible, let note = cue.notice {
                 HStack(spacing: 18) {
                     Image(systemName: "bell.fill").foregroundStyle(cue.accentColor)
                     Text(note).lineLimit(2)
@@ -133,20 +134,7 @@ struct NoticeBanner: ViewModifier {
 }
 
 extension View {
-    func cueNotices(playing: Bool = false) -> some View { modifier(NoticeBanner(playing: playing)) }
-}
-
-// Leave the score subscribed while a menu is up, without drawing it
-// over the heading or Done button. Neither overlay should accept focus.
-struct PlayerStatusOverlay: View {
-    var menuOpen = false
-
-    var body: some View {
-        Color.clear
-            .overlay { PinnedScoreView(playing: true) }
-            .cueNotices(playing: true)
-            .opacity(menuOpen ? 0 : 1)
-            .accessibilityHidden(menuOpen)
-            .allowsHitTesting(false)
+    func cueNotices(playing: Bool = false, visible: Bool = true) -> some View {
+        modifier(NoticeBanner(playing: playing, visible: visible))
     }
 }

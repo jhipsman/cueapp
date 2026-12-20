@@ -5,8 +5,9 @@ import SwiftUI
 // Give the remote a consistent landing point across all three players.
 @MainActor
 struct PlaybackFailure: View {
+    private enum Choice { case retry, version, back }
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var retryFocused: Bool
+    @FocusState private var choice: Choice?
     @Namespace private var scope
     let title: String
     let message: String
@@ -21,13 +22,24 @@ struct PlaybackFailure: View {
                 Button("Retry", action: retry)
                     .buttonStyle(PillStyle(primary: true))
                     .accessibilityIdentifier("player.retry")
-                    .focused($retryFocused)
+                    .focused($choice, equals: .retry)
                     .prefersDefaultFocus(in: scope)
                 if let otherVersion {
                     Button("Other Version", action: otherVersion).buttonStyle(PillStyle())
+                        .focused($choice, equals: .version)
                 }
                 Button("Back") { dismiss() }.buttonStyle(PillStyle())
                     .accessibilityIdentifier("player.back")
+                    .focused($choice, equals: .back)
+            }
+            .onMoveCommand { direction in
+                switch (choice, direction) {
+                case (.retry, .right): choice = otherVersion == nil ? .back : .version
+                case (.version, .right): choice = .back
+                case (.back, .left): choice = otherVersion == nil ? .retry : .version
+                case (.version, .left): choice = .retry
+                default: break
+                }
             }
             .padding(.top, 10)
         }
@@ -38,7 +50,7 @@ struct PlaybackFailure: View {
         .focusScope(scope)
         .task {
             await Task.yield()
-            if !Task.isCancelled { retryFocused = true }
+            if !Task.isCancelled, choice == nil { choice = .retry }
         }
     }
 }
@@ -67,7 +79,7 @@ struct PlayerScreen: View {
             } else if playback.player == nil {
                 LoadingMark()
             }
-            PlayerStatusOverlay()
+            PinnedScoreView(playing: true)
         }
         .onAppear {
             cue.liveOpen += 1
@@ -94,6 +106,7 @@ struct PlayerScreen: View {
             pausedInBackground = false
             if phase == .active { playback.start(ch, cue: cue) } else { playback.stop() }
         }
+        .cueNotices(playing: true)
     }
 }
 

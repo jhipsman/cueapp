@@ -7,6 +7,7 @@ import SwiftUI
 struct PlayerControls: View {
     @ObservedObject var playback: Playback
     let player: AVPlayer
+    @Binding var panel: PlayerPanel?
     let close: () -> Void
 
     private typealias Control = PlaybackControl
@@ -14,7 +15,6 @@ struct PlayerControls: View {
     @FocusState private var focus: Control?
     @Namespace private var transportScope
     @State private var visible = true
-    @State private var panel: PlayerPanel?
     @State private var returnTo: Control = .play
     @State private var entry: Control = .play
     @State private var lastAction = Date()
@@ -77,7 +77,6 @@ struct PlayerControls: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 40).padding(.vertical, 24)
-        .overlay { PlayerStatusOverlay(menuOpen: panel != nil) }
         .onPlayPauseCommand {
             if panel != nil { dismissPanel() }
             else if preview != nil { finishScrub(commit: true) }
