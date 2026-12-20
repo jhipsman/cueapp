@@ -3,6 +3,51 @@ import Foundation
 import CoreGraphics
 #endif
 
+// The server may return an empty or partial guide while it downloads
+// listings. A missing batch must not wipe other groups or a useful cache.
+struct GuideRefresh {
+    private(set) var listings: [String: [Programme]]
+    private(set) var needsRetry = false
+
+    mutating func include(_ reply: LiveGuide?, for ids: [String]) {
+        guard let reply else { needsRetry = true; return }
+        let loading = reply.guideLoading == true
+        if loading { needsRetry = true }
+        for id in ids {
+            if let shows = reply.programmes[id], !shows.isEmpty {
+                listings[id] = shows
+            } else if !loading {
+                listings[id] = nil
+            }
+        }
+    }
+}
+
+extension Channel {
+    // Channel.now is only a snapshot from the original channel request.
+    // Prefer the guide when a new programme starts while browsing.
+    func airing(at date: Date, in shows: [Programme]) -> Programme? {
+        func current(_ show: Programme) -> Bool {
+            guard let start = show.startDate, let stop = show.stopDate else { return false }
+            return start <= date && date < stop
+        }
+        return shows.first(where: current) ?? [now, next].compactMap { $0 }.first(where: current)
+    }
+}
+
+extension Array where Element == Channel {
+    // Match Cue's saved order. Favorites that were hidden during a move
+    // follow the visible list, retaining their order relative to each other.
+    mutating func applyFavoriteOrder(_ ids: [String]) {
+        var rank: [String: Int] = [:]
+        for id in ids where rank[id] == nil { rank[id] = rank.count + 1 }
+        let omitted = filter { $0.favorite && rank[$0.id] == nil }
+            .sorted { ($0.favPos ?? Int.max) < ($1.favPos ?? Int.max) }
+        for channel in omitted { rank[channel.id] = rank.count + 1 }
+        for i in indices where self[i].favorite { self[i].favPos = rank[self[i].id] }
+    }
+}
+
 struct MultiviewLayout: Identifiable {
     let id: String
     let name: String

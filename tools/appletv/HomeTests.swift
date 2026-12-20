@@ -96,12 +96,38 @@ struct HomeTests {
         let live = #"{"configured":true,"channels":[\#(channels.joined(separator: ","))]}"#
         let listing = try JSONDecoder().decode(LiveChannels.self, from: Data(live.utf8))
         precondition(listing.onNow.map(\.num) == [2, 4, 1])
+        var reordered = listing.channels!
+        reordered.applyFavoriteOrder(["4", "2", "1"])
+        precondition(reordered.map(\.favPos) == [3, 2, 4, 1, 0])
         let programme = listing.onNow[0].now!
         precondition(programme.playbackNotice(at: programme.startDate!.addingTimeInterval(-1))?.contains("starts") == true)
         precondition(programme.playbackNotice(at: programme.startDate!) == nil)
         precondition(programme.playbackNotice(at: programme.stopDate!)?.contains("ended") == true)
         print("Movie resume, season zero and visible favorite order passed")
+        try checkGuide(channel: listing.onNow[0], first: programme)
     }
+}
+
+private func checkGuide(channel: Channel, first: Programme) throws {
+    let decoder = JSONDecoder()
+    let partial = #"{"guideLoading":true,"programmes":{"2":[{"title":"New show","start":"2026-01-01T02:00:00Z","stop":"2026-01-01T03:00:00Z"}]}}"#
+    var load = GuideRefresh(listings: ["1": [first], "2": [first], "3": [first]])
+    load.include(try decoder.decode(LiveGuide.self, from: Data(partial.utf8)), for: ["1", "2"])
+    precondition(load.needsRetry && load.listings["1"] == [first])
+    let shows = load.listings["2"]!
+    precondition(channel.airing(at: first.startDate!, in: shows) == first)
+    precondition(channel.airing(at: first.stopDate!, in: []) == nil)
+    precondition(channel.airing(at: first.stopDate!, in: shows)?.title == "New show")
+    var failed = GuideRefresh(listings: load.listings)
+    failed.include(nil, for: ["2"])
+    precondition(failed.needsRetry && failed.listings == load.listings)
+    let complete = try decoder.decode(LiveGuide.self, from: Data(#"{"programmes":{}}"#.utf8))
+    failed.include(complete, for: ["1"])
+    precondition(failed.needsRetry && failed.listings["1"] == nil)
+    var recovered = GuideRefresh(listings: failed.listings)
+    recovered.include(complete, for: ["2"])
+    precondition(!recovered.needsRetry && recovered.listings == ["3": [first]])
+    print("Delayed guide, partial batches, stale listings, programme rollover and retry passed")
 }
 
 private func checkLivePlayback() {

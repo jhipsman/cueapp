@@ -16,6 +16,7 @@ import SwiftUI
 struct LiveView: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.pageReady) private var pageReady
+    @Environment(\.scenePhase) private var phase
     @State private var channels: [Channel] = []
     @State private var categories: [Category] = []
     @State private var groups: [ChannelGroup] = []
@@ -23,9 +24,9 @@ struct LiveView: View {
     @State private var group = ""
     @State private var problem = ""
     @State private var loading = true
+    @State private var savingChannels = false
     @State private var playing: Channel?
     @State private var guide: [String: [Programme]] = [:]
-    @State private var guideRequest = UUID()
     // What the guide covers (from half an hour back), and the part of it
     // on screen, from viewStart, spanMinutes wide.
     @State private var windowStart = LiveView.startOfWindow()
@@ -47,6 +48,7 @@ struct LiveView: View {
     static let maxRows = 300
 
     var body: some View {
+        let guideIDs = phase == .active ? rows.map(\.id) : []
         VStack(alignment: .leading, spacing: 0) {
             if loading && channels.isEmpty {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,14 +67,13 @@ struct LiveView: View {
         }
         .background(Look.background.ignoresSafeArea())
         .task { await load() }
-        .task(id: group) { await loadGuide() }
-        .task { await keepCurrent() }
+        .task(id: guideIDs) { await watchGuide(guideIDs) }
         .onChange(of: group) { _, _ in updateRows() }
         .onChange(of: focusedShow) { _, key in
             guard let key, let ch = rows.first(where: { $0.id == key.channel }) else { return }
             follow(key)
             let list = guide[ch.id] ?? []
-            spot = (ch, key.index >= 0 && key.index < list.count ? list[key.index] : ch.now)
+            spot = (ch, list.indices.contains(key.index) ? list[key.index] : nil)
         }
         .fullScreenCover(item: $playing) { ch in
             PlayerScreen(channel: ch).environmentObject(cue)
@@ -83,7 +84,7 @@ struct LiveView: View {
 
     private var banner: some View {
         let ch = spot?.channel ?? rows.first
-        let show = spot?.show ?? ch?.now
+        let show = spot?.show ?? ch.flatMap { $0.airing(at: now, in: guide[$0.id] ?? []) }
         let live = show.map { ($0.startDate ?? .distantFuture) <= now && now < ($0.stopDate ?? .distantPast) } ?? false
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 18) {
@@ -238,7 +239,7 @@ struct LiveView: View {
                         HStack(spacing: LiveView.gap) {
                             ChannelTile(channel: ch, inFavorites: group == LiveView.favorites) { playing = ch }
                                 onFavorite: { Task { await toggleFavorite(ch) } }
-                                onFocus: { spot = (ch, ch.now) }
+                                onFocus: { spot = (ch, nil) }
                                 onHide: { Task { await toggleHidden(ch) } }
                                 onMove: { by in Task { await moveFavorite(ch, by: by) } }
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
@@ -333,57 +334,71 @@ struct LiveView: View {
             }
             channels = live.channels ?? []
             categories = live.categories ?? []
-            let before = group
             updateGroups()
-            // A new group loads its guide by itself (the task on group).
-            if group == before { await loadGuide() }
         } catch {
             if Task.isCancelled { return }
             problem = error.localizedDescription
         }
     }
 
-    private func loadGuide() async {
-        let request = UUID()
-        guideRequest = request
-        let ids = shown.map(\.id)
+    // One request loop owns the visible rows. Changing group, hiding a
+    // channel or leaving the foreground cancels all its unfinished batches.
+    private func watchGuide(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
-        let start = LiveView.startOfWindow()
-        // A new window starts the guide afresh; the same one keeps what
-        // other groups loaded, so going back to them draws at once.
-        var all = start == windowStart ? guide : [:]
-        for chunk in stride(from: 0, to: ids.count, by: 150) {
-            let part = Array(ids[chunk..<min(chunk + 150, ids.count)])
-            // An hour past the window, so the last screenful is filled.
-            if let g = try? await cue.guide(ids: part, from: start, hours: LiveView.hours + 1) {
-                all.merge(g.programmes) { _, new in new }
+        let session = cue.sessionID
+        var refresh = true
+        while !Task.isCancelled, session == cue.sessionID {
+            now = Date()
+            let start = LiveView.startOfWindow(at: now)
+            if refresh || start != windowStart {
+                // Preserve still-useful listings across a window change
+                // until the new request for each channel succeeds.
+                let cached = start == windowStart ? guide : guide.mapValues {
+                    $0.filter { ($0.stopDate ?? .distantPast) > start }
+                }
+                var batch = GuideRefresh(listings: cached)
+                for chunk in stride(from: 0, to: ids.count, by: 150) {
+                    let part = Array(ids[chunk..<min(chunk + 150, ids.count)])
+                    let reply = try? await cue.guide(ids: part, from: start, hours: LiveView.hours + 1)
+                    guard !Task.isCancelled, session == cue.sessionID else { return }
+                    batch.include(reply, for: part)
+                }
+                guide = batch.listings
+                refresh = batch.needsRetry
+                windowStart = start
+                if viewStart < start || viewStart >= start.addingTimeInterval(Double(LiveView.hours) * 3600) {
+                    viewStart = start
+                }
             }
-            guard !Task.isCancelled, request == guideRequest else { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
         }
-        if start != windowStart {
-            windowStart = start
-            if viewStart < start { viewStart = start }
-        }
-        guide = all
     }
 
-    // Keeps LIVE, the line at now and the guide's window up to date while
-    // the guide stays open.
-    private func keepCurrent() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(30))
-            if Task.isCancelled { return }
-            now = Date()
-            if LiveView.startOfWindow(at: now) != windowStart { await loadGuide() }
+    // A later change must not overtake a slow write. Keep the highlighted
+    // tile in place until Cue confirms the update for this profile.
+    private func saveChange(_ change: () async throws -> Void) async -> Bool {
+        guard !savingChannels else {
+            cue.say("Still saving the last channel change. Try again in a moment.")
+            return false
+        }
+        let session = cue.sessionID
+        savingChannels = true
+        defer { savingChannels = false }
+        do {
+            try await change()
+            return !Task.isCancelled && cue.sessionID == session
+        } catch {
+            if !Task.isCancelled, cue.sessionID == session { cue.say("Couldn’t save the channel change. Try again.") }
+            return false
         }
     }
 
     private func toggleHidden(_ ch: Channel) async {
         let on = ch.hidden != true
-        if (try? await cue.setHidden(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
-            channels[i].hidden = on
-            updateGroups()
-        }
+        guard await saveChange({ try await cue.setHidden(ch.id, on) }),
+              let i = channels.firstIndex(where: { $0.id == ch.id }) else { return }
+        channels[i].hidden = on
+        updateGroups()
     }
 
     // Moves a channel up (-1) or down (1) in Favorites, kept for the profile.
@@ -391,20 +406,20 @@ struct LiveView: View {
         var order = favoriteList
         guard let i = order.firstIndex(where: { $0.id == ch.id }), order.indices.contains(i + by) else { return }
         order.swapAt(i, i + by)
-        for (n, c) in order.enumerated() {
-            if let j = channels.firstIndex(where: { $0.id == c.id }) { channels[j].favPos = n + 1 }
-        }
+        let ids = order.map(\.id)
+        guard await saveChange({ try await cue.setFavoriteOrder(ids) }) else { return }
+        channels.applyFavoriteOrder(ids)
         rows = shown
-        try? await cue.setFavoriteOrder(order.map(\.id))
     }
 
     private func toggleFavorite(_ ch: Channel) async {
         let on = !ch.favorite
-        if (try? await cue.setFavorite(ch.id, on)) != nil, let i = channels.firstIndex(where: { $0.id == ch.id }) {
-            channels[i].favorite = on
-            if on { channels[i].favPos = (channels.compactMap(\.favPos).max() ?? 0) + 1 }
-            updateGroups()
-        }
+        guard await saveChange({ try await cue.setFavorite(ch.id, on) }),
+              let i = channels.firstIndex(where: { $0.id == ch.id }) else { return }
+        channels[i].favorite = on
+        let last = channels.compactMap(\.favPos).max() ?? 0
+        channels[i].favPos = on ? min(last, Int.max - 1) + 1 : nil
+        updateGroups()
     }
 }
 
@@ -519,7 +534,7 @@ struct GuideRow: View {
         HStack(spacing: 0) {
             let cells = layout()
             if cells.isEmpty {
-                ShowCell(title: channel.now?.title ?? "No guide for this channel", times: "", tint: tint, live: true, progress: 0, onPlay: onPlay)
+                ShowCell(title: channel.airing(at: now, in: shows)?.title ?? "No guide for this channel", times: "", tint: tint, live: true, progress: 0, onPlay: onPlay)
                     .focused(focus, equals: ShowKey(channel: channel.id, index: -1, start: nil, stop: nil))
             } else {
                 ForEach(cells, id: \.index) { c in

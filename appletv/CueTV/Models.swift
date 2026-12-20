@@ -120,6 +120,7 @@ struct LiveChannels: Decodable {
 
 struct LiveGuide: Decodable {
     let programmes: [String: [Programme]]
+    let guideLoading: Bool?
 }
 
 struct LivePlay: Decodable {

@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Apple TV guide.** Missing listings refresh while the guide is open. The banner follows programme changes, and a failed Favorites or hidden channel update keeps the existing order and shows a message.
 - **Apple TV focus.** Closing an audio, subtitle, speed or episode menu returns focus to its button. Long profile lists scroll horizontally. Cancelling a server change discards its pending connection, and the profile picker ignores duplicate selections.
 - **Apple TV controls.** The playback speed menu highlights the current speed. A pause or buffering delay resets the hide timer so the controls stay visible when playback resumes.
 - **Apple TV navigation.** Settings scrolls when a QR code or extra playback options need more room. Back returns to the selected section. A failed catalog request offers a retry, and changing the Top 10 filter clears the old results. Selecting a past or upcoming show in the guide explains its airtime. Channel logos now share a bounded image queue and stay separate across profile sessions.
