@@ -37,6 +37,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.pageReady) private var pageReady
     let only: String?
+    @Binding var history: ShelfHistory
 
     var body: some View {
         Group {
@@ -44,7 +45,8 @@ struct HomeView: View {
                 let rows = home.visibleRows(only: only, showReleases: showReleases)
                 let featured = home.featured(only: only, in: rows)
                 if !rows.isEmpty || featured != nil {
-                    HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true)
+                    HomeShelves(only: only, rows: rows, featured: featured, incomplete: home.partial == true,
+                                history: $history)
                         .onAppear { pageReady() }
                 } else if home.partial == true && catalog.problem == nil {
                     loading
@@ -93,7 +95,7 @@ private struct HomeShelves: View {
     let rows: [WatchRow]
     let featured: WatchCard?
     let incomplete: Bool
-    @State private var history = ShelfHistory()
+    @Binding var history: ShelfHistory
     @State private var restore: ShelfPosition?
     @State private var live: [Channel] = []
     @State private var settled: WatchCard?
@@ -140,7 +142,7 @@ private struct HomeShelves: View {
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if let f = featured {
-                            FeaturedActions(card: f, browsingRow: history.selection != nil) { select(nil) }
+                            FeaturedActions(card: f, browsingRow: spot != nil) { select(nil) }
                                 .id(f.id)
                         }
                         ForEach(shelves) { shelf in
@@ -168,8 +170,12 @@ private struct HomeShelves: View {
                 .scrollClipDisabled(false)
                 .clipped()
                 .traceFrame(.shelfViewport, when: enabled && nav.path.isEmpty)
-                .onChange(of: entry) { _, request in
-                    restore = request == nil ? nil : history.selection
+                .onChange(of: entry, initial: true) { _, request in
+                    guard request != nil else { restore = nil; return }
+                    // A different tab may have refreshed the shared catalog.
+                    // Never send focus to a link that no longer exists.
+                    history.update(from: rows, to: rows)
+                    restore = history.selection
                 }
                 .onChange(of: rows) { previous, current in
                     let before = history.selection

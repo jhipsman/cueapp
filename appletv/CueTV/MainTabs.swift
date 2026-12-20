@@ -9,6 +9,11 @@ struct MainTabs: View {
     @EnvironmentObject var cue: Cue
     @StateObject private var nav = Nav()
     @State private var pages = PageNavigation()
+    // Hovering over a different menu item replaces the page view. Keep
+    // just the row and card IDs outside that view for this signed-in visit.
+    @State private var homeHistory = ShelfHistory()
+    @State private var moviesHistory = ShelfHistory()
+    @State private var showsHistory = ShelfHistory()
     @State private var backdrop: String?
     @FocusState private var menu: Page?
     @Namespace private var scope
@@ -165,9 +170,9 @@ struct MainTabs: View {
     @ViewBuilder private var current: some View {
         switch page {
         case .search: SearchView()
-        case .home: HomeView(only: nil)
-        case .movies: HomeView(only: "movie")
-        case .shows: HomeView(only: "tv")
+        case .home: HomeView(only: nil, history: $homeHistory)
+        case .movies: HomeView(only: "movie", history: $moviesHistory)
+        case .shows: HomeView(only: "tv", history: $showsHistory)
         case .live: LiveView()
         case .sports: SportsView()
         case .browse: CollectionsView()

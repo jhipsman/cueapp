@@ -141,7 +141,9 @@ tools/appletv. It is excluded from the app target.
 The title tests use two additional fixture profiles with `-shot home`.
 `shelf-shots` includes a 20-film strip and six more collections of
 different lengths. The remote goes beyond the first screenful, switches
-between long and short rows, opens details, and returns through the rail.
+between long and short rows, opens details, then returns through the rail
+and after a visit to Shows. Home, Movies and Shows keep independent
+positions until you leave the profile.
 `refresh-shelves` holds the full catalog until Signal Fire opens. Back
 should return to the wide Continue Watching poster even though the same
 movie now also appears in Out now above it.

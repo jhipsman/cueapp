@@ -326,6 +326,20 @@ final class RemoteTests: XCTestCase {
         expectFocus("rail.Movies")
         remote.press(.right)
         poster("Reel 09")
+        // Switching tabs recreates the page. Movies and Shows must keep
+        // their own positions, including an initially offscreen link.
+        remote.press(.menu)
+        expectFocus("rail.Movies")
+        remote.press(.down)
+        expectFocus("rail.Shows")
+        remote.press(.select)
+        expectFocus("featured.play.tv")
+        remote.press(.menu)
+        expectFocus("rail.Shows")
+        remote.press(.up)
+        expectFocus("rail.Movies")
+        remote.press(.select)
+        poster("Reel 09", open: true)
         for _ in 0..<5 { remote.press(.down) }
         poster("Reel 101", open: true)
         remote.press(.down)
