@@ -327,6 +327,16 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.fail_browse:
                     return self.send(503, {"error": "Fixture collections unavailable"})
             return self.send(200, browse())
+        if p.startswith("/api/watch/browse/service/"):
+            service = next((s for s in browse()["services"] if s["key"] == parts[-1]), None)
+            if not service:
+                return self.send(404, {"error": "Unknown service"})
+            rows = [{"key": f"provider-{n}", "title": f"Collection {n + 1}",
+                     "items": [shelf_card(20 * n + i) for i in range(1, count + 1)]}
+                    for n, count in enumerate([10, 4, 12, 5, 10, 4])]
+            return self.send(200, service | {"rows": rows})
+        if p == "/api/watch/browse/franchise/10":
+            return self.send(200, {"items": [shelf_card(i) for i in range(131, 145)]})
         if p == "/api/watch/top":
             kind = q.get("kind", ["all"])[0]
             name = {"movie": "Top 10 movies", "tv": "Top 10 shows"}.get(kind, "Top 10 today")

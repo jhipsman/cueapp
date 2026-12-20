@@ -111,6 +111,18 @@ class ScreenshotServerTests(unittest.TestCase):
             self.get("/api/watch/browse").close()
             paused.assert_called_once_with(4)
 
+    def test_browse_service_and_film_series(self):
+        for service in self.get_json("/api/watch/browse")["services"]:
+            page = self.get_json(f"/api/watch/browse/service/{service['key']}")
+            self.assertEqual(page["name"], service["name"])
+            self.assertEqual([len(row["items"]) for row in page["rows"]], [10, 4, 12, 5, 10, 4])
+            self.assertEqual(len({row["key"] for row in page["rows"]}), 6)
+        grid = self.get_json("/api/watch/browse/franchise/10")["items"]
+        self.assertEqual(len(grid), 14)
+        for item in [page["rows"][0]["items"][2], page["rows"][-1]["items"][0], grid[12]]:
+            with self.get(f"/api/watch/movie/{item['tmdbId']}", "shelf-shots") as response:
+                self.assertEqual(item["title"], json.load(response)["title"])
+
     def test_resume_title_and_artwork(self):
         episode = self.get_json("/api/watch/home")["rows"][0]["items"][0]
         path = f"/api/watch/tv/{episode['tmdbId']}"

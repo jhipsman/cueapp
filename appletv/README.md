@@ -144,6 +144,8 @@ different lengths. The remote goes beyond the first screenful, switches
 between long and short rows, opens details, then returns through the rail
 and after a visit to Shows. Home, Movies and Shows keep independent
 positions until you leave the profile.
+The Browse test opens a service, descends through six title rows, returns
+to its original poster and opens a film from the last row of a series.
 `refresh-shelves` holds the full catalog until Signal Fire opens. Back
 should return to the wide Continue Watching poster even though the same
 movie now also appears in Out now above it.

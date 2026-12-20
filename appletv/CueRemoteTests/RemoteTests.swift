@@ -76,6 +76,27 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    private func poster(_ name: String, open: Bool = false, line: UInt = #line) {
+        let remote = XCUIRemote.shared
+        expectFocus("poster.standard", label: name, line: line)
+        let control = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "poster.standard", name)).firstMatch
+        let viewport = app.frame
+        let inside = NSPredicate { _, _ in
+            control.isEnabled && !control.frame.isEmpty && viewport.contains(control.frame)
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: inside, object: control)],
+                                      timeout: 4), .completed, "Offscreen poster \(name)", line: line)
+        if open {
+            remote.press(.select)
+            expectFocus("title.play", line: line)
+            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), "Wrong details for \(name)", line: line)
+            remote.press(.menu)
+            expectFocus("poster.standard", label: name, line: line)
+        }
+    }
+
+    @MainActor
     private func startFromHome() {
         if app.buttons["rail.Home"].hasFocus { XCUIRemote.shared.press(.select) }
         expectFocus("featured.play.movie")
@@ -283,6 +304,48 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    func testBrowseServiceRowsAndFilmSeries() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "shelf-shots")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        menuFromHome(down: 5)
+        expectFocus("rail.Browse")
+        remote.press(.select)
+        expectFocus("browse.top")
+        remote.press(.down)
+        let service = focusedLabel("browse.service")
+        remote.press(.select)
+        poster("Reel 01")
+        remote.press(.right)
+        remote.press(.right)
+        poster("Reel 03", open: true)
+        for _ in 0..<5 { remote.press(.down) }
+        let last = focusedLabel("poster.standard")
+        XCTAssertTrue(["Reel 101", "Reel 102", "Reel 103", "Reel 104"].contains(last), "Missed last service row")
+        poster(last, open: true)
+        for _ in 0..<5 { remote.press(.up) }
+        poster("Reel 03")
+        remote.press(.menu)
+        expectFocus("browse.service", label: service)
+        remote.press(.down)
+        _ = focusedLabel("browse.collection")
+        remote.press(.down)
+        let series = focusedLabel("browse.series")
+        remote.press(.select)
+        poster("Reel 131")
+        remote.press(.down)
+        poster("Reel 137")
+        remote.press(.down)
+        poster("Reel 143", open: true)
+        remote.press(.menu)
+        expectFocus("browse.series", label: series)
+        #endif
+    }
+
+    @MainActor
     func testDeepTitleRowsAndHorizontalReturn() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")
@@ -290,24 +353,6 @@ final class RemoteTests: XCTestCase {
         launch(profile: "shelf-shots")
         defer { app.terminate() }
         let remote = XCUIRemote.shared
-        func poster(_ name: String, open: Bool = false, line: UInt = #line) {
-            expectFocus("poster.standard", label: name, line: line)
-            let control = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "poster.standard", name)).firstMatch
-            let viewport = app.frame
-            let inside = NSPredicate { _, _ in
-                control.isEnabled && !control.frame.isEmpty && viewport.contains(control.frame)
-            }
-            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: inside, object: control)],
-                                          timeout: 4), .completed, "Offscreen poster \(name)", line: line)
-            if open {
-                remote.press(.select)
-                expectFocus("title.play", line: line)
-                XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), "Wrong details for \(name)", line: line)
-                remote.press(.menu)
-                expectFocus("poster.standard", label: name, line: line)
-            }
-        }
         menuFromHome(down: 1)
         expectFocus("rail.Movies")
         remote.press(.select)

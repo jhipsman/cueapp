@@ -27,15 +27,9 @@ struct BrowseHomeData: Decodable {
 }
 
 struct BrowseServiceData: Decodable {
-    struct Row: Decodable, Identifiable {
-        let key: String
-        let title: String
-        let items: [WatchCard]
-        var id: String { key }
-    }
     let name: String
     let logo: String?
-    let rows: [Row]
+    let rows: [WatchRow]
 }
 
 struct BrowseListData: Decodable {
@@ -87,7 +81,7 @@ struct CollectionsView: View {
                             .buttonStyle(LiftStyle(scale: 1.06))
                             .accessibilityIdentifier("browse.list")
                         }
-                        shelf("Streaming services") {
+                        shelf("Streaming services", visible: !home.services.isEmpty) {
                             ForEach(home.services) { s in
                                 NavigationLink(value: BrowseTarget.service(s)) {
                                     VStack(spacing: 14) {
@@ -99,9 +93,11 @@ struct CollectionsView: View {
                                     .frame(width: 220, height: 200)
                                 }
                                 .buttonStyle(LiftStyle(scale: 1.06))
+                                .accessibilityIdentifier("browse.service")
+                                .accessibilityLabel(Text(s.name))
                             }
                         }
-                        shelf("Collections") {
+                        shelf("Collections", visible: !home.collections.isEmpty) {
                             ForEach(home.collections) { c in
                                 NavigationLink(value: BrowseTarget.collection(c)) {
                                     VStack(alignment: .leading, spacing: 10) {
@@ -115,17 +111,19 @@ struct CollectionsView: View {
                                     .background(LinearGradient(colors: collectionColors(c.key), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
                                 .buttonStyle(LiftStyle(scale: 1.06))
+                                .accessibilityIdentifier("browse.collection")
                             }
                         }
-                        shelf("Film series") {
+                        shelf("Film series", visible: !home.franchises.isEmpty) {
                             ForEach(home.franchises) { f in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    NavigationLink(value: BrowseTarget.franchise(f)) {
-                                        Artwork(url: f.poster, label: f.name).frame(width: 250, height: 375).clipped()
-                                    }
-                                    .buttonStyle(LiftStyle(scale: 1.06))
-                                    Text(f.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 250, alignment: .leading)
+                                NavigationLink(value: BrowseTarget.franchise(f)) {
+                                    Artwork(url: f.poster, label: f.name).frame(width: 250, height: 375).clipped()
                                 }
+                                .buttonStyle(CaptionedCardStyle(scale: 1.06, caption:
+                                    Text(f.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        .frame(width: 250, alignment: .leading).padding(.top, 22)))
+                                .accessibilityIdentifier("browse.series")
+                                .accessibilityLabel(Text(f.name))
                             }
                         }
                     }
@@ -175,17 +173,20 @@ struct CollectionsView: View {
     }
 
     @ViewBuilder
-    private func shelf<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 40) { content() }
-                    .padding(.horizontal, Look.gutter)
-                    .padding(.vertical, 30)
+    private func shelf<Content: View>(_ title: String, visible: Bool = true,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        if visible {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title).font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 40) { content() }
+                        .padding(.horizontal, Look.gutter)
+                        .padding(.vertical, 30)
+                }
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
+            .focusSection()
         }
-        .focusSection()
     }
 
     private func collectionColors(_ key: String) -> [Color] {
@@ -207,6 +208,7 @@ struct ServiceBrowseView: View {
     @EnvironmentObject var cue: Cue
     let service: BrowseHomeData.Service
     @State private var page: BrowseServiceData?
+    @State private var history = ShelfHistory()
     @State private var problem = ""
     @State private var retry = 0
 
@@ -217,8 +219,10 @@ struct ServiceBrowseView: View {
                 if let page, page.rows.allSatisfy({ $0.items.isEmpty }) {
                     Text("No titles available yet.").foregroundStyle(Look.dim).padding(.leading, Look.gutter)
                 } else if let page {
-                    ForEach(page.rows) { r in
-                        CardRow(title: r.title, items: r.items)
+                    ForEach(page.rows) { row in
+                        CardRow(title: row.title, items: row.items, remembered: history.remembered[row.id]) { item in
+                            history.select(ShelfPosition(row: row.id, item: item))
+                        }
                     }
                 } else {
                     CatalogStatus(problem: problem) { retry += 1 }.padding(.leading, Look.gutter)
@@ -228,8 +232,11 @@ struct ServiceBrowseView: View {
         .task(id: retry) {
             guard page == nil else { return }
             problem = ""
-            do { page = try await cue.get("/api/watch/browse/service/\(service.key)") }
-            catch { if !Task.isCancelled { problem = error.localizedDescription } }
+            do {
+                let result: BrowseServiceData = try await cue.get("/api/watch/browse/service/\(service.key)")
+                guard !Task.isCancelled else { return }
+                page = result
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 }
@@ -271,6 +278,7 @@ struct BrowseGridView: View {
             problem = ""
             do {
                 let list: BrowseListData = try await cue.get(path)
+                guard !Task.isCancelled else { return }
                 items = list.items
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
