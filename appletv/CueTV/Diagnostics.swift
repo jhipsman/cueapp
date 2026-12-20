@@ -44,6 +44,15 @@ enum CueRegion: Int {
 }
 
 extension CueRegion {
+    // These fixture screens always have a heading and supporting text.
+    // An empty or incomplete set of measurements is not a passing check.
+    static let expected: [String: Set<CueRegion>] = [
+        "home": [.banner, .facts, .synopsis],
+        "title": [.titleLogo, .titleFacts, .titleText],
+        "ask": [.askTitle, .askHint],
+        "live": [.liveTitle, .liveTime, .liveDetail],
+    ]
+
     static func detect(_ frames: [CueRegion: CGRect]) -> Set<CueEvent> {
         var issues: Set<CueEvent> = []
         if frames.values.contains(where: { $0.width < 20 || $0.height < 12 }) {
@@ -67,7 +76,7 @@ extension View {
     @MainActor @ViewBuilder
     func traceFrame(_ region: CueRegion, when visible: Bool = true) -> some View {
         #if DEBUG
-        if CueTrace.enabled {
+        if CueTrace.measuring {
             // Insert only the measurement view when a poster gains focus.
             // Switching the content branch here would recreate the artwork.
             background {
@@ -126,6 +135,12 @@ enum CueTrace {
     private static let secret = Bundle.main.object(forInfoDictionaryKey: "CueTraceKey") as? String ?? ""
     static let enabled = secret.count == 64 && host.split(separator: ".").count == 4 &&
         host.allSatisfy { $0.isNumber || $0 == "." }
+    #if targetEnvironment(simulator)
+    private static let fixture = UserDefaults.standard.bool(forKey: "checkLayout") ? Shot.name : nil
+    static var measuring: Bool { enabled || fixture != nil }
+    #else
+    static var measuring: Bool { enabled }
+    #endif
     static let boxes = NSHashTable<UIView>.weakObjects()
     private static var onRail = false
     private static var selection: TimeInterval?
@@ -143,6 +158,14 @@ enum CueTrace {
     }()
 
     static func monitor() async {
+        #if targetEnvironment(simulator)
+        if let fixture {
+            if let expected = CueRegion.expected[fixture] {
+                await checkLayout(fixture, expected: expected)
+            }
+            return
+        }
+        #endif
         guard enabled, !active else { return }
         active = true
         note(currentPage)
@@ -163,7 +186,7 @@ enum CueTrace {
                 note(.ignoredSelect)
             }
             previous = now
-            let issues = inspect()
+            let issues = CueRegion.detect(visibleFrames())
             let stable = issues.intersection(previousIssues)
             for event in stable.subtracting(reported) { note(event) }
             reported = stable
@@ -175,7 +198,30 @@ enum CueTrace {
         }
     }
 
-    private static func inspect() -> Set<CueEvent> {
+    #if targetEnvironment(simulator)
+    // The disposable screenshot runner reads a verdict from the app's
+    // sandbox. No viewer, network connection, image or user data is used.
+    private static func checkLayout(_ name: String, expected: Set<CueRegion>) async {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CueLayout.txt")
+        var previous = ""
+        var written = ""
+        while !Task.isCancelled {
+            let frames = visibleFrames()
+            let missing = expected.subtracting(frames.keys).map { String(describing: $0) }.sorted()
+            let warnings = CueRegion.detect(frames).map(\.rawValue).sorted()
+            let result = ([name] + missing.map { "missing-" + $0 } + warnings).joined(separator: " ")
+            if result == previous, result != written {
+                try? Data(result.utf8).write(to: file, options: .atomic)
+                written = result
+            }
+            previous = result
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+    }
+    #endif
+
+    private static func visibleFrames() -> [CueRegion: CGRect] {
         var frames: [CueRegion: CGRect] = [:]
         for case let view as RegionView in boxes.allObjects {
             guard let window = view.window, window.isKeyWindow, !view.bounds.isEmpty else { continue }
@@ -183,7 +229,7 @@ enum CueTrace {
             guard rect.intersects(window.bounds) else { continue }
             frames[view.region] = rect
         }
-        return CueRegion.detect(frames)
+        return frames
     }
 
     private static func flush() {

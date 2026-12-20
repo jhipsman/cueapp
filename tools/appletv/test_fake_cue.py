@@ -5,6 +5,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 if __package__:
@@ -101,6 +102,18 @@ class ScreenshotServerTests(unittest.TestCase):
             self.assertGreater(int(response.headers["Content-Length"]), 1000)
         self.assertEqual(self.get_json("/api/watch/tv/101/next?season=2&episode=4")["episode"], 5)
         self.assertEqual(self.get_json("/api/watch/skips/tv/101")["intro"]["end"], 35)
+
+    def test_retry_is_isolated(self):
+        path = "/api/play/tmdb/movie/100?option=1&client=web"
+        request = Request(self.base + path, headers={"X-Cue-Profile": "retry-shots"})
+        with self.assertRaises(HTTPError) as failed:
+            urlopen(request, timeout=5)
+        self.assertEqual(failed.exception.code, 503)
+        failed.exception.close()
+        self.assertEqual(self.get_json(path)["url"], self.base + "/clock.mp4")
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.load(response)["url"], self.base + "/clock.mp4")
+        self.assertEqual(self.get_json("/api/live/play/c1")["url"], "/clock.mp4")
 
     def test_remove_release_reminder(self):
         def update(method):

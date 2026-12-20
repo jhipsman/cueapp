@@ -100,6 +100,7 @@ struct PlayerControls: View {
             countdown = NextCountdown()
         }
         if focus == .skip && clock.prompt(playback.skips) == nil { focus = .play }
+        if waiting || paused { lastAction = .now }
         if visible && !paused && !waiting && preview == nil && panel == nil && Date().timeIntervalSince(lastAction) > 5 {
             visible = false
         }
@@ -231,6 +232,7 @@ struct PlayerControls: View {
                 }
                 action(.tracks, "Audio & Subtitles", "captions.bubble", labeled: true) { open(.tracks, from: .tracks) }
                 action(.speed, "Playback speed", "speedometer") { open(.speed, from: .speed) }
+                    .accessibilityValue(speedLabel(playback.speed))
                 if playback.hasOtherVersion {
                     action(.version, "Other version", "square.stack.3d.up") { playback.otherVersion() }
                 }

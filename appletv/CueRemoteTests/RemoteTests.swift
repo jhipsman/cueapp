@@ -3,34 +3,58 @@ import XCTest
 // Run on the disposable tvOS simulator with tools/appletv/fake_cue.py.
 // Exercise the real focus engine. Direct taps can bypass broken remote paths.
 final class RemoteTests: XCTestCase {
+    #if targetEnvironment(simulator)
+    @MainActor private lazy var app = XCUIApplication()
+
+    @MainActor
+    private func launch(profile: String = "shots") {
+        continueAfterFailure = false
+        app.launchArguments = ["-server", "http://127.0.0.1:8899", "-profileToken", profile,
+                               "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
+    }
+
+    @MainActor
+    private func expectFocus(_ id: String, label: String? = nil, line: UInt = #line) {
+        let element: XCUIElement
+        if let label {
+            // The same fixture title can occur in more than one row.
+            element = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", id, label)).firstMatch
+        } else {
+            element = app.buttons[id].firstMatch
+        }
+        let focused = NSPredicate { _, _ in element.exists && element.hasFocus }
+        let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
+        if outcome != .completed {
+            let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
+            XCTFail("Expected \(id), found \(actual?.identifier ?? "no button")", line: line)
+        }
+    }
+
+    @MainActor
+    private func startFromHome() {
+        if app.buttons["rail.Home"].hasFocus { XCUIRemote.shared.press(.select) }
+        expectFocus("featured.play.movie")
+    }
+
+    @MainActor
+    private func expectSeparate(_ a: XCUIElement, _ b: XCUIElement, line: UInt = #line) {
+        XCTAssertTrue(a.waitForExistence(timeout: 5) && b.waitForExistence(timeout: 5), line: line)
+        XCTAssertFalse(a.frame.isEmpty || b.frame.isEmpty || a.frame.intersects(b.frame),
+                       "Overlapping or missing controls \(a.identifier) and \(b.identifier)", line: line)
+    }
+    #endif
+
     @MainActor
     func testMenuAndTitleRoundTrip() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")
         #else
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-server", "http://127.0.0.1:8899", "-profileToken", "shots",
-                               "-profileName", "Sam", "-profileId", "1", "-shot", "home"]
-        app.launch()
+        launch()
         defer { app.terminate() }
         let remote = XCUIRemote.shared
-        func expectFocus(_ id: String, label: String? = nil, line: UInt = #line) {
-            let element: XCUIElement
-            if let label {
-                // The same fixture title can occur in more than one row.
-                element = app.descendants(matching: .any)
-                    .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", id, label)).firstMatch
-            } else {
-                element = app.buttons[id].firstMatch
-            }
-            let focused = NSPredicate { _, _ in element.exists && element.hasFocus }
-            let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
-            if outcome != .completed {
-                let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
-                XCTFail("Expected \(id), found \(actual?.identifier ?? "no button")", line: line)
-            }
-        }
 
         func openAndReturn(_ id: String, _ label: String) {
             expectFocus(id, label: label)
@@ -40,7 +64,6 @@ final class RemoteTests: XCTestCase {
             expectFocus(id, label: label)
         }
 
-        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
         if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
         expectFocus("rail.Home")
         remote.press(.select)
@@ -91,6 +114,7 @@ final class RemoteTests: XCTestCase {
         expectFocus("rail.Search")
         remote.press(.select)
         expectFocus("search.ask")
+        expectSeparate(app.buttons["search.ask"], app.textFields["search.field"])
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["ask.heading"].waitForExistence(timeout: 5))
         remote.press(.menu)
@@ -107,8 +131,20 @@ final class RemoteTests: XCTestCase {
         expectFocus("settings.playback")
         remote.press(.select)
         expectFocus("settings.subtitles")
+        expectSeparate(app.buttons["settings.playback"], app.buttons["settings.subtitles"])
         for _ in 0..<3 { remote.press(.down) }
         expectFocus("settings.releases")
+        let release = app.buttons["settings.releases"]
+        let original = release.value as? String
+        XCTAssertTrue(original == "On" || original == "Off")
+        remote.press(.select)
+        XCTAssertEqual(release.value as? String, original == "On" ? "Off" : "On")
+        remote.press(.select)
+        XCTAssertEqual(release.value as? String, original)
+        remote.press(.menu)
+        expectFocus("settings.playback")
+        remote.press(.menu)
+        expectFocus("rail.Profile")
         #endif
     }
 
@@ -117,49 +153,104 @@ final class RemoteTests: XCTestCase {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The video fixture is simulator-only.")
         #else
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-server", "http://127.0.0.1:8899", "-profileToken", "shots",
-                               "-profileName", "Sam", "-profileId", "1", "-shot", "home", "-nativePlayer", "NO"]
-        app.launch()
+        launch()
         defer { app.terminate() }
         let remote = XCUIRemote.shared
-        func expect(_ name: String, line: UInt = #line) {
-            let button = app.buttons[name].firstMatch
-            let focused = NSPredicate { _, _ in button.exists && button.hasFocus }
-            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: button)], timeout: 10)
-            XCTAssertEqual(result, .completed, "Expected focus on " + name, line: line)
-        }
-        XCTAssertTrue(app.buttons["featured.play.movie"].waitForExistence(timeout: 20))
-        if app.buttons["rail.Home"].hasFocus { remote.press(.select) }
-        expect("featured.play.movie")
+        startFromHome()
         remote.press(.select)
         XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
         remote.press(.playPause)
-        expect("player.play")
+        expectFocus("player.play")
+        expectSeparate(app.buttons["player.timeline"], app.buttons["player.play"])
+        expectSeparate(app.buttons["player.play"], app.buttons["player.rewind"])
         remote.press(.up)
-        expect("player.timeline")
+        expectFocus("player.timeline")
         remote.press(.right)
         XCTAssertTrue(app.staticTexts["Select to jump   ·   Back to cancel"].waitForExistence(timeout: 3))
         remote.press(.menu)
-        expect("player.timeline")
+        expectFocus("player.timeline")
         remote.press(.right)
         remote.press(.select)
-        expect("player.timeline")
+        expectFocus("player.timeline")
         remote.press(.down)
-        expect("player.play")
+        expectFocus("player.play")
         for control in ["rewind", "forward", "start", "tracks"] {
             remote.press(.right)
-            expect("player." + control)
+            expectFocus("player." + control)
         }
         remote.press(.select)
         XCTAssertTrue(app.buttons["player.done"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Subtitles"].waitForExistence(timeout: 5))
         remote.press(.menu)
-        expect("player.tracks")
+        expectFocus("player.tracks")
+        remote.press(.right)
+        expectFocus("player.speed")
+        remote.press(.select)
+        expectFocus("player.rate.100")
+        remote.press(.right)
+        expectFocus("player.rate.125")
+        remote.press(.select)
+        expectFocus("player.speed")
+        XCTAssertEqual(app.buttons["player.speed"].value as? String, "1.25×")
         remote.press(.menu)
         remote.press(.menu)
-        expect("featured.play.movie")
+        expectFocus("featured.play.movie")
+        #endif
+    }
+
+    @MainActor
+    func testFailedStartAndRetry() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The playback failure is simulator-only.")
+        #else
+        launch(profile: "retry-shots")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        startFromHome()
+        remote.press(.select)
+        expectFocus("player.retry")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        remote.press(.playPause)
+        expectFocus("player.play")
+        remote.press(.menu)
+        remote.press(.menu)
+        expectFocus("featured.play.movie")
+        #endif
+    }
+
+    @MainActor
+    func testReleaseReminderDismissal() async throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The reminder fixture is simulator-only.")
+        #else
+        // Seed the synthetic reminder for retries and repeated local runs.
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8899/api/watch/remind/movie/102")!)
+        request.httpMethod = "PUT"
+        request.setValue("shots", forHTTPHeaderField: "X-Cue-Profile")
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        launch()
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        startFromHome()
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.right)
+        expectFocus("poster.wide", label: "Signal Fire")
+        remote.press(.select)
+        expectFocus("title.play")
+        remote.press(.right)
+        expectFocus("title.dismissReminder")
+        remote.press(.select)
+        expectFocus("title.play")
+        XCTAssertFalse(app.buttons["title.dismissReminder"].exists)
+        remote.press(.menu)
+        // Removing a release notice must leave Continue Watching intact.
+        expectFocus("poster.wide", label: "Signal Fire")
+        remote.press(.select)
+        expectFocus("title.play")
+        XCTAssertFalse(app.buttons["title.dismissReminder"].exists)
         #endif
     }
 }

@@ -96,11 +96,14 @@ jobs:
           udid="$CUE_SIMULATOR"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl install "$udid" "$app"
+          data=$(xcrun simctl get_app_container "$udid" me.cuetv.appletv data)
+          layout_log="$RUNNER_TEMP/shot-layout"
+          : > "$layout_log"
           mkdir -p shots
           for shot in home title browse top10 coming ask upnext live sports person; do
             xcrun simctl terminate "$udid" me.cuetv.appletv 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.appletv -server http://127.0.0.1:8899 \
-              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
+              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" -checkLayout YES > /dev/null
             # A fresh simulator can take longer than a warm one to launch.
             if [ "$shot" = home ]; then
               for i in $(seq 1 30); do
@@ -110,6 +113,14 @@ jobs:
             fi
             sleep 6
             xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
+            case "$shot" in
+              home|title|ask|live)
+                measured=$(cat "$data/Library/Caches/CueLayout.txt" 2>/dev/null || echo missing)
+                if [ "$measured" != "$shot" ]; then
+                  echo "$shot reported $measured" >> "$layout_log"
+                fi
+                ;;
+            esac
           done
           # Keep evidence of this launch separate from the remote test.
           grep -E '^(progressive Home|featured title loaded)$' /tmp/fake-cue.log > "$RUNNER_TEMP/shot-events" || true
@@ -123,7 +134,7 @@ jobs:
           retention-days: 14
 
       - name: Navigate with the Siri Remote in the simulator
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: bash
         run: |
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
@@ -141,6 +152,10 @@ jobs:
           unique=$(shasum shots/*.png | cut -d' ' -f1 | sort -u | wc -l)
           echo "$unique distinct simulator screenshots"
           test "$unique" -eq 10
+          if [ -s "$RUNNER_TEMP/shot-layout" ]; then
+            while read -r issue; do echo "::error::Simulator layout check failed. $issue"; done < "$RUNNER_TEMP/shot-layout"
+            exit 1
+          fi
 
   publish:
     needs: build

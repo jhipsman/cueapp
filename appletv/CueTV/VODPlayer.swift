@@ -639,6 +639,7 @@ struct VODPlayerScreen: View {
                     Text(playback.problem).multilineTextAlignment(.center)
                     HStack {
                         Button("Retry") { playback.retry() }
+                            .accessibilityIdentifier("player.retry")
                         if playback.hasOtherVersion { Button("Other Version") { playback.otherVersion() } }
                         Button("Back") { dismiss() }
                     }

@@ -105,15 +105,20 @@ and Python 3.9+. This parses the app and runs Swift model and stream tests,
 plus loopback HTTP fixture tests. Only Xcode builds the tvOS target.
 
 Pushes that change Apple TV build the simulator app and UI tests on GitHub's
-Mac runners. The simulator opens ten screens against a local test server.
-The workflow checks that Home requested the progressive feed and reached
-the featured title. An XCUITest then sends Siri Remote button presses
-through Home, Movies, Shows and title details. It checks the focused
-control after each move, including Back from a title to the exact wide or
-standard card that opened it. A second remote test opens a local 90-second
-test video with a visible clock and subtitle track. It checks the seek bar,
-preview cancellation, the track menu and Back. The test server serves this
-file from tools/appletv only. It is excluded from the app target.
+Mac runners. A disposable simulator opens ten screens against a local test
+server. The workflow checks the progressive Home feed, featured title and
+distinct captures. With the simulator-only flag `-checkLayout YES`, Home,
+title details, Ask Cue and Live TV also check that expected text regions
+were measured and do not overlap. This uses no network diagnostic viewer.
+
+XCUITest uses Siri Remote commands to navigate Home, Movies, Shows, Search,
+Ask Cue, Settings and title details. It checks the focused control after
+each move, including Back to the exact card that opened a title. It dismisses
+a synthetic release reminder and checks that the same movie is still in
+Continue Watching. Player tests cover a failed start, Retry, the seek bar,
+preview cancellation, audio and subtitle controls, speed and Back. The
+90-second video with a visible clock and subtitle track lives only in
+tools/appletv. It is excluded from the app target.
 Download `apple-tv-screens` from the workflow run.
 Only a push to main updates the shared `appletv-shots` branch.
 

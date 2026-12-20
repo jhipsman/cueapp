@@ -241,6 +241,12 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/clock.mp4":
             return self.sample()
         if p.startswith("/api/play/tmdb/"):
+            if self.headers.get("X-Cue-Profile") == "retry-shots":
+                # A failed request followed by a successful retry, without
+                # changing the behavior of the other simulator profiles.
+                self.server.fail_once = not getattr(self.server, "fail_once", False)
+                if self.server.fail_once:
+                    return self.send(503, {"error": "Fixture stream unavailable"})
             return self.send(200, {"url": BASE + "/clock.mp4", "option": int(q.get("option", ["1"])[0]), "options": 2})
         if p.startswith("/api/watch/progress/") and m == "GET":
             return self.send(200, {"position": 0, "duration": 90, "finished": False})
@@ -301,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "heading": "Funny, under two hours", "cards": cards(8, 1)})
         if p == "/api/live/channels":
             return self.send(200, channels())
+        if p.startswith("/api/live/play/"):
+            return self.send(200, {"id": parts[-1], "name": "Fixture Live", "url": "/clock.mp4"})
         if p.startswith("/api/live/logo/"):
             key = ("poster", 20 + int(parts[3][1:]))
             if key not in ART:
