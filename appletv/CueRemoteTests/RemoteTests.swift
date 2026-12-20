@@ -29,7 +29,13 @@ final class RemoteTests: XCTestCase {
         let outcome = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: element)], timeout: 8)
         if outcome != .completed {
             let actual = app.buttons.allElementsBoundByIndex.first(where: { $0.hasFocus })
-            let state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
+            var state = !element.exists ? "missing" : element.isEnabled ? "enabled" : "disabled"
+            if element.exists {
+                state += ", frame \(element.frame.integral)"
+                if id == "player.speed" {
+                    state += ", speed hint visible \(app.staticTexts["Playback speed"].exists)"
+                }
+            }
             XCTFail("Expected \(id) (\(state)), found \(actual?.identifier ?? "no button")", line: line)
         }
     }
@@ -220,19 +226,27 @@ final class RemoteTests: XCTestCase {
         remote.press(.menu)
         expectFocus("player.tracks")
         remote.press(.right)
-        expectFocus("player.speed")
+        // Verify the visible focus hint and the actual Select action as
+        // well as the focus the accessibility system reports on return.
+        let showedSpeed = app.staticTexts["Playback speed"].waitForExistence(timeout: 5)
         expectSeparate(app.buttons["player.tracks"], app.buttons["player.speed"])
+        XCTAssertEqual(app.buttons["player.speed"].label, "Playback speed, 1×")
+        remote.press(.select)
+        expectFocus("player.rate.100")
+        XCTAssertTrue(showedSpeed, "Missing Playback speed hint before opening the speed menu")
+        remote.press(.right)
+        expectFocus("player.rate.125")
+        remote.press(.select)
+        expectFocus("player.speed")
+        XCTAssertEqual(app.buttons["player.speed"].label, "Playback speed, 1.25×")
         remote.press(.left)
         expectFocus("player.tracks")
         remote.press(.right)
         expectFocus("player.speed")
         remote.press(.select)
-        expectFocus("player.rate.100")
-        remote.press(.right)
         expectFocus("player.rate.125")
-        remote.press(.select)
+        remote.press(.menu)
         expectFocus("player.speed")
-        XCTAssertEqual(app.buttons["player.speed"].value as? String, "1.25×")
         remote.press(.menu)
         remote.press(.menu)
         expectFocus("featured.play.movie")

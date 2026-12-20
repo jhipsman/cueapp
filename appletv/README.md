@@ -47,7 +47,7 @@ their own controls.
 | Up to the timeline, then Left or Right | Preview a position. Repeated moves cover more time. Select jumps there and Back cancels. Images depend on the stream. |
 | Episodes | Choose a season and an aired episode without leaving playback. Selecting the current episode returns to it. |
 | Audio & Subtitles | Choose among tracks in the playing version. The startup preference stays in Playback settings. |
-| Speed or Other version | Choose 0.5× to 2×, or switch source at the current position when another version exists. |
+| Current speed (1× by default) or Other version | Choose 0.5× to 2×, or switch source at the current position when another version exists. |
 | Back | Close a menu, cancel a preview, hide the controls or leave playback, one step at a time. |
 
 Skip Intro and Skip Recap depend on the timing information available for

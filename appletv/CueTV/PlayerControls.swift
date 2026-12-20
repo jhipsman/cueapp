@@ -267,8 +267,12 @@ struct PlayerControls: View {
                     action(.episodes, "Episodes", "rectangle.stack", labeled: true) { open(.episodes, from: .episodes) }
                 }
                 action(.tracks, "Audio & Subtitles", "captions.bubble", labeled: true) { open(.tracks, from: .tracks) }
-                action(.speed, "Playback speed", "speedometer", value: speedLabel(playback.speed)) {
-                    open(.speed, from: .speed)
+                let rate = speedLabel(playback.speed)
+                transportButton(.speed, "Playback speed, " + rate, run: { open(.speed, from: .speed) }) {
+                    // Reserve the same target for 1× and 1.75×. A change of
+                    // speed must not push the next button away from focus.
+                    Text(rate).font(.system(size: 26, weight: .semibold).monospacedDigit())
+                        .lineLimit(1).frame(width: 108)
                 }
                 if row.contains(.version) {
                     action(.version, "Other version", "square.stack.3d.up") { playback.otherVersion() }
@@ -297,21 +301,28 @@ struct PlayerControls: View {
         }
     }
 
-    private func action(_ control: Control, _ label: String, _ icon: String, labeled: Bool = false, value: String = "",
+    private func action(_ control: Control, _ label: String, _ icon: String, labeled: Bool = false,
                         run: @escaping () -> Void) -> some View {
-        Button(action: run) {
+        transportButton(control, label, run: run) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 30, weight: .semibold))
                 if labeled { Text(label).font(.system(size: 25, weight: .semibold)).lineLimit(1) }
             }
             .padding(.horizontal, labeled ? 26 : 0)
-            .frame(minWidth: 78, minHeight: 78)
-            .foregroundStyle(focus == control ? Color.black : .white)
-            .background(Capsule().fill(focus == control ? Color.white : Color.black.opacity(0.25)))
+        }
+    }
+
+    private func transportButton<Content: View>(_ control: Control, _ label: String, run: @escaping () -> Void,
+                                                @ViewBuilder content: () -> Content) -> some View {
+        Button(action: run) {
+            content()
+                .frame(minWidth: 78, minHeight: 78)
+                .contentShape(Rectangle())
+                .foregroundStyle(focus == control ? Color.black : .white)
+                .background(Capsule().fill(focus == control ? Color.white : Color.black.opacity(0.25)))
         }
         .buttonStyle(TransportSurface())
         .accessibilityLabel(label)
-        .accessibilityValue(value)
         .accessibilityIdentifier("player.\(control)")
         .focused($focus, equals: control)
         .prefersDefaultFocus(entry == control, in: transportScope)
@@ -325,7 +336,7 @@ struct PlayerControls: View {
         case .rewind: return "Back 10 seconds"
         case .forward: return "Forward 10 seconds"
         case .start: return "Start over"
-        case .speed: return "Playback speed   ·   " + speedLabel(playback.speed)
+        case .speed: return "Playback speed"
         case .version: return "Other version"
         case .next: return playback.upNext?.title ?? ""
         default: return ""
