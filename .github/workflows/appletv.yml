@@ -126,13 +126,6 @@ jobs:
           grep -E '^(progressive Home|featured title loaded)$' /tmp/fake-cue.log > "$RUNNER_TEMP/shot-events" || true
           shasum shots/*.png
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: apple-tv-screens
-          path: shots/*.png
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Navigate with the Siri Remote in the simulator
         # The full suite also scrolls deep shelves, switches seasons and
         # exercises delayed responses on a single, serial tvOS simulator.
@@ -200,6 +193,17 @@ jobs:
           if info.get("CueTraceHost") or info.get("CueTraceKey") or any(app.rglob("clock.mp4")):
               raise SystemExit("::error::The simulator app contains a test fixture or viewer configuration")
           PY
+
+      # Artifact storage can be unavailable even when the simulator works.
+      # Keep the captures on test failure, and run the checks before upload.
+      - name: Upload simulator screenshots
+        if: "!cancelled() && steps.capture.outcome == 'success'"
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: apple-tv-screens
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 14
 
   publish:
     needs: build
