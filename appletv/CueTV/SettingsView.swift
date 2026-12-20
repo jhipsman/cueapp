@@ -41,6 +41,8 @@ enum PlaybackPrefs {
 struct SettingsView: View {
     @EnvironmentObject var cue: Cue
     @State private var section: SettingsSection = .account
+    @State private var panel: SettingsSection?
+    @Environment(\.pageReady) private var pageReady
     @Environment(\.pageEntry) private var entry
     @FocusState private var firstRow: SettingsSection?
     @FocusState private var focusedSection: SettingsSection?
@@ -52,13 +54,15 @@ struct SettingsView: View {
                     .font(.system(size: 52, weight: .bold))
                     .padding(.bottom, 28)
                 ForEach(SettingsSection.allCases) { s in
-                    SectionItem(section: s, selected: s == section) {
-                        section = s
-                        firstRow = s
-                        CueTrace.note(.settingsEnter)
-                    }
+                    SectionItem(section: s, selected: s == section) { enter(s) }
                         .accessibilityIdentifier("settings." + s.rawValue)
                         .focused($focusedSection, equals: s)
+                        // Left from a lower option goes back to its own
+                        // section, even if another label is closer.
+                        .disabled(panel != nil && panel != s)
+                        .onMoveCommand { direction in
+                            if direction == .right, focusedSection == s { enter(s) }
+                        }
                 }
                 Spacer()
             }
@@ -85,19 +89,37 @@ struct SettingsView: View {
             .transition(.identity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .focusSection()
+            .disabled(panel == nil)
+            .task(id: panel) {
+                guard let panel, panel == section else { return }
+                firstRow = panel
+            }
             .onExitCommand { focusedSection = section }
         }
         .padding(.leading, Look.gutter)
         .padding(.trailing, 90)
         .padding(.top, 90)
+        .onAppear { pageReady() }
         .onChange(of: entry, initial: true) { _, request in
-            if request != nil { focusedSection = section }
+            if request != nil {
+                panel = nil
+                focusedSection = section
+            }
         }
         .animation(nil, value: section)
         // The section the highlight rests on shows on the right.
         .onChange(of: focusedSection) { _, s in
-            if let s { section = s }
+            if let s {
+                panel = nil
+                section = s
+            }
         }
+    }
+
+    private func enter(_ target: SettingsSection) {
+        section = target
+        panel = target
+        CueTrace.note(.settingsEnter)
     }
 }
 
@@ -112,7 +134,7 @@ private struct SectionItem: View {
         Button(action: enter) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(section.title).font(.system(size: 30, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(section.summary).font(.system(size: 22)).opacity(0.65)
+                Text(section.summary).font(.system(size: 22)).opacity(0.65).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 28)
@@ -238,9 +260,11 @@ private struct AccountSettings: View {
             .padding(.bottom, 26)
             SettingRow(title: "Switch profile", detail: "Watch as someone else in the household.") { cue.switchProfile() }
                 .focused(firstRow, equals: .account)
+                .accessibilityIdentifier("settings.switch")
             SettingRow(title: "Manage profiles and colours", detail: "Add, rename or remove profiles, set PINs, and choose this profile's colours, on your phone.", value: manage ? "Hide code" : "") {
                 manage.toggle()
             }
+            .accessibilityIdentifier("settings.manage")
             if manage {
                 PhoneCode(path: "/watch/settings/profiles",
                           words: "Scan with your phone to open Profile in Cue's Settings. Colours chosen there show here as soon as you come back to Cue.")
@@ -252,9 +276,11 @@ private struct AccountSettings: View {
                     cue.askServer = true
                 }
             }
+            .accessibilityIdentifier("settings.server")
             SettingRow(title: "Sign out", detail: "Sign this Apple TV out of Cue.") {
                 Task { await cue.signOut() }
             }
+            .accessibilityIdentifier("settings.signout")
         }
         .animation(.cueSettle(0.3), value: manage)
     }
@@ -362,6 +388,7 @@ private struct AboutSettings: View {
                 cue.touring = true
             }
             .focused(firstRow, equals: .about)
+            .accessibilityIdentifier("settings.tour")
         }
         .task {
             struct Answer: Decodable { let version: String? }

@@ -147,8 +147,11 @@ struct SportsView: View {
                         if let g = b.big {
                             BigGame(game: g) { watch(g) }.padding(.horizontal, Look.gutter)
                                 .contextMenu { pinButton(g) }
+                                .accessibilityIdentifier("sports.featured")
+                                .entryControl()
                         }
                         Text(said.isEmpty ? " " : said).font(.system(size: 22)).foregroundStyle(Look.dim)
+                            .accessibilityIdentifier("sports.availability")
                             .padding(.leading, Look.gutter + 4)
                         row("On Now", b.now.filter { $0.id != b.big?.id })
                         row("Coming Up", b.soon.filter { $0.id != b.big?.id })
@@ -172,6 +175,8 @@ struct SportsView: View {
                     }
                     Button("Refresh Games") { Task { await load() } }
                         .buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("sports.refresh")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onAppear { pageReady() }
@@ -179,6 +184,8 @@ struct SportsView: View {
                 VStack(spacing: 30) {
                     Text(problem).foregroundStyle(Look.dim).multilineTextAlignment(.center).frame(width: 1000)
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("sports.retry")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onAppear { pageReady() }
@@ -230,6 +237,8 @@ struct SportsView: View {
                         ForEach(games) { g in
                             GameTile(game: g, pinned: g.id == pinned) { watch(g) }
                                 .contextMenu { pinButton(g) }
+                                .accessibilityIdentifier("sports.game")
+                                .entryControl(board?.big == nil && (board?.now.first ?? board?.soon.first)?.id == g.id)
                         }
                     }
                     .padding(.horizontal, Look.gutter)

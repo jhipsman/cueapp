@@ -70,6 +70,8 @@ struct HomeView: View {
                 .multilineTextAlignment(.center).foregroundStyle(Look.dim)
             Button("Try Again") { catalog.refresh(cue, retry: true) }
                 .buttonStyle(PillStyle(primary: true))
+                .accessibilityIdentifier("home.retry")
+                .entryControl()
                 .onAppear { pageReady() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -369,6 +371,7 @@ struct MetaLine: View {
 @MainActor
 struct SearchView: View {
     @EnvironmentObject var cue: Cue
+    @Environment(\.pageReady) private var pageReady
     @State private var query = ""
     @State private var results: [WatchCard] = []
     @State private var loadedTerm: String?
@@ -397,7 +400,9 @@ struct SearchView: View {
                     .traceFrame(.queryBox)
             }
             .padding(.horizontal, Look.gutter)
-            .padding(.top, 64)
+            // The pinned score occupies the top-right corner. Leave the
+            // search field, including its focused border, below it.
+            .padding(.top, 116)
             .focusSection()
             .task(id: entry) {
                 guard let entry, entry != handledEntry else { return }
@@ -417,6 +422,7 @@ struct SearchView: View {
             }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
+        .onAppear { pageReady() }
         .onChange(of: askFocused) { _, active in
             if active { CueTrace.note(.askFocus) }
         }

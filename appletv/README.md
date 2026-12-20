@@ -116,7 +116,11 @@ title details, Ask Cue and Live TV also check that expected text regions
 were measured and do not overlap. This uses no network diagnostic viewer.
 
 XCUITest uses Siri Remote commands to navigate Home, Movies, Shows, Search,
-Ask Cue, Settings and title details. It checks the focused control after
+Ask Cue, Settings, Sports, Browse and title details. A slow Browse fixture
+exercises changing direction and cancelling entry. A second fixture fails
+the first Browse request so the remote must reach Try Again. Settings
+checks include scrolling past an expanded profile QR code and returning
+to the correct section. It checks the focused control after
 each move, including Back to the exact card that opened a title. It dismisses
 a synthetic release reminder and checks that the same movie is still in
 Continue Watching. It also scrolls into Live TV Favorites, selects an

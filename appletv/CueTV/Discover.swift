@@ -19,6 +19,7 @@ struct TopTenView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 30) {
                 Text(page?.title ?? "Top 10").font(.system(size: 56, weight: .bold))
+                    .accessibilityIdentifier("top.heading")
                 HStack(spacing: 8) {
                     ForEach(kinds, id: \.0) { k in
                         Button(k.1) {

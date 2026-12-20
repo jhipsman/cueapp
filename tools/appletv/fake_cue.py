@@ -292,6 +292,13 @@ class Handler(BaseHTTPRequestHandler):
                 result["reminding"] = self.reminded()
             return self.send(200, result)
         if p == "/api/watch/browse":
+            if self.headers.get("X-Cue-Profile") == "slow-menu":
+                # The remote can move away or cancel before Browse arrives.
+                sleep(4)
+            if self.headers.get("X-Cue-Profile") == "retry-menu":
+                self.server.fail_browse = not getattr(self.server, "fail_browse", False)
+                if self.server.fail_browse:
+                    return self.send(503, {"error": "Fixture collections unavailable"})
             return self.send(200, browse())
         if p == "/api/watch/top":
             kind = q.get("kind", ["all"])[0]

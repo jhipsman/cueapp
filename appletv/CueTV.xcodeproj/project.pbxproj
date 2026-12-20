@@ -42,6 +42,7 @@
 		D1A0000000000000000000B4 /* Shots.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F4 /* Shots.swift */; };
 		D1A0000000000000000000B5 /* Look.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F5 /* Look.swift */; };
 		D1A0000000000000000000B6 /* SideMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000000F6 /* SideMenu.swift */; };
+		D7F1010000000000000000B6 /* PageNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F1010000000000000000F6 /* PageNavigation.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -94,6 +95,7 @@
 		D1A0000000000000000000F4 /* Shots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shots.swift; sourceTree = "<group>"; };
 		D1A0000000000000000000F5 /* Look.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Look.swift; sourceTree = "<group>"; };
 		D1A0000000000000000000F6 /* SideMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideMenu.swift; sourceTree = "<group>"; };
+		D7F1010000000000000000F6 /* PageNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageNavigation.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -158,6 +160,7 @@
 				64CC19934C2A96C3CCE347E3 /* SettingsView.swift */,
 				1A4D2E1A1126CC6C78D6EB7C /* Theme.swift */,
 				D1A0000000000000000000F6 /* SideMenu.swift */,
+				D7F1010000000000000000F6 /* PageNavigation.swift */,
 				D1A0000000000000000000F5 /* Look.swift */,
 				D1A0000000000000000000F4 /* Shots.swift */,
 				D1A0000000000000000000F3 /* UpNext.swift */,
@@ -289,6 +292,7 @@
 				8657E10D4072FDFEE223A0D7 /* SettingsView.swift in Sources */,
 				DA012B439C48947756A3A202 /* Theme.swift in Sources */,
 				D1A0000000000000000000B6 /* SideMenu.swift in Sources */,
+				D7F1010000000000000000B6 /* PageNavigation.swift in Sources */,
 				D1A0000000000000000000B5 /* Look.swift in Sources */,
 				D1A0000000000000000000B4 /* Shots.swift in Sources */,
 				D1A0000000000000000000B3 /* UpNext.swift in Sources */,

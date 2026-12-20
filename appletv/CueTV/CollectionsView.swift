@@ -70,16 +70,20 @@ struct CollectionsView: View {
                                              colors: [Color(red: 0.86, green: 0.16, blue: 0.43), Color(red: 0.27, green: 0.04, blue: 0.14)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.top")
+                            .entryControl()
                             NavigationLink(value: BrowseTarget.comingSoon) {
                                 DiscoverTile(title: "Coming Soon", blurb: "Upcoming films and release dates.", icon: "calendar",
                                              colors: [Color(red: 0.20, green: 0.35, blue: 0.85), Color(red: 0.05, green: 0.09, blue: 0.27)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.coming")
                             NavigationLink(value: BrowseTarget.myList) {
                                 DiscoverTile(title: "My List", blurb: "Everything you've saved for later.", icon: "plus.square.on.square",
                                              colors: [Color(white: 0.34), Color(white: 0.12)])
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.list")
                         }
                         shelf("Streaming services") {
                             ForEach(home.services) { s in
@@ -130,6 +134,8 @@ struct CollectionsView: View {
                 VStack(spacing: 28) {
                     Text(problem).foregroundStyle(.secondary)
                     Button("Try Again") { problem = "" }.buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("browse.retry")
+                        .entryControl()
                         .onAppear { pageReady() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

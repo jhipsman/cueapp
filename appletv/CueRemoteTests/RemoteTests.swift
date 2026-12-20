@@ -62,6 +62,24 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    private func menuFromHome(down presses: Int) {
+        startFromHome()
+        XCUIRemote.shared.press(.menu)
+        expectFocus("rail.Home")
+        for _ in 0..<presses { XCUIRemote.shared.press(.down) }
+    }
+
+    @MainActor
+    private func expectBrowseWaiting() {
+        let button = app.buttons["rail.Browse"]
+        let pending = NSPredicate { _, _ in
+            button.exists && button.hasFocus && button.value as? String == "Loading"
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: pending, object: button)],
+                                      timeout: 3), .completed)
+    }
+
+    @MainActor
     private func enterGuide() {
         let remote = XCUIRemote.shared
         if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
@@ -241,6 +259,129 @@ final class RemoteTests: XCTestCase {
         expectFocus("settings.playback")
         remote.press(.menu)
         expectFocus("rail.Profile")
+        #endif
+    }
+
+    @MainActor
+    func testMovePastLoadingBrowseAndScrollSettings() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "slow-menu")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        menuFromHome(down: 5)
+        expectFocus("rail.Browse")
+        remote.press(.select)
+        expectBrowseWaiting()
+        remote.press(.down)
+        expectFocus("rail.Profile")
+        remote.press(.right)
+        expectFocus("settings.account")
+        remote.press(.right)
+        expectFocus("settings.switch")
+        remote.press(.down)
+        expectFocus("settings.manage")
+        remote.press(.select) // QR code expands the panel past one screen
+        remote.press(.down)
+        expectFocus("settings.server")
+        remote.press(.down)
+        expectFocus("settings.signout")
+        XCTAssertTrue(app.frame.contains(app.buttons["settings.signout"].frame))
+        remote.press(.left)
+        expectFocus("settings.account")
+        remote.press(.down)
+        expectFocus("settings.playback")
+        remote.press(.right)
+        expectFocus("settings.subtitles")
+        for _ in 0..<3 { remote.press(.down) }
+        expectFocus("settings.releases")
+        remote.press(.left)
+        expectFocus("settings.playback")
+        remote.press(.down)
+        expectFocus("settings.about")
+        remote.press(.select)
+        expectFocus("settings.tour")
+        remote.press(.menu)
+        expectFocus("settings.about")
+        remote.press(.menu)
+        expectFocus("rail.Profile")
+        #endif
+    }
+
+    @MainActor
+    func testCancelBrowseThenEnterAndOpenSports() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "slow-menu")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        menuFromHome(down: 5)
+        expectFocus("rail.Browse")
+        remote.press(.right)
+        expectBrowseWaiting()
+        remote.press(.menu)
+        expectFocus("rail.Browse")
+        XCTAssertNotEqual(app.buttons["rail.Browse"].value as? String, "Loading")
+        remote.press(.select)
+        expectFocus("browse.top")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["top.heading"].waitForExistence(timeout: 6))
+        remote.press(.menu)
+        expectFocus("browse.top")
+        remote.press(.right)
+        expectFocus("browse.coming")
+        remote.press(.menu)
+        expectFocus("rail.Browse")
+        remote.press(.up)
+        expectFocus("rail.Sports")
+        remote.press(.right)
+        expectFocus("sports.featured")
+        remote.press(.down)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                            "sports.availability", "on espn")).firstMatch.waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expectFocus("rail.Sports")
+        #endif
+    }
+
+    @MainActor
+    func testFailedBrowseAndSearchFromBottomOfMenu() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The fixture runs on the simulator host.")
+        #else
+        launch(profile: "retry-menu", overlays: true)
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        menuFromHome(down: 5)
+        expectFocus("rail.Browse")
+        remote.press(.select)
+        expectFocus("browse.retry")
+        remote.press(.select)
+        expectFocus("browse.top")
+        remote.press(.menu)
+        expectFocus("rail.Browse")
+        remote.press(.down)
+        expectFocus("rail.Profile")
+        for _ in 0..<7 { remote.press(.up) }
+        expectFocus("rail.Search")
+        remote.press(.right)
+        expectFocus("search.ask")
+        let field = app.textFields["search.field"]
+        expectSeparate(app.buttons["search.ask"], field)
+        expectSeparate(app.descendants(matching: .any)["score.teams"], field)
+        remote.press(.right)
+        let selected = NSPredicate { _, _ in field.exists && field.hasFocus }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: field)],
+                                      timeout: 5), .completed)
+        remote.press(.left)
+        expectFocus("search.ask")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["ask.heading"].waitForExistence(timeout: 5))
+        remote.press(.menu)
+        expectFocus("search.ask")
         #endif
     }
 

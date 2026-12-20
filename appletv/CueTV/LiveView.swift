@@ -59,6 +59,8 @@ struct LiveView: View {
                 VStack(spacing: 30) {
                     Text(problem).multilineTextAlignment(.center).foregroundStyle(Look.dim).frame(width: 1000)
                     Button("Try Again") { Task { await load() } }.buttonStyle(PillStyle(primary: true))
+                        .accessibilityIdentifier("live.retry")
+                        .entryControl()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onAppear { pageReady() }

@@ -5,9 +5,7 @@ import SwiftUI
 // page follows the highlight. Right goes back into the page, Back from a
 // page comes here.
 
-enum Page: Hashable, CaseIterable {
-    case search, home, movies, shows, live, sports, browse, profile
-
+extension Page {
     var name: String {
         switch self {
         case .search: return "Search"
@@ -33,8 +31,6 @@ enum Page: Hashable, CaseIterable {
         case .profile: return "person.crop.circle"
         }
     }
-
-    static let menu: [Page] = [.search, .home, .movies, .shows, .live, .sports, .browse]
 }
 
 // For a page to put a title's picture behind the whole screen (Home does).
@@ -75,13 +71,39 @@ enum Rail {
     static let open: CGFloat = 424
 }
 
+// Simple pages and retry buttons have one unambiguous remote landing
+// point. Returning from a detail screen must not replay an old request.
+private struct EntryControl: ViewModifier {
+    @Environment(\.pageEntry) private var entry
+    @State private var handled: UUID?
+    @FocusState private var focused: Bool
+    let first: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .task(id: entry) {
+                guard first, let entry, handled != entry else { return }
+                handled = entry
+                focused = true
+            }
+    }
+}
+
+extension View {
+    func entryControl(_ first: Bool = true) -> some View {
+        modifier(EntryControl(first: first))
+    }
+}
+
 @MainActor
 struct SideMenu: View {
     @EnvironmentObject var cue: Cue
-    @Binding var page: Page
+    let page: Page
     var focus: FocusState<Page?>.Binding
     let open: Bool
-    var onPick: () -> Void = {}
+    let pending: Page?
+    let onPick: (Page) -> Void
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -123,19 +145,23 @@ struct SideMenu: View {
                     .font(.system(size: 28, weight: page == p ? .bold : .medium))
                     .lineLimit(1)
                     .opacity(open ? 1 : 0)
+                if open && pending == p {
+                    ProgressView().tint(Look.ink).accessibilityHidden(true)
+                }
             }
         }
         .buttonStyle(RailStyle(selected: page == p, open: open, accent: cue.accentColor))
         .accessibilityLabel(Text(namedProfile ? "Profile, \(cue.profileName)" : p.name))
         .accessibilityIdentifier("rail.\(p.name)")
+        .accessibilityValue(pending == p ? "Loading" : "")
         .accessibilityAddTraits(page == p ? .isSelected : [])
         // From anywhere on the page, Left must land on its own item.
         .disabled(!open && page != p)
         .focused(focus, equals: p)
         .onMoveCommand { direction in
             guard focus.wrappedValue == p else { return }
-            // The page changes width and contents during a rail preview.
-            // Keep vertical moves on the rail even during those transitions.
+            // tvOS can already have made this move. Only the button
+            // receiving the original press may advance focus.
             let items = Page.menu + [.profile]
             guard let index = items.firstIndex(of: p) else { return }
             switch direction {
@@ -149,8 +175,7 @@ struct SideMenu: View {
 
     private func pick(_ p: Page) {
         CueTrace.note(.pick)
-        page = p
-        onPick()
+        onPick(p)
     }
 }
 
