@@ -49,6 +49,39 @@ final class RemoteTests: XCTestCase {
     #endif
 
     @MainActor
+    func testLiveGuideAndFailedChannelReturn() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The channel outage is simulator-only.")
+        #else
+        launch(profile: "guide-shots")
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
+        expectFocus("rail.Home")
+        // Move through Movies and Shows without waiting for their previews.
+        for _ in 0..<3 { remote.press(.down) }
+        expectFocus("rail.Live TV")
+        remote.press(.select)
+        expectFocus("live.favorites")
+        remote.press(.down)
+        expectFocus("live.channel.1")
+        remote.press(.down)
+        expectFocus("live.channel.3")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Fixture channel unavailable"].waitForExistence(timeout: 15))
+        expectFocus("player.retry")
+        remote.press(.right)
+        expectFocus("player.back")
+        remote.press(.select)
+        expectFocus("live.channel.3")
+        remote.press(.up)
+        expectFocus("live.channel.1")
+        remote.press(.menu)
+        expectFocus("rail.Live TV")
+        #endif
+    }
+
+    @MainActor
     func testMenuAndTitleRoundTrip() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("The fixture runs on the simulator host.")

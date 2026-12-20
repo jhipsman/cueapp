@@ -115,6 +115,18 @@ class ScreenshotServerTests(unittest.TestCase):
             self.assertEqual(json.load(response)["url"], self.base + "/clock.mp4")
         self.assertEqual(self.get_json("/api/live/play/c1")["url"], "/clock.mp4")
 
+    def test_channel_outage_only_affects_the_requested_channel_and_profile(self):
+        path = "/api/live/play/c2"
+        headers = {"X-Cue-Profile": "guide-shots"}
+        with self.assertRaises(HTTPError) as failed:
+            urlopen(Request(self.base + path, headers=headers), timeout=5)
+        with failed.exception as response:
+            self.assertEqual(response.code, 503)
+            self.assertEqual(json.load(response)["error"], "Fixture channel unavailable")
+        self.assertEqual(self.get_json(path)["url"], "/clock.mp4")
+        with urlopen(Request(self.base + "/api/live/play/c0", headers=headers), timeout=5) as response:
+            self.assertEqual(json.load(response)["url"], "/clock.mp4")
+
     def test_remove_release_reminder(self):
         def update(method):
             req = Request(self.base + "/api/watch/remind/movie/102", method=method,

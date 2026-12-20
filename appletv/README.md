@@ -117,7 +117,9 @@ XCUITest uses Siri Remote commands to navigate Home, Movies, Shows, Search,
 Ask Cue, Settings and title details. It checks the focused control after
 each move, including Back to the exact card that opened a title. It dismisses
 a synthetic release reminder and checks that the same movie is still in
-Continue Watching. Player tests cover a failed start, Retry, the seek bar,
+Continue Watching. It also scrolls into Live TV Favorites, selects an
+unavailable channel and returns to the same row. Player tests cover a
+failed start, Retry, the seek bar,
 preview cancellation, the embedded subtitle track, speed and Back. The
 series test resumes an episode, checks its title and controls, opens Episodes
 and moves to the next episode before returning to the original poster. The

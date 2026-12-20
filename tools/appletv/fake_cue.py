@@ -308,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/live/channels":
             return self.send(200, channels())
         if p.startswith("/api/live/play/"):
+            if p == "/api/live/play/c2" and self.headers.get("X-Cue-Profile") == "guide-shots":
+                return self.send(503, {"error": "Fixture channel unavailable"})
             return self.send(200, {"id": parts[-1], "name": "Fixture Live", "url": "/clock.mp4"})
         if p.startswith("/api/live/logo/"):
             key = ("poster", 20 + int(parts[3][1:]))

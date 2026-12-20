@@ -16,12 +16,15 @@ import SwiftUI
 struct LiveView: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.pageReady) private var pageReady
+    @Environment(\.pageEntry) private var entry
     @Environment(\.scenePhase) private var phase
     @State private var channels: [Channel] = []
     @State private var categories: [Category] = []
     @State private var groups: [ChannelGroup] = []
     @State private var rows: [Channel] = []
     @State private var group = ""
+    @State private var handledEntry: UUID?
+    @FocusState private var focusedGroup: String?
     @State private var problem = ""
     @State private var loading = true
     @State private var savingChannels = false
@@ -185,6 +188,8 @@ struct LiveView: View {
                         Text(g.name + "  ·  \(g.count)")
                     }
                     .buttonStyle(ChoiceStyle(selected: group == g.id, accent: cue.accentColor))
+                    .accessibilityIdentifier(g.id == LiveView.favorites ? "live.favorites" : "live.group")
+                    .focused($focusedGroup, equals: g.id)
                 }
                 LiveTools(channels: channels)
             }
@@ -193,6 +198,13 @@ struct LiveView: View {
         }
         .scrollClipDisabled()
         .focusSection()
+        .task(id: entry) {
+            // Enter only on Select or Right from the rail. A preview or
+            // returning from a channel must leave the current focus alone.
+            guard let entry, entry != handledEntry, !group.isEmpty else { return }
+            handledEntry = entry
+            focusedGroup = group
+        }
     }
 
     // ---- The guide ----
@@ -476,6 +488,7 @@ struct ChannelTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(GuideStyle(live: false))
+        .accessibilityIdentifier("live.channel.\(channel.num)")
         .focused($focused)
         .onChange(of: focused) { if focused { onFocus() } }
         .contextMenu {
