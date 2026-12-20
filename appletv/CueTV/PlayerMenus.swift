@@ -119,6 +119,8 @@ private struct TrackMenu: View {
     private func track(_ label: String, option: AVMediaSelectionOption?, group: AVMediaSelectionGroup,
                        captions: Bool) -> some View {
         let selected = selection?.selectedMediaOption(in: group) == option
+        let index = option.flatMap { group.options.firstIndex(of: $0) }
+        let id = (captions ? "player.subtitle." : "player.audio.") + (index.map(String.init) ?? "off")
         return Button {
             playback.selectTrack(option, in: group, for: item, captions: captions)
             selection = item.currentMediaSelection
@@ -130,6 +132,8 @@ private struct TrackMenu: View {
             }
         }
         .buttonStyle(ChoiceStyle(selected: selected, accent: .white))
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

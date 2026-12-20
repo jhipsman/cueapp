@@ -181,6 +181,8 @@ final class RemoteTests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.buttons["player.done"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Subtitles"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["player.subtitle.0"].waitForExistence(timeout: 8),
+                      "The player did not offer the embedded English subtitle track")
         remote.press(.menu)
         expectFocus("player.tracks")
         remote.press(.right)
@@ -195,6 +197,54 @@ final class RemoteTests: XCTestCase {
         remote.press(.menu)
         remote.press(.menu)
         expectFocus("featured.play.movie")
+        #endif
+    }
+
+    @MainActor
+    func testEpisodeChange() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The series is simulator-only.")
+        #else
+        launch()
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        startFromHome()
+        remote.press(.down)
+        expectFocus("poster.wide", label: "Paper Moons")
+        remote.press(.select)
+        expectFocus("title.play")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        remote.press(.playPause)
+        expectFocus("player.play")
+        let episode = app.staticTexts["player.episode"]
+        expectSeparate(app.staticTexts["player.title"], episode)
+        XCTAssertEqual(episode.label, "S2:E4")
+        for control in ["rewind", "forward", "start", "episodes"] {
+            remote.press(.right)
+            expectFocus("player." + control)
+        }
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 8))
+        remote.press(.menu)
+        expectFocus("player.episodes")
+        for control in ["tracks", "speed", "version", "next"] {
+            remote.press(.right)
+            expectFocus("player." + control)
+        }
+        remote.press(.select)
+        let next = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@",
+                                                         "player.episode", "S2:E5")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 15), "Next Episode never switched to S2:E5")
+        XCTAssertTrue(app.buttons["player.timeline"].waitForExistence(timeout: 15))
+        remote.press(.playPause)
+        expectFocus("player.play")
+        XCTAssertEqual(episode.label, "S2:E5 · Episode 5")
+        remote.press(.menu)
+        remote.press(.menu)
+        expectFocus("title.play")
+        remote.press(.menu)
+        expectFocus("poster.wide", label: "Paper Moons")
         #endif
     }
 

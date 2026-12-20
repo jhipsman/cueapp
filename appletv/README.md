@@ -118,9 +118,14 @@ Ask Cue, Settings and title details. It checks the focused control after
 each move, including Back to the exact card that opened a title. It dismisses
 a synthetic release reminder and checks that the same movie is still in
 Continue Watching. Player tests cover a failed start, Retry, the seek bar,
-preview cancellation, audio and subtitle controls, speed and Back. The
+preview cancellation, the embedded subtitle track, speed and Back. The
+series test resumes an episode, checks its title and controls, opens Episodes
+and moves to the next episode before returning to the original poster. The
 90-second video with a visible clock and subtitle track lives only in
 tools/appletv. It is excluded from the app target.
+On the Household development branch, the workflow also builds the CueTV
+scheme in Release for the simulator without signing. It checks the executable
+and compiled artwork and excludes viewer settings and the sample video.
 Download `apple-tv-screens` from the workflow run.
 Only a push to main updates the shared `appletv-shots` branch.
 

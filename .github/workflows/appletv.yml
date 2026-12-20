@@ -134,7 +134,7 @@ jobs:
           retention-days: 14
 
       - name: Navigate with the Siri Remote in the simulator
-        timeout-minutes: 8
+        timeout-minutes: 12
         shell: bash
         run: |
           xcodebuild -project appletv/CueTV.xcodeproj -scheme CueRemoteTests -sdk appletvsimulator -configuration Debug \
@@ -156,6 +156,28 @@ jobs:
             while read -r issue; do echo "::error::Simulator layout check failed. $issue"; done < "$RUNNER_TEMP/shot-layout"
             exit 1
           fi
+
+      - name: Build the unsigned CueTV simulator app without Debug features
+        if: github.ref == 'refs/heads/codex/cue-household'
+        run: |
+          xcodebuild -project appletv/CueTV.xcodeproj -scheme CueTV -sdk appletvsimulator -configuration Release \
+            -destination "platform=tvOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/cue-sim" \
+            CODE_SIGNING_ALLOWED=NO build > simulator-release.log 2>&1 || {
+            python3 tools/appletv/report_failure.py simulator-release.log
+            tail -40 simulator-release.log
+            exit 1
+          }
+          python3 - "$RUNNER_TEMP/cue-sim/Build/Products/Release-appletvsimulator/Cue.app" <<'PY'
+          import pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          if info["CFBundleIdentifier"] != "me.cuetv.appletv" or not (app / info["CFBundleExecutable"]).is_file():
+              raise SystemExit("::error::Expected the CueTV app and executable")
+          if not (app / "Assets.car").is_file():
+              raise SystemExit("::error::Missing the compiled Apple TV artwork")
+          if info.get("CueTraceHost") or info.get("CueTraceKey") or any(app.rglob("clock.mp4")):
+              raise SystemExit("::error::The simulator app contains a test fixture or viewer configuration")
+          PY
 
   publish:
     needs: build

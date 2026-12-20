@@ -346,11 +346,13 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         vc.delegate = self
         // Speeds in the player's menu (0.5x to 2x).
         vc.speeds = AVPlaybackSpeed.systemDefaultSpeeds
-        var items: [UIMenuElement] = []
-        items.append(UIAction(title: "Other Version", image: UIImage(systemName: "rectangle.stack")) { [weak self] _ in
-            Task { @MainActor in self?.otherVersion() }
-        })
-        vc.transportBarCustomMenuItems = items
+        guard hasOtherVersion, let source = player else { return }
+        vc.transportBarCustomMenuItems = [UIAction(title: "Other Version", image: UIImage(systemName: "rectangle.stack")) { [weak self, weak source] _ in
+            Task { @MainActor in
+                guard let self, let source, self.player === source else { return }
+                self.otherVersion()
+            }
+        }]
     }
 
     // Skip Intro (or Recap) while one plays, Next Episode at the credits.
@@ -372,10 +374,11 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         shownAction = want
         switch want {
         case "Skip Intro", "Skip Recap":
-            vc.contextualActions = [UIAction(title: want, image: UIImage(systemName: "forward.fill")) { [weak self, weak item] _ in
+            vc.contextualActions = [UIAction(title: want, image: UIImage(systemName: "forward.fill")) { [weak self, weak item, label = want] _ in
                 Task { @MainActor in
-                    guard let self, let item, item === self.player?.currentItem, let end = prompt?.end else { return }
-                    self.jump(to: end)
+                    guard let self, let item, item === self.player?.currentItem,
+                          let prompt = self.timeline.prompt(self.skips), prompt.label == label else { return }
+                    self.jump(to: prompt.end)
                 }
             }]
         case "next":
@@ -403,11 +406,8 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             if nativeControls { updateActions() }
             return
         }
-        var picture: UIImage?
-        if let s = n.stillUrl, let u = URL(string: s), let (data, _) = try? await URLSession.shared.data(from: u) {
-            picture = UIImage(data: data)
-        }
-        guard !Task.isCancelled, item === player?.currentItem else { return }
+        let picture = await Artwork.upNextPreview(n.stillUrl)
+        guard !Task.isCancelled, belongsTo(cue), item === player?.currentItem else { return }
         let p = AVContentProposal(contentTimeForTransition: CMTime(seconds: max(credits - offset, 1), preferredTimescale: 600),
                                   title: n.title, previewImage: picture)
         p.automaticAcceptanceInterval = 20

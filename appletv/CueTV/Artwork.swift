@@ -196,6 +196,13 @@ struct Artwork: View {
     var quiet = false // no placeholder while it loads (a backdrop)
     var card = false
 
+    // AVKit's Up Next preview uses the same size, decoding queue and
+    // cancellation rules as the artwork on the proposal card.
+    static func upNextPreview(_ url: String?) async -> UIImage? {
+        guard let request = ArtworkRequest(url, edge: 520, scale: 1) else { return nil }
+        return await ArtworkStore.shared.image(request)
+    }
+
     var body: some View {
         GeometryReader { g in
             ArtworkImage(url: url, edge: max(g.size.width, g.size.height), card: card) { image in

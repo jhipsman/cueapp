@@ -209,10 +209,12 @@ struct PlayerControls: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(playback.request.title)
                     .font(.system(size: 48, weight: .bold)).lineLimit(1)
+                    .accessibilityIdentifier("player.title")
                     .traceFrame(.playerTitle)
                 if !playback.request.subtitle.isEmpty {
                     Text(playback.request.subtitle).font(.system(size: 28, weight: .medium))
                         .foregroundStyle(.white.opacity(0.84)).lineLimit(1)
+                        .accessibilityIdentifier("player.episode")
                         .traceFrame(.playerEpisode)
                 }
             }
