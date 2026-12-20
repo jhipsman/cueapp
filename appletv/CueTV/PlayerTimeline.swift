@@ -1,5 +1,21 @@
 import Foundation
 
+enum PlaybackControl: Hashable {
+    case play, rewind, forward, timeline, start, episodes, tracks, speed, next, version, skip
+
+    // Use the same set for layout and remote traversal. Duration, version
+    // count and the next episode can arrive at different times.
+    static func row(seekable: Bool, series: Bool, versions: Bool, next: Bool) -> [Self] {
+        var controls: [Self] = [.play]
+        if seekable { controls += [.rewind, .forward, .start] }
+        if series { controls.append(.episodes) }
+        controls += [.tracks, .speed]
+        if versions { controls.append(.version) }
+        if series && next { controls.append(.next) }
+        return controls
+    }
+}
+
 // Viewers and Cue progress always use title time. Converted HLS can start
 // at a keyframe partway through that same title.
 struct PlayerTimeline {

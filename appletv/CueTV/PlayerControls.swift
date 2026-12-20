@@ -9,9 +9,7 @@ struct PlayerControls: View {
     let player: AVPlayer
     let close: () -> Void
 
-    private enum Control: Hashable {
-        case play, rewind, forward, timeline, start, episodes, tracks, speed, next, version, skip
-    }
+    private typealias Control = PlaybackControl
 
     @FocusState private var focus: Control?
     @Namespace private var transportScope
@@ -211,6 +209,25 @@ struct PlayerControls: View {
         show(.timeline)
     }
 
+    private var actions: [Control] {
+        Control.row(seekable: clock.duration > 0, series: playback.request.kind == "tv",
+                    versions: playback.hasOtherVersion, next: playback.upNext != nil)
+    }
+
+    private func move(from control: Control, _ direction: MoveCommandDirection) {
+        guard visible, panel == nil, focus == control else { return }
+        let row = actions
+        guard let index = row.firstIndex(of: control) else { return }
+        lastAction = .now
+        switch direction {
+        case .left where index > 0: focus = row[index - 1]
+        case .right where index + 1 < row.count: focus = row[index + 1]
+        case .up where clock.duration > 0: focus = .timeline
+        case .up where clock.prompt(playback.skips) != nil: focus = .skip
+        default: break
+        }
+    }
+
     private var transport: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
@@ -235,8 +252,9 @@ struct PlayerControls: View {
             }
             if clock.duration > 0 { timeline.traceFrame(.playerTime) }
             HStack(spacing: 18) {
+                let row = actions
                 action(.play, paused ? "Play" : "Pause", paused ? "play.fill" : "pause.fill", run: toggle)
-                if clock.duration > 0 {
+                if row.contains(.rewind) {
                     action(.rewind, "Back 10 seconds", "gobackward.10") { jump(-10) }
                     action(.forward, "Forward 10 seconds", "goforward.10") { jump(10) }
                     action(.start, "Start over", "backward.end.fill") {
@@ -245,16 +263,17 @@ struct PlayerControls: View {
                     }
                 }
                 Spacer(minLength: 12)
-                if playback.request.kind == "tv" {
+                if row.contains(.episodes) {
                     action(.episodes, "Episodes", "rectangle.stack", labeled: true) { open(.episodes, from: .episodes) }
                 }
                 action(.tracks, "Audio & Subtitles", "captions.bubble", labeled: true) { open(.tracks, from: .tracks) }
-                action(.speed, "Playback speed", "speedometer") { open(.speed, from: .speed) }
-                    .accessibilityValue(speedLabel(playback.speed))
-                if playback.hasOtherVersion {
+                action(.speed, "Playback speed", "speedometer", value: speedLabel(playback.speed)) {
+                    open(.speed, from: .speed)
+                }
+                if row.contains(.version) {
                     action(.version, "Other version", "square.stack.3d.up") { playback.otherVersion() }
                 }
-                if let next = playback.upNext {
+                if row.contains(.next), let next = playback.upNext {
                     action(.next, "Next episode", "forward.end.fill", labeled: true) {
                         playback.chooseEpisode(next, from: player)
                     }
@@ -278,7 +297,7 @@ struct PlayerControls: View {
         }
     }
 
-    private func action(_ control: Control, _ label: String, _ icon: String, labeled: Bool = false,
+    private func action(_ control: Control, _ label: String, _ icon: String, labeled: Bool = false, value: String = "",
                         run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 12) {
@@ -292,9 +311,11 @@ struct PlayerControls: View {
         }
         .buttonStyle(TransportSurface())
         .accessibilityLabel(label)
+        .accessibilityValue(value)
         .accessibilityIdentifier("player.\(control)")
         .focused($focus, equals: control)
         .prefersDefaultFocus(entry == control, in: transportScope)
+        .onMoveCommand { move(from: control, $0) }
     }
 
     private var hint: String {

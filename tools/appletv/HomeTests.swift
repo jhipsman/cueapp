@@ -182,6 +182,17 @@ private func checkLivePlayback() {
 }
 
 private func checkPlayer() {
+    for mask in 0..<16 {
+        let seekable = mask & 1 != 0, series = mask & 2 != 0
+        let versions = mask & 4 != 0, next = mask & 8 != 0
+        let row = PlaybackControl.row(seekable: seekable, series: series, versions: versions, next: next)
+        precondition(row.first == .play && Set(row).count == row.count)
+        precondition(row.contains(.start) == seekable && row.contains(.episodes) == series)
+        precondition(row.contains(.version) == versions && row.contains(.next) == (series && next))
+        precondition(row.firstIndex(of: .tracks)! + 1 == row.firstIndex(of: .speed))
+        precondition(!row.contains(.timeline) && !row.contains(.skip))
+    }
+    print("All 16 combinations of player controls keep speed next to subtitles")
     let skips = Skips(intro: Segment(start: 40, end: 80), recap: Segment(start: 0, end: 40),
                       creditsStart: 1300, creditsFromEnd: 30)
     let timeline = PlayerTimeline(position: 45, duration: 1400, offset: 42)
