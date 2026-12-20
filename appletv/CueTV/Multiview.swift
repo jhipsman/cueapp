@@ -71,12 +71,11 @@ final class MultiviewModel: ObservableObject {
         MultiviewScene(name: name, layout: layout.id, slots: Array(slots.prefix(layout.rects.count)), heard: heard, locked: locked, fill: fill)
     }
 
-    func apply(_ s: MultiviewScene) {
+    func apply(_ s: MultiviewScene, available: [String]) {
         layout = MultiviewLayout.named(s.layout)
         slots = Array(repeating: "", count: MultiviewModel.most)
-        for (k, id) in s.slots.prefix(layout.rects.count).enumerated() { slots[k] = id }
-        heard = min(max(s.heard, 0), layout.rects.count - 1)
-        locked = s.locked
+        slots.replaceSubrange(layout.rects.indices, with: layout.channels(from: s.slots, available: available))
+        (heard, locked) = layout.audio(in: slots, preferred: s.heard, locked: s.locked)
         fill = s.fill
     }
 
@@ -209,7 +208,7 @@ struct MultiviewView: View {
             else if next == .active { startAll() }
         }
         .onChange(of: focus) { _, k in
-            guard let k, !mv.locked else { return }
+            guard let k, mv.layout.rects.indices.contains(k), !mv.slots[k].isEmpty, !mv.locked else { return }
             mv.heard = k
             mv.sound()
         }
@@ -257,11 +256,20 @@ struct MultiviewView: View {
 
     private struct Slot: Identifiable { let k: Int; var id: Int { k } }
 
+    private func pickChannel(_ k: Int) {
+        let shown = mv.slots.prefix(mv.layout.rects.count)
+        guard channels.contains(where: { !shown.contains($0.id) }) else {
+            cue.say("All available channels are already on screen.")
+            return
+        }
+        picking = k
+    }
+
     // ---- A tile
 
     @ViewBuilder private func tile(_ k: Int) -> some View {
         let ch = channel(mv.slots[k])
-        Button { if ch == nil { picking = k } else { menuFor = k } } label: {
+        Button { if ch == nil { pickChannel(k) } else { menuFor = k } } label: {
             ZStack(alignment: .bottomLeading) {
                 Color(rgb: 0x111216)
                 if let p = mv.players[k] {
@@ -287,6 +295,7 @@ struct MultiviewView: View {
                 if k == mv.heard && ch != nil && mv.layout.rects.count > 1 {
                     Text(mv.locked ? "🔊 kept" : "🔊")
                         .font(.system(size: 20, weight: .semibold))
+                        .accessibilityHidden(true)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.7), in: Capsule())
                         .padding(10)
@@ -296,7 +305,15 @@ struct MultiviewView: View {
             .clipped()
         }
         .buttonStyle(TileStyle(accent: cue.accentColor))
+        .accessibilityIdentifier("multiview.tile.\(k)")
+        .accessibilityValue(soundStatus(k))
         .focused($focus, equals: k)
+    }
+
+    private func soundStatus(_ k: Int) -> String {
+        guard let player = mv.players[k], mv.notes[k].isEmpty else { return "" }
+        if player.isMuted { return "Muted" }
+        return mv.locked ? "Sound locked" : "Sound on"
     }
 
     // ---- What a tile offers
@@ -307,7 +324,7 @@ struct MultiviewView: View {
         if let ch = channel(mv.slots[k]) {
             Button("Watch \(ch.name) full screen") { watchFull(ch) }
             if !mv.notes[k].isEmpty { Button("Try it again") { if running { mv.start(k, channel: ch, cue: cue) } } }
-            Button("Change channel") { picking = k }
+            Button("Change channel") { pickChannel(k) }
             if mv.layout.rects.count > 1 {
                 if mv.locked && mv.heard == k {
                     Button("Let the sound follow the highlight") {
@@ -361,11 +378,12 @@ struct MultiviewView: View {
 
     private func open() {
         if let last = MultiviewScene.last {
-            mv.apply(last)
+            mv.apply(last, available: channels.map(\.id))
         } else {
             // The favourites first, then the rest of the list.
-            let start = (channels.filter(\.favorite) + channels.filter { !$0.favorite }).prefix(2)
-            for (k, c) in start.enumerated() { mv.slots[k] = c.id }
+            let ordered = (channels.filter(\.favorite) + channels.filter { !$0.favorite }).map(\.id)
+            let tiles = mv.layout.rects.indices
+            mv.slots.replaceSubrange(tiles, with: mv.layout.channels(from: [], available: ordered, adding: tiles))
         }
         focus = mv.heard
     }
@@ -387,7 +405,7 @@ struct MultiviewView: View {
 
     private func openScene(_ s: MultiviewScene) {
         stopAll()
-        mv.apply(s)
+        mv.apply(s, available: channels.map(\.id))
         startAll()
         focus = mv.heard
     }
@@ -396,15 +414,12 @@ struct MultiviewView: View {
         guard l.id != mv.layout.id else { return }
         let changes = l.changes(from: mv.layout)
         for k in changes.removed { mv.stop(k) }
-        // New places get the next channels not shown yet.
         if !changes.added.isEmpty {
-            var spare = channels.filter { !mv.slots.prefix(l.rects.count).contains($0.id) }.makeIterator()
-            for k in changes.added where mv.slots[k].isEmpty {
-                if let c = spare.next() { mv.slots[k] = c.id }
-            }
+            let ids = l.channels(from: mv.slots, available: channels.map(\.id), adding: changes.added)
+            mv.slots.replaceSubrange(changes.added, with: ids[changes.added])
         }
         mv.layout = l
-        if mv.heard >= l.rects.count { mv.heard = 0 }
+        (mv.heard, mv.locked) = l.audio(in: mv.slots, preferred: mv.heard, locked: mv.locked)
         if let focus, !l.rects.indices.contains(focus) { self.focus = mv.heard }
         for k in changes.added where running { mv.start(k, channel: channel(mv.slots[k]), cue: cue) }
         mv.sound()

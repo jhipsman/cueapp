@@ -88,6 +88,30 @@ struct MultiviewLayout: Identifiable {
         (rects.indices.dropFirst(old.rects.count), old.rects.indices.dropFirst(rects.count))
     }
 
+    // A channel from a hidden tile may have been moved into a visible
+    // one. Reserve the visible choices first, then fill only new tiles.
+    func channels(from saved: [String], available: [String], adding: Range<Int> = 0..<0) -> [String] {
+        var result = Array(repeating: "", count: rects.count)
+        var remaining = Set(available)
+        remaining.remove("")
+        for (k, id) in saved.prefix(result.count).enumerated() where remaining.remove(id) != nil {
+            result[k] = id
+        }
+        var spare = available.makeIterator()
+        for k in adding where result.indices.contains(k) && result[k].isEmpty {
+            while let id = spare.next() {
+                if remaining.remove(id) != nil { result[k] = id; break }
+            }
+        }
+        return result
+    }
+
+    func audio(in slots: [String], preferred: Int, locked: Bool) -> (heard: Int, locked: Bool) {
+        let visible = slots.prefix(rects.count)
+        if visible.indices.contains(preferred), !visible[preferred].isEmpty { return (preferred, locked) }
+        return (visible.firstIndex(where: { !$0.isEmpty }) ?? 0, false)
+    }
+
     static func named(_ id: String) -> MultiviewLayout { all.first { $0.id == id } ?? all[0] }
 }
 

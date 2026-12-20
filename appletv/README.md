@@ -118,9 +118,10 @@ Ask Cue, Settings and title details. It checks the focused control after
 each move, including Back to the exact card that opened a title. It dismisses
 a synthetic release reminder and checks that the same movie is still in
 Continue Watching. It also scrolls into Live TV Favorites, selects an
-unavailable channel and returns to the same row. Player tests cover a
-failed start, Retry, the seek bar,
-preview cancellation, the embedded subtitle track, speed and Back. The
+unavailable channel and returns to the same row. A Multiview test checks
+that two tiles load, only the focused player is unmuted, and Back returns
+to the guide. Player tests cover a failed start, Retry, the seek bar,
+preview cancellation, the embedded subtitle track, changing speed and Back. The
 series test resumes an episode, checks its title and controls, opens Episodes
 and moves to the next episode before returning to the original poster. The
 90-second video with a visible clock and subtitle track lives only in
@@ -171,7 +172,9 @@ live, sports and person. Remove the test arguments before using a real account.
   leaving playback. Verify 4K, HDR, surround sound and Infuse on hardware.
 - Change Multiview from nine tiles to two while the last channel loads.
   Check that only visible tiles continue playing and that audio follows
-  focus. Open one full screen, return, then background and reopen Cue.
+  focus. Move the ninth channel to the first tile, expand to nine again
+  and check that each channel appears once. Open one full screen, return,
+  then background and reopen Cue.
   Try the same interruption while paused in a recording. Leave the
   player open longer than three minutes and check for stray idle slides.
 

@@ -47,6 +47,18 @@ final class RemoteTests: XCTestCase {
     }
 
     @MainActor
+    private func enterGuide() {
+        let remote = XCUIRemote.shared
+        if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
+        expectFocus("rail.Home")
+        // Move through Movies and Shows without waiting for their previews.
+        for _ in 0..<3 { remote.press(.down) }
+        expectFocus("rail.Live TV")
+        remote.press(.select)
+        expectFocus("live.favorites")
+    }
+
+    @MainActor
     private func expectSeparate(_ a: XCUIElement, _ b: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(a.waitForExistence(timeout: 5) && b.waitForExistence(timeout: 5), line: line)
         XCTAssertFalse(a.frame.isEmpty || b.frame.isEmpty || a.frame.intersects(b.frame),
@@ -62,13 +74,7 @@ final class RemoteTests: XCTestCase {
         launch(profile: "guide-shots")
         defer { app.terminate() }
         let remote = XCUIRemote.shared
-        if !app.buttons["rail.Home"].hasFocus { remote.press(.menu) }
-        expectFocus("rail.Home")
-        // Move through Movies and Shows without waiting for their previews.
-        for _ in 0..<3 { remote.press(.down) }
-        expectFocus("rail.Live TV")
-        remote.press(.select)
-        expectFocus("live.favorites")
+        enterGuide()
         remote.press(.down)
         expectFocus("live.channel.1")
         remote.press(.down)
@@ -84,6 +90,41 @@ final class RemoteTests: XCTestCase {
         expectFocus("live.channel.1")
         remote.press(.menu)
         expectFocus("rail.Live TV")
+        #endif
+    }
+
+    @MainActor
+    func testMultiviewAudioFollowsFocus() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("The two local channel streams are simulator-only.")
+        #else
+        launch()
+        defer { app.terminate() }
+        let remote = XCUIRemote.shared
+        enterGuide()
+        // Pass All and the fixture's five categories to reach Multiview.
+        for _ in 0..<7 { remote.press(.right) }
+        expectFocus("live.multiview")
+        remote.press(.select)
+        let first = app.buttons["multiview.tile.0"], second = app.buttons["multiview.tile.1"]
+        func checkSound(_ heard: XCUIElement, _ silent: XCUIElement, line: UInt = #line) {
+            let switched = NSPredicate { _, _ in
+                heard.value as? String == "Sound on" && silent.value as? String == "Muted"
+            }
+            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: switched, object: heard)], timeout: 15)
+            XCTAssertEqual(result, .completed, "Expected only \(heard.identifier) to have sound", line: line)
+        }
+        expectFocus("multiview.tile.0")
+        expectSeparate(first, second)
+        checkSound(first, second)
+        remote.press(.right)
+        expectFocus("multiview.tile.1")
+        checkSound(second, first)
+        remote.press(.left)
+        expectFocus("multiview.tile.0")
+        checkSound(first, second)
+        remote.press(.menu)
+        expectFocus("live.multiview")
         #endif
     }
 

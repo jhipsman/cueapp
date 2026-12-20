@@ -147,14 +147,31 @@ private func checkGuide(channel: Channel, first: Programme) throws {
 }
 
 private func checkLivePlayback() {
+    let channels = (1...9).map(String.init)
     for old in MultiviewLayout.all {
         for new in MultiviewLayout.all {
             let diff = new.changes(from: old)
             let before = Set(old.rects.indices), after = Set(new.rects.indices)
             precondition(Set(diff.added) == after.subtracting(before))
             precondition(Set(diff.removed) == before.subtracting(after))
+            let kept = Array(channels.prefix(old.rects.count))
+            let filled = new.channels(from: kept, available: channels, adding: diff.added)
+            precondition(filled == Array(channels.prefix(new.rects.count)))
         }
     }
+    let nine = MultiviewLayout.named("nine"), two = MultiviewLayout.named("two")
+    // Shrink, move channel 9 into the first tile, then restore all nine.
+    var moved = channels
+    moved[0] = "9"
+    let restored = nine.channels(from: moved, available: channels, adding: nine.changes(from: two).added)
+    precondition(restored == ["9", "2", "3", "4", "5", "6", "7", "8", "1"])
+    // Never duplicate a stream when there are fewer channels than tiles.
+    let sparse = nine.channels(from: ["", "1", "1", "hidden"], available: ["1", "1", "2", ""], adding: 2..<9)
+    precondition(sparse == ["", "1", "2", "", "", "", "", "", ""])
+    precondition(two.channels(from: ["1", "hidden"], available: ["1", "2"]) == ["1", ""])
+    precondition(two.audio(in: sparse, preferred: 2, locked: true) == (1, false))
+    precondition(two.audio(in: sparse, preferred: 1, locked: true) == (1, true))
+    precondition(two.audio(in: [], preferred: -1, locked: true) == (0, false))
     let server = "https://cue.example"
     func routes(_ direct: String?, _ relay: String = "/api/live/hls") -> [String] {
         LivePlay(id: "1", name: "Channel", url: relay, direct: direct).sources(server: server).map(\.absoluteString)
@@ -178,7 +195,7 @@ private func checkLivePlayback() {
     precondition(conversion.sample(time: 1, paused: false) == .playing)
     for _ in 1...9 { precondition(conversion.sample(time: 1, paused: false) != .timeout) }
     precondition(conversion.sample(time: 1, paused: false) == .timeout)
-    print("Multiview layout changes, live relay order, playback stalls, recovery and pause passed")
+    print("Multiview layouts, distinct tiles, audio, live relay order, playback stalls, recovery and pause passed")
 }
 
 private func checkPlayer() {
