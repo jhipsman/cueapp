@@ -1378,6 +1378,20 @@ class PlayerActivity : Activity() {
                 context, DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF, mediaCodecSelector, enableDecoderFallback,
                 eventHandler, eventListener, allowedVideoJoiningTimeMs, out,
             )
+
+            // Subtitles told the time with the delay chosen in Subtitle
+            // timing, so they can be moved to match the voices.
+            override fun buildTextRenderers(
+                context: Context,
+                output: androidx.media3.exoplayer.text.TextOutput,
+                outputLooper: android.os.Looper,
+                extensionRendererMode: Int,
+                out: ArrayList<Renderer>,
+            ) {
+                val own = ArrayList<Renderer>()
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, own)
+                own.mapTo(out) { ShiftedTextRenderer(it) { subsDelayMs } }
+            }
         }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -1835,6 +1849,9 @@ class PlayerActivity : Activity() {
             code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) {
             cancelCountdown()
         }
+        // Subtitle timing takes the arrows, OK and Back while it shows;
+        // play/pause and the rest work as ever.
+        if (timingShowing() && timingKey(event)) return true
         // Up next: left and right move between its two buttons and OK
         // presses one; Back is Watch credits. Play/pause works as ever.
         if (upNextShowing()) {
@@ -2902,24 +2919,88 @@ class PlayerActivity : Activity() {
         return b.build()
     }
 
-    // styleSubtitles: the size and dark band chosen in Watch.
+    // styleSubtitles: the size and background chosen on this TV, or else
+    // the ones chosen in Watch.
+    private fun subsSize() = SubtitleLook.size(
+        getSharedPreferences("player", MODE_PRIVATE).getString("subsSize", null), info.optString("subsSize"))
+
+    private fun subsBackground() = SubtitleLook.background(
+        getSharedPreferences("player", MODE_PRIVATE).getString("subsBackground", null), info.optBoolean("subsBand", true))
+
     private fun styleSubtitles(view: SubtitleView?) {
         view ?: return
-        val scale = when (info.optString("subsSize")) {
-            "small" -> 0.85f
-            "large" -> 1.35f
-            else -> 1.1f
+        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleLook.scale(subsSize()))
+        view.setStyle(SubtitleLook.style(subsBackground()))
+    }
+
+    private fun subsSizeMenu() = menu("Subtitle size", SubtitleLook.sizes.map { (key, name) ->
+        (name + if (key == subsSize()) "  ✓" else "") to {
+            getSharedPreferences("player", MODE_PRIVATE).edit().putString("subsSize", key).apply()
+            styleSubtitles(video.subtitleView)
         }
-        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
-        val band = info.optBoolean("subsBand", true)
-        view.setStyle(CaptionStyleCompat(
-            Color.WHITE,
-            if (band) 0xB8000000.toInt() else Color.TRANSPARENT,
-            Color.TRANSPARENT,
-            if (band) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-            Color.BLACK,
-            null,
-        ))
+    })
+
+    private fun subsBackgroundMenu() = menu("Subtitle background", SubtitleLook.backgrounds.map { (key, name) ->
+        (name + if (key == subsBackground()) "  ✓" else "") to {
+            getSharedPreferences("player", MODE_PRIVATE).edit().putString("subsBackground", key).apply()
+            styleSubtitles(video.subtitleView)
+        }
+    })
+
+    // ---- Subtitle timing ----
+    // Left and Right move the subtitles a quarter second earlier or later
+    // while the video keeps playing, so the change can be seen against the
+    // voices; OK or Back finishes. The bar stays out of the way meanwhile.
+    @Volatile private var subsDelayMs = 0L
+    private var timingBox: TextView? = null
+    private val timingHider = Runnable { endTiming() }
+
+    private fun timingShowing() = timingBox?.visibility == View.VISIBLE
+
+    private fun startTiming() {
+        hideControls()
+        val box = timingBox ?: TextView(this).also { t ->
+            timingBox = t
+            t.setTextColor(Color.WHITE)
+            t.size(15f)
+            t.typeface = Fonts.text(this, 600)
+            t.gravity = Gravity.CENTER
+            t.setPadding(px(18), px(10), px(18), px(10))
+            t.background = GradientDrawable().apply {
+                cornerRadius = px(12).toFloat()
+                setColor(0xE0141418.toInt())
+            }
+            (window.decorView as ViewGroup).addView(t, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply { topMargin = px(28) })
+        }
+        box.visibility = View.VISIBLE
+        showTiming()
+    }
+
+    private fun showTiming() {
+        timingBox?.text = "Subtitle timing: ${SubtitleLook.timingText(subsDelayMs)}\n◀ Earlier    Later ▶    OK when it matches"
+        main.removeCallbacks(timingHider)
+        main.postDelayed(timingHider, 8_000)
+    }
+
+    private fun endTiming() {
+        main.removeCallbacks(timingHider)
+        timingBox?.visibility = View.GONE
+    }
+
+    private fun timingKey(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (event.action == KeyEvent.ACTION_DOWN) {
+                subsDelayMs = SubtitleLook.nudge(subsDelayMs, later = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                showTiming()
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (event.action == KeyEvent.ACTION_UP) endTiming()
+            else -> return false
+        }
+        return true
     }
 
     // subtitlesPressed: the list, one press to choose: Off, the subtitles in
@@ -2948,6 +3029,12 @@ class PlayerActivity : Activity() {
             labels += "Find English subtitles…"
             picks += { findSubtitles() }
         }
+        labels += "Timing: ${SubtitleLook.timingText(subsDelayMs)}"
+        picks += { startTiming() }
+        labels += "Size: ${SubtitleLook.sizeName(subsSize())}"
+        picks += { subsSizeMenu() }
+        labels += "Background: ${SubtitleLook.backgroundName(subsBackground())}"
+        picks += { subsBackgroundMenu() }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Subtitles")
             .setSingleChoiceItems(labels.toTypedArray(), current) { d, which ->
