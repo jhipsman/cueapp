@@ -115,6 +115,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   // (never started), the button says Play, not "Play S0:E0".
   const startedShow = kind === 'tv' && title.resumeEpisode != null && title.resumeSeason != null &&
     (title.resumeSeason !== title.seasons?.[0]?.number || title.resumeEpisode !== 1 || resuming)
+  const seriesNext = !title.notOut && title.collection?.continue && title.collection.continue.tmdbId !== tmdbId ? title.collection.continue : undefined
   const playLabel = resuming ? 'Resume' : startedShow ? `Play ${epCode(title.resumeSeason, title.resumeEpisode)}` : 'Play'
 
   return (
@@ -144,6 +145,11 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
               <span>{kind === 'tv' ? 'Created by' : 'Directed by'}</span> {title.directors.slice(0, 2).join(', ')}
             </p>
           )}
+          {title.collection?.label && (
+            <p className="wx-series-line">
+              <Icon name="film" size={16} /> {title.collection.name} · {title.collection.label}
+            </p>
+          )}
           {kind === 'tv' && title.nextEpisode && <NextUp key={`${tmdbId}-${title.nextEpisode.season}-${title.nextEpisode.episode}`} tmdbId={tmdbId} next={title.nextEpisode} />}
           {title.theaterNote && (
             <p className="wx-theaters" role="note">
@@ -163,6 +169,12 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
             ) : (
               <button className="wx-btn play" onClick={() => navigate(playHref(kind, tmdbId, title.resumeSeason, title.resumeEpisode))}>
                 <Icon name="play" size={22} /> {playLabel}
+              </button>
+            )}
+            {/* In a film series, when the film to watch next isn't this one. */}
+            {seriesNext && (
+              <button className="wx-btn" onClick={() => navigate(playHref('movie', seriesNext.tmdbId))} title={seriesNext.title}>
+                <Icon name="play" size={18} /> {title.collection?.continueLabel}
               </button>
             )}
             {/* On a service this profile has (My services): there, in one click. */}

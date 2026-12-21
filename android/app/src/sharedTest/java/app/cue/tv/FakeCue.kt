@@ -79,7 +79,32 @@ class FakeCue : Dispatcher() {
         .put("seasons", if (kind == "tv") JSONArray().put(JSONObject().put("number", 1).put("name", "Season 1")) else JSONArray())
         .put("more", cards(8, 3))
         .put("people", JSONArray().put(JSONObject().put("id", 500).put("name", "Ana Reyes").put("character", "Captain Rhee")))
+        .apply { if (kind == "movie") put("collection", series(id)) }
         .apply { if (kind == "tv") put("nextEpisode", JSONObject().put("season", 1).put("episode", 5).put("title", "The Long Night").put("aired", false).put("coming", "Coming Friday").put("notify", true)) }
+
+    // An actor: two awards won, two nominations, and roles over three years.
+    private fun person() = JSONObject().put("id", 500).put("name", "Ana Reyes").put("knownFor", "Acting")
+        .put("born", "1984-03-03").put("birthplace", "Valencia, Spain")
+        .put("biography", "Ana Reyes is a Spanish actor known for quiet, watchful roles in coastal dramas and one very loud comedy.")
+        .put("credits", cards(6, 2))
+        .put("roles", JSONArray().apply {
+            put(card(9, "movie").put("episodeTitle", "Mara").put("soon", true))
+            for (i in 2..8) put(card(i).put("year", if (i < 5) 2024 else if (i < 7) 2021 else 2016).put("episodeTitle", listOf("Captain Rhee", "Lena", "Herself", "Dr. Ortiz", "Voice of the Sea", "Ines", "Director")[i - 2]))
+        })
+        .put("awards", JSONObject().put("summary", "Won 1 BAFTA · 2 wins · 2 nominations")
+            .put("wins", JSONArray()
+                .put(JSONObject().put("name", "BAFTA Award for Best Actress in a Leading Role").put("year", 2022).put("work", "Glass Rivers").put("won", true).put("major", "BAFTA"))
+                .put(JSONObject().put("name", "Goya Award for Best New Actress").put("year", 2016).put("work", "Northbound").put("won", true)))
+            .put("nominations", JSONArray()
+                .put(JSONObject().put("name", "Academy Award for Best Actress").put("year", 2022).put("work", "Glass Rivers").put("major", "Oscar"))
+                .put(JSONObject().put("name", "Golden Globe Award for Best Actress – Motion Picture Drama").put("year", 2022).put("work", "Glass Rivers").put("major", "Golden Globe"))))
+
+    // A film series of five: the first three seen, the fourth next.
+    private fun series(id: Int) = JSONObject().put("id", 10).put("name", "The Harbor Collection")
+        .put("parts", JSONArray().apply { repeat(5) { i -> put(card(i, "movie").put("part", i + 1).apply { if (i < 3) put("watched", true) }) } })
+        .put("part", (id - 100 + 1).coerceIn(1, 5)).put("count", 5).put("watched", 3)
+        .put("label", "Part ${(id - 100 + 1).coerceIn(1, 5)} of 5 · 3 watched")
+        .put("continue", card(3, "movie").put("part", 4)).put("continueLabel", "Continue with Part 4")
 
     private fun episodes() = JSONArray().apply {
         repeat(4) { put(JSONObject().put("season", 1).put("episode", it + 1).put("title", "Episode ${it + 1}").put("runtime", 48)) }
@@ -280,7 +305,8 @@ class FakeCue : Dispatcher() {
                 .put(row("top", "Top 10 on Netflix today", cards(10, 1))).put(row("originals", "Netflix originals", cards(10, 3, "tv")))))
             path.startsWith("/api/watch/browse/collection/") || path.startsWith("/api/watch/browse/franchise/") ->
                 ok(JSONObject().put("title", "Critically acclaimed").put("name", "Star Wars").put("items", cards(12, 2)))
-            path.startsWith("/api/watch/person/") -> ok(JSONObject().put("credits", cards(6, 2)))
+            path.matches(Regex("/api/watch/person/\\d+/in-cue")) -> ok(JSONObject().put("keys", JSONArray().put("movie-104").put("tv-106").put("movie-107")))
+            path.startsWith("/api/watch/person/") -> ok(person())
             path == "/api/live/channels" -> ok(channels())
             path == "/api/live/sports" -> ok(sports())
             path == "/api/live/picks" -> ok(JSONObject()

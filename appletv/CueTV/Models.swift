@@ -150,10 +150,12 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     let outDate: String? // on Coming soon: the day it streams ("2026-03-04"), when known
     // Continue Watching: a film Cue reminded you to finish, and what's left ("48 min left").
     var finishNudge: String? = nil
+    var part: Int? = nil       // in a film series' films: its place in the series
+    var watched: Bool? = nil   // in a film series' films: seen already
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate, quiet, finishNudge
+        case soon, outDate, quiet, finishNudge, part, watched
         case isNew = "new"
     }
 
@@ -297,6 +299,9 @@ func saverSlides(_ home: WatchHome, showReleases: Bool) -> [SaverSlide] {
         for c in r.items.prefix(8) {
             switch r.key {
             case "new-episodes": add(&mine, c, "New episode", c.episodeLine)
+            case "continue" where c.progress == nil && c.episode == nil:
+                // The next film in a series ("Up next · Part 3 of 5").
+                add(&mine, c, "Next in the series", c.episodeTitle ?? "")
             case "continue":
                 let percent = Int(min(1, max(0, c.progress ?? 0)) * 100)
                 add(&mine, c, "You stopped here", c.episodeLine.isEmpty ? "\(percent)% watched" : c.episodeLine)
@@ -354,6 +359,20 @@ struct WatchTitle: Decodable {
     let reminding: Bool?     // this profile asked to be told when it's out
     let people: [Person]?    // the cast, with photos
     let nextEpisode: WatchEpisode? // a show's next episode not out yet: when, and Notify Me
+    let collection: FilmSeries?    // the film series it's in
+}
+
+// A film's series: its films in order, where this one sits and how far the
+// profile is through it ("Part 2 of 5 · 3 watched"), and the film to watch
+// next with its button's words ("Continue with Part 3").
+struct FilmSeries: Decodable {
+    let id: Int
+    let name: String
+    let parts: [WatchCard]
+    let label: String?
+    let watched: Int?
+    let `continue`: WatchCard?
+    let continueLabel: String?
 }
 
 struct Person: Decodable, Hashable, Identifiable {

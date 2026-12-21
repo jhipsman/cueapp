@@ -777,6 +777,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | DELETE | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
 | PUT | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
 | GET | `/api/watch/person/{id}` | signed in | GET /api/watch/person/{id} |
+| GET | `/api/watch/person/{id}/in-cue` | signed in | GET /api/watch/person/{id}/in-cue: which of a person's films and shows are in Cue already for this profile, in its library or on one of its services, as "mov... |
 | GET | `/api/watch/preview-file/{name}` | signed in | GET /api/watch/preview-file/{name}: a made clip. |
 | GET | `/api/watch/preview/{kind}/{tmdbId}` | signed in | GET /api/watch/preview/{kind}/{tmdbId}?season=&episode=[&ready=1]: the clip's address when it's made ({"url"}); otherwise it's started and the answer is {"pe... |
 | PUT | `/api/watch/progress` | signed in | PUT /api/watch/progress {"kind","tmdbId","season","episode","position","duration"}: the player saves where it is every few seconds. |
@@ -811,4 +812,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-476 routes.
+477 routes.

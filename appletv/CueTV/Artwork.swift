@@ -386,7 +386,11 @@ struct PosterCard: View {
             } else if card.soon == true {
                 Chip(text: card.outDate.map { "Streaming " + ComingSoonView.when($0) } ?? "COMING SOON", bg: .white.opacity(0.9), fg: .black)
             }
-            if !wide, let r = card.rating, r >= 8 {
+            if card.watched == true {
+                // Seen already (a film series' films): a tick, not the score.
+                Chip(text: "✓ WATCHED", bg: .white.opacity(0.9), fg: .black)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if !wide, let r = card.rating, r >= 8 {
                 Chip(text: "★ " + String(format: "%.1f", r))
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }

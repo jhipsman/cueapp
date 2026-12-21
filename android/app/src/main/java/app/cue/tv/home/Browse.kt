@@ -395,9 +395,15 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
         Column(Modifier.padding(horizontal = Gutter)) {
             Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            if (blurb.isNotEmpty()) {
+            // A film series: how many of its films this profile has seen.
+            val seen = items?.count { it.watched } ?: 0
+            val line = if (seen > 0 && items?.any { it.part != null } == true) {
+                val out = items?.count { !it.soon } ?: 0
+                "$blurb  ${if (seen >= out) "All watched" else "$seen of $out watched"}"
+            } else blurb
+            if (line.isNotEmpty()) {
                 Gap(4.dp)
-                Text(blurb, fontSize = 13.sp, color = Dim)
+                Text(line, fontSize = 13.sp, color = Dim)
             }
         }
         val list = items

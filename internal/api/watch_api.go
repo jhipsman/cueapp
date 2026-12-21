@@ -69,6 +69,10 @@ type watchCard struct {
 	// profile to finish: what's left ("40 min left"). The apps tag it
 	// FINISH IT (finish_nudge.go).
 	FinishNudge string `json:"finishNudge,omitempty"`
+	// In a film series' parts: its place in the series (1 on), and whether
+	// this profile has watched it (Progress is set for one part way through).
+	Part    int  `json:"part,omitempty"`
+	Watched bool `json:"watched,omitempty"`
 }
 
 type watchRow struct {
@@ -291,8 +295,12 @@ func (s *Server) continueWatching(ctx context.Context, userID int64) []watchCard
 		return nil
 	}
 	marks, _ := s.WatchRepo.Marks(userID)
-	return s.continueWatchingFrom(ctx, recent, marks)
+	return s.continueWatchingFrom(ctx, userID, recent, marks)
 }
+
+// seriesNextFor is how long after finishing a film in a series the next
+// one waits on Continue Watching.
+const seriesNextFor = 60 * 24 * time.Hour
 
 func progressCard(p watch.Progress) watchCard {
 	return watchCard{Kind: p.Kind, TMDBID: p.TMDBID, Title: p.Title, PosterURL: metadata.PosterURL(p.PosterPath),
@@ -304,17 +312,40 @@ func hiddenProgress(p watch.Progress, marks watch.Marks) bool {
 	return hidden && !p.UpdatedAt.After(at)
 }
 
-func (s *Server) continueWatchingFrom(ctx context.Context, recent []watch.Progress, marks watch.Marks) []watchCard {
+func (s *Server) continueWatchingFrom(ctx context.Context, pid int64, recent []watch.Progress, marks watch.Marks) []watchCard {
 	// Look up independent seasons a few at a time without changing recency
 	// order. A single slow show must not serialize the whole history.
 	cards := make([]watchCard, len(recent))
 	slots := make(chan struct{}, 4)
 	var wg sync.WaitGroup
+	// The next film in a series is looked up for the three films finished
+	// most recently (each a cached detail and series).
+	seriesLookups := 3
 	for i, p := range recent {
 		if hiddenProgress(p, marks) {
 			continue
 		}
 		if p.Finished() && p.Kind != watch.KindTV {
+			// A film in a series finished lately: the next film in it.
+			if time.Since(p.UpdatedAt) > seriesNextFor || seriesLookups == 0 {
+				continue
+			}
+			seriesLookups--
+			wg.Go(func() {
+				select {
+				case slots <- struct{}{}:
+					defer func() { <-slots }()
+				case <-ctx.Done():
+					return
+				}
+				lctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				if next, ok := s.nextInSeries(lctx, pid, p); ok {
+					if _, hidden := marks.Has(next.Kind, next.TMDBID, watch.MarkHidden); !hidden {
+						cards[i] = next
+					}
+				}
+			})
 			continue
 		}
 		c := progressCard(p)
@@ -758,6 +789,19 @@ type watchCollection struct {
 	Name  string      `json:"name"`
 	Parts []watchCard `json:"parts"`
 	Next  *watchCard  `json:"next,omitempty"`
+	// Part is this film's place in the series and Count the films in it;
+	// Watched, how many this profile has seen. Label says it the same way
+	// in every app: "Part 2 of 5 · 3 watched".
+	Part    int    `json:"part,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	Watched int    `json:"watched"`
+	Label   string `json:"label,omitempty"`
+	// Continue is the film to watch next in the series (the one part way
+	// through, or the first not watched after the last one seen), with
+	// ContinueLabel for its button: "Continue with Part 3", "Resume Part 3",
+	// "Start with Part 1". Not set once every film that's out was watched.
+	Continue      *watchCard `json:"continue,omitempty"`
+	ContinueLabel string     `json:"continueLabel,omitempty"`
 }
 
 // GET /api/watch/movie/{tmdbId}
@@ -803,7 +847,7 @@ func (s *Server) handleWatchMovie(w http.ResponseWriter, r *http.Request) {
 	wg.Add(4)
 	go func() { defer wg.Done(); t.Ratings = s.ratingsFor(ctx, d.IMDBID) }()
 	go func() { defer wg.Done(); t.LogoURL, _ = tm.Logo(ctx, watch.KindMovie, tmdbID) }()
-	go func() { defer wg.Done(); t.Collection = s.filmSeries(r, d.BelongsToCollection, tmdbID) }()
+	go func() { defer wg.Done(); t.Collection = s.filmSeries(r, pid, d.BelongsToCollection, tmdbID) }()
 	go func() {
 		defer wg.Done()
 		more, _ := tm.RelatedMovies(ctx, tmdbID, metadata.RelatedRecommended)
@@ -1409,7 +1453,7 @@ func (s *Server) handlePutThumb(w http.ResponseWriter, r *http.Request) {
 
 // filmSeries is the series a film is in (the films in release order, those
 // above a kids' profile's limit left out), or nil.
-func (s *Server) filmSeries(r *http.Request, ref *metadata.CollectionRef, tmdbID int) *watchCollection {
+func (s *Server) filmSeries(r *http.Request, pid int64, ref *metadata.CollectionRef, tmdbID int) *watchCollection {
 	if ref == nil || ref.ID <= 0 {
 		return nil
 	}
@@ -1420,6 +1464,7 @@ func (s *Server) filmSeries(r *http.Request, ref *metadata.CollectionRef, tmdbID
 	}
 	parts := movieCards(col.Parts)
 	s.markSoon(ctx, parts)
+	markUnreleased(parts, col.Parts)
 	if prof, ok := s.activeProfile(r); ok {
 		parts = s.ageFiltered(ctx, prof, parts)
 	}
@@ -1430,6 +1475,7 @@ func (s *Server) filmSeries(r *http.Request, ref *metadata.CollectionRef, tmdbID
 			out.Next = &next
 		}
 	}
+	s.seriesProgress(pid, out, tmdbID)
 	return out
 }
 
