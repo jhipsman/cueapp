@@ -341,6 +341,15 @@ final class Cue: ObservableObject {
         return try await get("\(path)?option=\(option)&client=web")
     }
 
+    // A title's page looks ahead: the server finds the version Play will
+    // use and opens its link now (for this player, as playAnswer asks), so
+    // Play then answers at once. Nothing comes back.
+    func lookAhead(kind: String, tmdbId: Int, season: Int, episode: Int) {
+        struct Nothing: Decodable, Sendable {}
+        let path = kind == "tv" ? "/api/play/tmdb/tv/\(tmdbId)/\(season)/\(episode)" : "/api/play/tmdb/movie/\(tmdbId)"
+        Task { let _: Nothing? = try? await get("\(path)?prefetch=answer&client=web") }
+    }
+
     // A dismissed player can still be saving when the same title opens
     // again. Serialize all its episode writes in order, keeping each pending
     // position available for immediate resume in the same profile session.

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -290,5 +291,78 @@ func TestPlayDoesNotWaitForASlowSite(t *testing.T) {
 	}
 	if took := time.Since(start); took > 300*time.Millisecond {
 		t.Fatalf("play after the look-ahead took %v; the list should have been ready", took)
+	}
+}
+
+// A title page looks ahead (prefetch=answer): Play then answers with the
+// version already opened, without asking Premiumize for its files again;
+// fresh=1 and a version called wrong work it out again.
+func TestPlayAnswerWorkedOutAhead(t *testing.T) {
+	s := newBareServer(t)
+	pmFake := fakePremiumizeCache(t)
+	var directdl int
+	counting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/transfer/directdl" {
+			directdl++
+		}
+		req, _ := http.NewRequest(r.Method, pmFake.URL+r.URL.RequestURI(), r.Body)
+		req.Header = r.Header
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(counting.Close)
+	s.premiumizeBase = counting.URL
+	if err := s.Settings.Set(settings.KeyPremiumizeAPIKey, "k", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.IndexerRepo.Create(indexers.Instance{Name: "T", BaseURL: fakeTorznab(t).URL, APIKey: "x", Protocol: indexers.ProtocolTorrent, Enabled: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.MovieRepo.Add(library.Movie{TMDBID: 1, Title: "Some Movie", Year: 2020, Status: library.StatusMissing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	playCache = playLists{}
+	t.Cleanup(func() { playCache = playLists{} })
+	play := func(query string) (int, string) {
+		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/play/movies/%d%s", m.ID, query), nil)
+		r.SetPathValue("id", fmt.Sprint(m.ID))
+		w := httptest.NewRecorder()
+		s.handlePlayMovie(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, body := play("?prefetch=answer"); code != http.StatusNoContent {
+		t.Fatalf("look-ahead: %d %s", code, body)
+	}
+	opened := directdl
+	if opened == 0 {
+		t.Fatal("the look-ahead didn't open the version")
+	}
+	code, first := play("")
+	if code != http.StatusOK || directdl != opened {
+		t.Fatalf("play: %d %s, directdl %d -> %d: want the answer worked out ahead", code, first, opened, directdl)
+	}
+	var a playAnswer
+	if err := json.Unmarshal([]byte(first), &a); err != nil || a.URL == "" || a.Option != 1 {
+		t.Fatalf("answer %s", first)
+	}
+	// Another kind of player gets its own answer.
+	if code, _ := play("?client=web"); code != http.StatusOK || directdl == opened {
+		t.Fatalf("web: %d, directdl %d: want its own answer", code, directdl)
+	}
+	opened = directdl
+	if code, _ := play("?fresh=1"); code != http.StatusOK || directdl == opened {
+		t.Fatalf("fresh: %d, directdl %d: want it worked out again", code, directdl)
+	}
+	opened = directdl
+	playCache.forgetAnswers("movie:1")
+	if code, _ := play(""); code != http.StatusOK || directdl == opened {
+		t.Fatalf("after forgetting: %d, directdl %d", code, directdl)
 	}
 }
