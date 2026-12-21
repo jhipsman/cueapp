@@ -664,7 +664,7 @@ struct LiveTools: View {
     @State private var multiview = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             Button { multiview = true } label: { Label("Multiview", systemImage: "square.grid.2x2") }
                 .buttonStyle(ChoiceStyle(selected: false, accent: cue.accentColor))
                 .accessibilityIdentifier("live.multiview")

@@ -1,8 +1,9 @@
 import SwiftUI
 
 // Live TV, laid out as on Fire TV: the highlighted programme big at the top
-// (its channel, name, times, story and how far through), the groups as
-// tabs across (Favorites first, each with its count), then the guide: each
+// (its channel, name, times, story and how far through), the lists down the
+// left (Favorites, Recent, the groups, each with its colour and count, then
+// Multiview and the Planner), and beside them the guide: each
 // channel down the left and its shows across a timeline, as wide as they
 // are long, with a line at now. A channel or its show on now plays it full
 // screen; press and hold a channel to add it to (or take it off) Favorites.
@@ -38,14 +39,18 @@ struct LiveView: View {
     @State private var now = Date()
     // What the banner shows: the highlighted show (or the channel's show on now).
     @State private var spot: (channel: Channel, show: Programme?)?
+    // The channels last played here, newest first (Recent).
+    @State private var recent: [String] = RecentChannels.ids
     @FocusState private var focusedShow: ShowKey?
 
     static let favorites = "★"
     static let all = "*"
     static let hiddenGroup = "hidden"
+    static let recentGroup = "recent"
+    static let listsWidth: CGFloat = 300
     static let perMinute: CGFloat = 10 // points of timeline a minute
     static let rowHeight: CGFloat = 88
-    static let tileWidth: CGFloat = 380
+    static let tileWidth: CGFloat = 340
     static let gap: CGFloat = 16 // between a channel and its shows
     static let hours = 5
     static let maxRows = 300
@@ -66,11 +71,13 @@ struct LiveView: View {
                 .onAppear { pageReady() }
             } else {
                 banner
-                tabs.onAppear { pageReady() }
-                grid
+                HStack(alignment: .top, spacing: 0) {
+                    lists.onAppear { pageReady() }
+                    grid
+                }
             }
         }
-        .background(Look.background.ignoresSafeArea())
+        .background { glow }
         .task { await load() }
         .task(id: guideIDs) { await watchGuide(guideIDs) }
         .onChange(of: group) { _, _ in updateRows() }
@@ -86,6 +93,19 @@ struct LiveView: View {
     }
 
     // ---- The top: the highlighted programme ----
+
+    // A soft light in the highlighted channel's colour over the top left,
+    // easing from one channel's colour to the next.
+    private var glow: some View {
+        let ch = spot?.channel ?? rows.first
+        return ZStack {
+            Look.background
+            RadialGradient(colors: [(ch.map { channelColor($0.id) } ?? .clear).opacity(0.55), .clear],
+                           center: UnitPoint(x: 0.12, y: 0.05), startRadius: 0, endRadius: 1100)
+                .animation(.easeInOut(duration: 0.6), value: ch?.id)
+        }
+        .ignoresSafeArea()
+    }
 
     private var banner: some View {
         let ch = spot?.channel ?? rows.first
@@ -148,6 +168,20 @@ struct LiveView: View {
         let id: String
         let name: String
         let count: Int
+        var color: Color? = nil
+    }
+
+    // The recent channels still on the list and not hidden.
+    private var recentList: [Channel] {
+        recent.compactMap { id in channels.first { $0.id == id && $0.hidden != true } }
+    }
+
+    // Plays a channel and keeps it at the top of Recent.
+    private func play(_ ch: Channel) {
+        RecentChannels.add(ch.id)
+        recent = RecentChannels.ids
+        groups = makeGroups()
+        playing = ch
     }
 
     // The channels this profile hasn't hidden.
@@ -172,33 +206,45 @@ struct LiveView: View {
             counts[c.category, default: 0] += 1
         }
         var out: [ChannelGroup] = []
-        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs)) }
-        out.append(ChannelGroup(id: LiveView.all, name: "All", count: channels.count - hidden))
+        if favs > 0 { out.append(ChannelGroup(id: LiveView.favorites, name: "Favorites", count: favs, color: .yellow)) }
+        let recents = recentList.count
+        if recents > 0 { out.append(ChannelGroup(id: LiveView.recentGroup, name: "Recent", count: recents, color: Color(hue: 0.57, saturation: 0.6, brightness: 0.85))) }
+        out.append(ChannelGroup(id: LiveView.all, name: "All channels", count: channels.count - hidden))
         for c in categories where counts[c.id, default: 0] > 0 {
-            out.append(ChannelGroup(id: c.id, name: c.name, count: counts[c.id, default: 0]))
+            out.append(ChannelGroup(id: c.id, name: c.name, count: counts[c.id, default: 0], color: listColor(c.id)))
         }
         if hidden > 0 { out.append(ChannelGroup(id: LiveView.hiddenGroup, name: "Hidden", count: hidden)) }
         return out
     }
 
-    // The groups as tabs across, each with its count.
-    private var tabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
+    // The lists down the left, each with its colour and count; the one
+    // picked has a bar in the profile's colour. Multiview and the Planner
+    // come after them.
+    private var lists: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(groups, id: \.id) { g in
                     Button { group = g.id } label: {
-                        Text(g.name + "  ·  \(g.count)")
+                        HStack(spacing: 14) {
+                            Circle().fill(g.color ?? .clear).frame(width: 12, height: 12)
+                            Text(g.name).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer(minLength: 8)
+                            Text("\(g.count)").monospacedDigit().opacity(0.6)
+                        }
                     }
-                    .buttonStyle(ChoiceStyle(selected: group == g.id, accent: cue.accentColor))
+                    .buttonStyle(LiveListStyle(selected: group == g.id, accent: cue.accentColor))
                     .accessibilityIdentifier(g.id == LiveView.favorites ? "live.favorites" : "live.group")
                     .focused($focusedGroup, equals: g.id)
                 }
                 LiveTools(channels: channels)
+                    .padding(.top, 18)
             }
-            .padding(.horizontal, Look.gutter - 16)
-            .padding(.vertical, 14)
+            .padding(.leading, Look.gutter - 20)
+            .padding(.trailing, 12)
+            .padding(.vertical, 10)
         }
         .scrollClipDisabled()
+        .frame(width: LiveView.listsWidth + Look.gutter - 8)
         .focusSection()
         .task(id: entry) {
             // Enter only on Select or Right from the rail. A preview or
@@ -216,6 +262,7 @@ struct LiveView: View {
         switch group {
         case LiveView.favorites: list = favoriteList
         case LiveView.hiddenGroup: list = channels.filter { $0.hidden == true }
+        case LiveView.recentGroup: list = recentList
         case LiveView.all, "": list = visible
         default: list = visible.filter { $0.category == group }
         }
@@ -239,7 +286,7 @@ struct LiveView: View {
 
     private var grid: some View {
         GeometryReader { geo in
-            let timeline = max(geo.size.width - LiveView.tileWidth - LiveView.gap - Look.gutter - 40, 300)
+            let timeline = max(geo.size.width - LiveView.tileWidth - LiveView.gap - 12 - 40, 300)
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: LiveView.gap) {
@@ -251,19 +298,19 @@ struct LiveView: View {
                     .frame(height: 44)
                     ForEach(rows) { ch in
                         HStack(spacing: LiveView.gap) {
-                            ChannelTile(channel: ch, inFavorites: group == LiveView.favorites) { playing = ch }
+                            ChannelTile(channel: ch, inFavorites: group == LiveView.favorites) { play(ch) }
                                 onFavorite: { Task { await toggleFavorite(ch) } }
                                 onFocus: { spot = (ch, nil) }
                                 onHide: { Task { await toggleHidden(ch) } }
                                 onMove: { by in Task { await moveFavorite(ch, by: by) } }
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
                             GuideRow(channel: ch, shows: guide[ch.id] ?? [], start: viewStart, end: viewEnd, now: now,
-                                     focus: $focusedShow) { playing = ch }
+                                     focus: $focusedShow) { play(ch) }
                                 .frame(width: timeline, height: LiveView.rowHeight, alignment: .leading)
                         }
                     }
                 }
-                .padding(.leading, Look.gutter - 8)
+                .padding(.leading, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 60)
                 .padding(.trailing, 40)
@@ -479,6 +526,13 @@ struct ChannelTile: View {
                     .opacity(0.6)
                 if channel.logo?.isEmpty == false {
                     Logo(channel: channel).frame(width: 72, height: 44)
+                } else {
+                    // No logo: its initials on its colour ("N24", as on Fire TV and the web).
+                    Text(channelInitials(channel.name))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 72, height: 44)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(channelColor(channel.id).gradient))
                 }
                 Text(channel.name).font(.system(size: 24, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
@@ -625,5 +679,75 @@ struct ShowCell: View {
         }
         .accessibilityLabel(Text(title))
         .buttonStyle(GuideStyle(live: live))
+    }
+}
+
+// A list's colour in the column, the same every time for its id; brighter
+// than a channel's so the dot reads on black.
+func listColor(_ id: String) -> Color {
+    var h: UInt32 = 7
+    for b in id.utf8 { h = (h &* 31) &+ UInt32(b) }
+    let hues: [Double] = [174, 205, 262, 330, 14, 38, 140, 190, 290, 100]
+    return Color(hue: hues[Int(h % UInt32(hues.count))] / 360, saturation: 0.6, brightness: 0.85)
+}
+
+// A channel's initials for when it has no logo, as the web and Fire TV
+// make them: no country prefix ("US: ") or picture tags (HD, 4K), the first
+// letter of up to three words, numbers kept whole ("News 24" is N24).
+func channelInitials(_ name: String) -> String {
+    var s = name.replacingOccurrences(of: #"^[A-Za-z]{2,3}\s*[:|-]\s*"#, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #"(?i)\b(FHD|UHD|HD|SD|4K|HEVC|H265|RAW|VIP|\d{3,4}P)\b"#, with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: #"[^\p{L}\p{N}\s&+]"#, with: " ", options: .regularExpression)
+    let words = s.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    if words.isEmpty { return String(name.prefix(2)).uppercased() }
+    if words.count == 1 { return String(words[0].prefix(3)).uppercased() }
+    let joined = words.prefix(3).map { w in w.allSatisfy(\.isNumber) ? w : String(w.prefix(1)) }.joined()
+    return String(joined.prefix(3)).uppercased()
+}
+
+// The channels last played from Live TV on this Apple TV, newest first.
+enum RecentChannels {
+    private static let key = "recentLiveChannels"
+    static var ids: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    static func add(_ id: String) {
+        guard !id.isEmpty else { return }
+        UserDefaults.standard.set(Array(([id] + ids.filter { $0 != id }).prefix(12)), forKey: key)
+    }
+}
+
+// A line in Live TV's lists: faint when not picked, a bar in the profile's
+// colour on the one picked, white with dark words when highlighted.
+struct LiveListStyle: ButtonStyle {
+    var selected: Bool
+    var accent: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        ListBody(configuration: configuration, selected: selected, accent: accent)
+    }
+
+    private struct ListBody: View {
+        let configuration: ButtonStyleConfiguration
+        let selected: Bool
+        let accent: Color
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 24, weight: selected ? .semibold : .medium))
+                .foregroundStyle(focused ? Look.ink : (selected ? .white : .white.opacity(0.7)))
+                .padding(.horizontal, 20)
+                .frame(width: LiveView.listsWidth, height: 58, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(focused ? Color.white : (selected ? Color.white.opacity(0.1) : Color.clear)))
+                .overlay(alignment: .leading) {
+                    if selected && !focused {
+                        Capsule().fill(accent).frame(width: 5, height: 26).offset(x: -10)
+                    }
+                }
+                .scaleEffect(focused && !still ? 1.03 : 1)
+                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
+        }
     }
 }
