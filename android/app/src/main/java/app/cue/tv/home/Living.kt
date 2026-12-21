@@ -241,7 +241,7 @@ fun Screensaver(api: CueApi, slides: List<SaverSlide>) {
 // up sooner. Place it outside any per-channel animation.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
+fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier, settle: Long = 700) {
     val ctx = LocalContext.current
     if (!trailersFit(ctx)) return
     var shown by remember { mutableStateOf(false) }
@@ -260,7 +260,7 @@ fun LivePreview(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
         shown = false
         player.stop()
         player.clearMediaItems()
-        delay(700)
+        delay(settle)
         val answer = runCatching { api.livePlay(ch.id) }.getOrNull() ?: return@LaunchedEffect
         LiveResolved.keep(ch.id, answer)
         val u = answer.optString("direct").ifEmpty { null } ?: return@LaunchedEffect
