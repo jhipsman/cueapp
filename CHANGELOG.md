@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **Trailer feed.** Flip through trailers by mix (For you, Comedy, Action, Documentary, Drama, Sci-Fi, Crime, Thriller, Family, Romance): up and down for the next or the one before, and a trailer that ends moves on by itself. Watch opens the title, ＋ adds it to My List, and the thumbs down means Not interested, which drops it from every mix and from Home. The feed opens on the mix and title you were last on. Fire TV (a Trailers tile on Home) and the web (Browse > Trailers) play each title's official YouTube trailer, with the next one already loading so flips start straight away. Apple TV (Browse > Trailers) can't play YouTube inside an app, so it plays short clips Cue cuts from each title instead, making the next few while you watch. Settings > System > Problems now also says how long clips take to make.
 - **Episode release dates and alerts.** Episodes that aren't out yet say when they're coming ("Coming Friday", "Coming Jan 9"), and a show's page names its next episode. Notify me (the bell on the web, OK on the episode on Fire TV, Select on Apple TV) tells you once the episode can actually be watched on Cue, not just when it airs: Cue looks for it every hour from its air date, gets it ready in Premiumize when needed, then puts it on Home's Out now row with a phone alert where those are on. Watching it clears the alert. If nothing turns up within two weeks, Cue says so and stops looking.
 
 ### Changed

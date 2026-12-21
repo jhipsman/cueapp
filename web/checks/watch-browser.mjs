@@ -24,6 +24,12 @@ const data = {
   '/api/watch/browse': { services: [{ key: 'test', name: 'Test channel' }], collections: [], franchises: [] },
   '/api/watch/browse/service/test': { key: 'test', name: 'Test channel', rows },
   '/api/watch/ask': { ready: true },
+  '/api/watch/trailers': { mixes: [
+    { key: 'for-you', title: 'For you', from: '#E50914', to: '#7A0BC0' },
+    { key: 'documentary', title: 'Documentary', from: '#11998E', to: '#38EF7D' },
+  ] },
+  '/api/watch/trailers/for-you': { items: cards.slice(0, 4).map((c, i) => ({ ...c, trailer: 'yt' + i })) },
+  '/api/watch/trailers/documentary': { items: cards.slice(4, 6).map((c, i) => ({ ...c, trailer: 'doc' + i })) },
 }
 const errors = []
 const browser = await chromium.launch()
@@ -40,6 +46,7 @@ async function open(path, options = {}, { stream = false, overrides = {} } = {})
     await page.addInitScript(() => localStorage.setItem('cue-lite', 'off'))
   }
   const previews = []
+  const youtube = []
   if (stream) {
     // Playwright route.fulfill buffers a complete response. Hold the second
     // record here so the test can interact with Home before it arrives.
@@ -72,6 +79,11 @@ async function open(path, options = {}, { stream = false, overrides = {} } = {})
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     const p = url.pathname
+    // The trailer feed's YouTube players: a blank page stands in.
+    if (url.origin === 'https://www.youtube-nocookie.com') {
+      youtube.push(p)
+      return route.fulfill({ contentType: 'text/html', body: '<html><body style="background:#111"></body></html>' })
+    }
     if (url.origin !== origin) {
       errors.push('Unexpected origin ' + url.origin)
       return route.abort()
@@ -99,7 +111,7 @@ async function open(path, options = {}, { stream = false, overrides = {} } = {})
     return route.fulfill({ path: fileURLToPath(new URL(file, dist)) })
   })
   await page.goto(origin + path)
-  return { page, previews }
+  return { page, previews, youtube }
 }
 
 async function focused(page, selector) {
@@ -354,6 +366,26 @@ try {
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await phone.context().close()
   console.log('Phone sheet, navigation and page width passed')
+
+  // The trailer feed: this trailer and the next load (the next one ahead of
+  // time), ↓ flips, the place is kept, Not interested drops the title.
+  const { page: feed, youtube } = await open('/watch/trailers')
+  await feed.getByText('1 of 4').waitFor()
+  await feed.waitForFunction(() => document.querySelectorAll('.wx-trailers-stage iframe').length === 2)
+  assert(youtube.some(p => p.endsWith('/embed/yt0')) && youtube.some(p => p.endsWith('/embed/yt1')))
+  await feed.keyboard.press('ArrowDown')
+  await feed.getByText('2 of 4').waitFor()
+  assert.equal(await feed.evaluate(() => localStorage.getItem('cue-trailers-at-for-you')), 'movie-7001')
+  const thumbs = []
+  await feed.route('**/api/watch/thumb/**', route => { thumbs.push(route.request().postDataJSON()); return route.fulfill({ json: { thumb: 'down' } }) })
+  await feed.getByRole('button', { name: 'Not interested' }).click()
+  await feed.getByText('2 of 3').waitFor()
+  assert.deepEqual(thumbs, [{ thumb: 'down' }])
+  await feed.getByRole('button', { name: 'Documentary' }).click()
+  await feed.getByText('1 of 2').waitFor()
+  if (process.env.CUE_SHOTS) await feed.screenshot({ path: process.env.CUE_SHOTS + '/web-trailers.png' })
+  await feed.context().close()
+  console.log('Trailer feed flips, keeps its place, drops Not interested and switches mix')
 
   await checkEntryRoutes()
   assert.deepEqual(errors, [])

@@ -9826,3 +9826,122 @@ html.lite .wx-player .wx-upnext-fill {
 .wx-sports-pin.on {
   opacity: 1;
 }
+
+/* The trailer feed (TrailersPage.tsx): a trailer filling the page, the mixes
+   along the top, the title and its buttons at the bottom. */
+.wx-trailers {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+}
+.wx-trailers-stage,
+.wx-trailers-stage iframe,
+.wx-trailers-still,
+.wx-trailers-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.wx-trailers-still {
+  object-fit: cover;
+}
+.wx-trailers-stage iframe {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.wx-trailers-stage iframe.on {
+  opacity: 1;
+}
+.wx-trailers-shade {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 22%, transparent 50%, rgba(0, 0, 0, 0.9));
+  pointer-events: none;
+}
+.wx-trailers-mixes {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-items: center;
+}
+.wx-trailers-mix {
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 20, 24, 0.6);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wx-trailers-mix.on {
+  border-color: transparent;
+}
+.wx-trailers-info {
+  position: absolute;
+  left: clamp(16px, 4vw, 56px);
+  right: 16px;
+  bottom: clamp(20px, 5vh, 48px);
+  max-width: 640px;
+}
+.wx-trailers-info h2 {
+  margin: 6px 0 4px;
+  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  line-height: 1.05;
+}
+.wx-trailers-facts {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+}
+.wx-trailers-overview {
+  margin: 0 0 14px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wx-trailers-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.wx-trailers-flip {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 6px;
+}
+.wx-trailers-msg {
+  position: absolute;
+  top: 45%;
+  width: 100%;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.8);
+}
+.wx-trailers-note {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(38, 38, 43, 0.85);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.wx-browse-quick-tile.trailers {
+  background: linear-gradient(135deg, #e50914, #5a0b6e);
+}

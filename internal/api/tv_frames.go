@@ -40,9 +40,11 @@ func (s *Server) handleSmoothness(w http.ResponseWriter, r *http.Request) {
 		}
 		devs = d
 	}
+	clips := recentClipTimes()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"days":    smoothnessDays,
 		"devices": devs,
-		"text":    smoothness.Text(devs, smoothnessDays, s.version),
+		"text":    smoothness.Text(devs, smoothnessDays, s.version) + "\n" + clipTimesText(clips),
+		"clips":   clips,
 	})
 }

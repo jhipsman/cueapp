@@ -412,6 +412,20 @@ export interface WatchCard {
   recap?: string // Continue Watching, away a while: what happened last time
   top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
 }
+// The trailer feed (GET /api/watch/trailers): mixes to flip through, each
+// title with its official YouTube trailer.
+export interface TrailerMix {
+  key: string
+  title: string
+  from: string
+  to: string
+}
+export interface TrailerItem extends WatchCard {
+  trailer?: string
+  clip?: string
+  pending?: boolean
+  inList?: boolean
+}
 // What brings a title's artwork alive: its logo, the main colour of its
 // picture ("r, g, b") and a YouTube trailer id.
 export interface WatchExtras {
@@ -2695,6 +2709,8 @@ export const api = {
   // A Top 10 for any service, country, genre or decade.
   // Browse: services, collections, film series (/watch/browse).
   browse: () => get<BrowseHome>('/watch/browse'),
+  trailerMixes: () => get<{ mixes: TrailerMix[] }>('/watch/trailers'),
+  trailerFeed: (mix: string) => get<{ items: TrailerItem[] }>(`/watch/trailers/${encodeURIComponent(mix)}`),
   browseService: (key: string) => get<{ key: string; name: string; logo?: string; rows: { key: string; title: string; items: WatchCard[] }[] }>(`/watch/browse/service/${encodeURIComponent(key)}`),
   browseCollection: (key: string) => get<{ key: string; title: string; blurb: string; items: WatchCard[] }>(`/watch/browse/collection/${encodeURIComponent(key)}`),
   browseFranchise: (id: number) => get<{ id: number; name: string; overview: string; poster?: string; backdrop?: string; items: WatchCard[] }>(`/watch/browse/franchise/${id}`),

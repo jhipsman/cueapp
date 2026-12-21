@@ -35,6 +35,7 @@ import BrowsePage, { BrowseListPage, BrowseServicePage } from './BrowsePage'
 import { SportsPage } from './SportsHub'
 import AskPage, { AskSession } from './AskPage'
 import TopPage from './TopPage'
+import TrailersPage from './TrailersPage'
 import PersonPage from './PersonPage'
 import ReportsPage, { useOpenReports } from './reports'
 import { api, isAdmin } from '../api'
@@ -111,6 +112,7 @@ export default function WatchApp() {
         <Route path="play/tv/:tmdbId/:season/:episode" element={<PlayerPage />} />
         <Route path="live/play/:id" element={<LivePlayer />} />
         <Route path="party/:code" element={<PartyJoin />} />
+        <Route path="trailers" element={<TrailersPage />} />
         <Route
           path="*"
           element={

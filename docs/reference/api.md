@@ -787,6 +787,8 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/watch/this-week` | signed in | GET /api/watch/this-week |
 | PUT | `/api/watch/thumb/{kind}/{tmdbId}` | signed in | PUT /api/watch/thumb/{kind}/{tmdbId} {"thumb":"up"\|"down"\|""}: this profile's thumb on a title. |
 | GET | `/api/watch/top` | signed in | GET /api/watch/top?kind=all\|movie\|tv&service=netflix&country=US&genre=Comedy&decade=1990 |
+| GET | `/api/watch/trailers` | signed in | GET /api/watch/trailers: the mixes. |
+| GET | `/api/watch/trailers/{mix}` | signed in | GET /api/watch/trailers/{mix}?at=N[&clips=1]: the mix's titles, each with its official trailer (YouTube: the Fire TV app and the web play those). |
 | GET | `/api/watch/tv/{tmdbId}` | signed in | GET /api/watch/tv/{tmdbId} |
 | GET | `/api/watch/tv/{tmdbId}/next` | signed in | GET /api/watch/tv/{tmdbId}/next?season=1&episode=2: the episode to play after that one, for autoplay. |
 | GET | `/api/watch/tv/{tmdbId}/season/{season}` | signed in | GET /api/watch/tv/{tmdbId}/season/{season}: the season's episodes, with thumbnails and how far this account got in each. |
@@ -803,4 +805,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-468 routes.
+470 routes.

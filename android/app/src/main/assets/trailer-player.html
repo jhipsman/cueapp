@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!--
+  The trailer feed's player: YouTube's own embedded player, twice. The one
+  on screen plays with sound; the other loads the next trailer, muted, and
+  holds on its first frame, so the next flip starts at once. Cue's app
+  (Trailers.kt) says which is which through window.cue and hears back
+  through the CueTrailers bridge. Nothing here takes the remote: the app
+  draws its own buttons over the picture.
+-->
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- YouTube's player won't start without knowing the site it's on. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  .slot { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease-out; pointer-events: none; }
+  .slot.on { opacity: 1; }
+  .slot iframe { width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div class="slot" id="slot-a"><div id="a"></div></div>
+<div class="slot" id="slot-b"><div id="b"></div></div>
+<script>
+(function () {
+  var bridge = window.CueTrailers || { ready: function () {}, state: function () {}, error: function () {} };
+  var players = {}, ready = {}, pending = {}, holding = {}, video = {}, shown = null;
+
+  function apply(slot) {
+    var p = players[slot], w = pending[slot];
+    if (!ready[slot] || !w) return;
+    pending[slot] = null;
+    video[slot] = w.id;
+    holding[slot] = !w.play;
+    p.mute();
+    p.loadVideoById({ videoId: w.id, startSeconds: 0, suggestedQuality: 'hd1080' });
+    if (w.play) unmute(slot);
+  }
+
+  function unmute(slot) {
+    var p = players[slot];
+    p.unMute();
+    p.setVolume(100);
+  }
+
+  function make(slot) {
+    players[slot] = new YT.Player(slot, {
+      width: '100%', height: '100%',
+      playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0, origin: location.origin },
+      events: {
+        onReady: function () { ready[slot] = true; bridge.ready(slot); apply(slot); },
+        onStateChange: function (e) {
+          // A trailer loading behind the one on screen holds on its first
+          // frame (it's had to start to load), ready to go.
+          if (e.data === YT.PlayerState.PLAYING && holding[slot]) {
+            players[slot].pauseVideo();
+            bridge.state(slot, video[slot] || '', 'held');
+            return;
+          }
+          var name = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' }[e.data] || String(e.data);
+          bridge.state(slot, video[slot] || '', name);
+        },
+        onError: function (e) { bridge.error(slot, video[slot] || '', e.data); }
+      }
+    });
+  }
+
+  window.onYouTubeIframeAPIReady = function () { make('a'); make('b'); };
+
+  window.cue = {
+    // load: put a trailer in a slot, playing (on screen) or held (next).
+    load: function (slot, id, play) { pending[slot] = { id: id, play: play }; apply(slot); },
+    // show: bring a slot forward and play it with sound from the start;
+    // the other slot stops.
+    show: function (slot) {
+      shown = slot;
+      ['a', 'b'].forEach(function (s) {
+        document.getElementById('slot-' + s).classList.toggle('on', s === slot);
+        if (s !== slot && ready[s]) { holding[s] = true; try { players[s].pauseVideo(); players[s].mute(); } catch (e) {} }
+      });
+      if (!ready[slot]) return;
+      holding[slot] = false;
+      var p = players[slot];
+      try { if (p.getCurrentTime() > 0.5) p.seekTo(0, true); } catch (e) {}
+      unmute(slot);
+      p.playVideo();
+    },
+    pause: function () { if (shown && ready[shown]) players[shown].pauseVideo(); },
+    play: function () { if (shown && ready[shown]) { holding[shown] = false; players[shown].playVideo(); } },
+    stopAll: function () { ['a', 'b'].forEach(function (s) { if (ready[s]) try { players[s].stopVideo(); } catch (e) {} }); }
+  };
+
+  var tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  tag.onerror = function () { bridge.error('a', '', -1); };
+  document.head.appendChild(tag);
+})();
+</script>
+</body>
+</html>

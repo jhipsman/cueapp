@@ -64,7 +64,7 @@ val LocalOpenPage = compositionLocalOf<(Int) -> Unit> { {} }
 // reminders). Plain glass cards with a white edge when highlighted, so they
 // sit quietly under the banner.
 @Composable
-fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: () -> Unit) {
+fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: () -> Unit, openTitle: (Tile) -> Unit = {}) {
     val ctx = LocalContext.current
     val open = LocalOpenPage.current
     var live by remember { mutableStateOf<LiveChannels?>(null) }
@@ -82,6 +82,14 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
     val multiview = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
         val id = res.data?.getStringExtra(app.cue.tv.MultiviewActivity.RESULT_CHANNEL) ?: return@rememberLauncherForActivityResult
         channels.firstOrNull { it.id == id }?.let { playback.playLive(it, channels) }
+    }
+
+    val trailers = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        val d = res.data ?: return@rememberLauncherForActivityResult
+        val id = d.getIntExtra(TrailersActivity.RESULT_ID, 0)
+        val kind = d.getStringExtra(TrailersActivity.RESULT_KIND) ?: return@rememberLauncherForActivityResult
+        if (id > 0) openTitle(Tile(kind, id, d.getStringExtra(TrailersActivity.RESULT_TITLE) ?: "", null, null,
+            d.getStringExtra(TrailersActivity.RESULT_POSTER), d.getStringExtra(TrailersActivity.RESULT_BACKDROP), null, null, null, null, null, false))
     }
 
     // "Jump back in" and Live TV arrive with the channel list, after the
@@ -116,6 +124,8 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
             item(key = "movies") { PageTile(memory, "tiles/movies", app.cue.tv.R.drawable.ic_nav_movies, "Movies", "Browse movies", hue = 24f) { open(2) } }
             item(key = "shows") { PageTile(memory, "tiles/shows", app.cue.tv.R.drawable.ic_nav_shows, "Shows", "Browse shows", hue = 208f) { open(1) } }
             item(key = "list") { PageTile(memory, "tiles/list", app.cue.tv.R.drawable.ic_nav_mylist, "My List", "Saved for later", hue = 268f) { open(5) } }
+            // The trailer feed; Watch there comes back here with the title's page open.
+            item(key = "trailers") { PageTile(memory, "tiles/trailers", app.cue.tv.R.drawable.ic_cue_play, "Trailers", "Flip through by mix", hue = 4f) { trailers.launch(android.content.Intent(ctx, TrailersActivity::class.java)) } }
             // The last Multiview, as it was.
             if (live != null && lastMulti != null) item(key = "multiview") {
                 val n = lastMulti.optJSONArray("slots")?.let { a -> (0 until a.length()).count { a.optString(it).isNotEmpty() } } ?: 0
