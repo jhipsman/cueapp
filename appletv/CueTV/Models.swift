@@ -174,6 +174,13 @@ struct WatchRow: Decodable, Identifiable, Equatable {
     var wide: Bool { key == "continue" || key == "new-episodes" }
 }
 
+// What a search finds: its rows, and the spelling that found them when the
+// search as typed found nothing.
+struct SearchAnswer: Decodable {
+    let didYouMean: String?
+    let sections: [WatchRow]
+}
+
 // A movie can appear in several rows, sometimes with different progress
 // or artwork. A title ID by itself can't restore the poster that was opened.
 struct ShelfPosition: Equatable {

@@ -192,7 +192,7 @@ export interface WatchSearchAnswer {
   query: string
   understood?: string // how it was read: "Comedy movies from the 1990s"
   didYouMean?: string // the spelling that found something
-  sections: { key: 'titles' | 'intent' | 'person' | 'topic'; title: string; items: WatchCard[]; person?: { id: number; name: string; photo?: string } }[]
+  sections: { key: 'titles' | 'intent' | 'person' | 'topic' | 'related' | 'recommended'; title: string; items: WatchCard[]; person?: { id: number; name: string; photo?: string } }[]
 }
 export interface LiveChannels {
   configured: boolean

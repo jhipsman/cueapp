@@ -59,6 +59,7 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 	var (
 		wg                         sync.WaitGroup
 		titles                     []watchCard
+		titleTop                   int
 		intent, topic, personCards []watchCard
 		person                     *metadata.PersonHit
 		topicName                  string
@@ -67,7 +68,8 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		titles, exactTitle = s.smartTitles(ctx, q, norm)
+		titles, titleTop = s.smartTitles(ctx, q, norm)
+		exactTitle = titleTop == 3
 	}()
 	go func() {
 		defer wg.Done()
@@ -83,6 +85,15 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 		person, personCards, exactPerson = s.searchPerson(ctx, q, norm)
 	}()
 	wg.Wait()
+
+	// A search that names a title (exactly, or as it starts) also brings
+	// what's like it, as the streaming apps do: "breaking bad" finds Better
+	// Call Saul and Ozark too, not only titles with those words in them.
+	var related watchSearchRow
+	if titleTop >= 2 && !exactPerson {
+		r := s.moreLike(ctx, titles[0], titles)
+		related = watchSearchRow{Key: r.Key, Title: r.Title, Items: r.Items}
+	}
 
 	added := map[string]bool{}
 	add := func(sec watchSearchRow) {
@@ -102,6 +113,13 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 	}
 	intentSec := watchSearchRow{Key: "intent", Title: in.Title(), Items: intent}
 	titleSec := watchSearchRow{Key: "titles", Title: "Titles", Items: titles}
+	// Titles, and right after them more like the best match.
+	addTitles := func() {
+		add(titleSec)
+		if added["titles"] {
+			add(related)
+		}
+	}
 	topicSec := watchSearchRow{Key: "topic", Title: "About " + topicName, Items: topic}
 
 	// The best answer first: a title or person named exactly so, then what
@@ -114,15 +132,15 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 	switch {
 	case exactPerson && !exactTitle:
 		add(personSec)
-		add(titleSec)
+		addTitles()
 	case exactTitle:
-		add(titleSec)
+		addTitles()
 		add(personSec)
 	}
 	add(intentSec)
 	add(topicSec)
 	if !exactPerson && !exactTitle {
-		add(titleSec)
+		addTitles()
 		add(personSec)
 	}
 	if in.Understood() && len(intent) > 0 {
@@ -137,9 +155,14 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 			tries = append([]string{near}, tries...)
 		}
 		for _, v := range tries {
-			if cards, _ := s.smartTitles(ctx, v, searchNorm(v)); len(cards) > 0 {
+			if cards, top := s.smartTitles(ctx, v, searchNorm(v)); len(cards) > 0 {
 				ans.DidYouMean = v
 				ans.Sections = append(ans.Sections, watchSearchRow{Key: "titles", Title: "Titles", Items: cards})
+				if top >= 2 {
+					if r := s.moreLike(ctx, cards[0], cards); len(r.Items) > 0 {
+						ans.Sections = append(ans.Sections, watchSearchRow{Key: r.Key, Title: r.Title, Items: r.Items})
+					}
+				}
 				break
 			}
 		}
@@ -148,11 +171,35 @@ func (s *Server) smartSearch(ctx context.Context, q string) watchSearchAnswer {
 }
 
 // smartTitles are titles named like the search, ones named exactly so
-// first; and whether there was one.
-func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, bool) {
+// first; and how well the first one matches (titleTier).
+//
+// Shows are searched on their own as well as with films: TMDB's combined
+// search fills its one page with films and people too, so a show can be
+// left off it altogether ("the office" brings a dozen films called so
+// before the show's own spin-offs).
+func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, int) {
+	var shows []metadata.MultiResult
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		shows, _ = s.TMDB().SearchShowsMulti(ctx, q)
+	}()
 	results, err := s.TMDB().SearchMulti(ctx, q)
-	if err != nil {
-		return nil, false
+	<-done
+	if err != nil && len(shows) == 0 {
+		return nil, 0
+	}
+	inMulti := map[int]bool{}
+	for _, m := range results {
+		if m.MediaType == "tv" {
+			inMulti[m.ID] = true
+		}
+	}
+	for _, m := range shows {
+		// Only shows named like it: the rest of that page is guesswork.
+		if !inMulti[m.ID] && titleTier(m.DisplayTitle(), norm) > 0 {
+			results = append(results, m)
+		}
 	}
 	type ranked struct {
 		card  watchCard
@@ -162,7 +209,7 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 	}
 	now := time.Now()
 	var list []ranked
-	exact := false
+	top := 0
 	for _, m := range results {
 		if m.PosterPath == "" {
 			continue
@@ -170,9 +217,7 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 		c := watchCard{Kind: m.MediaType, TMDBID: m.ID, Title: m.DisplayTitle(), Year: m.Year(), Overview: m.Overview,
 			PosterURL: metadata.PosterURL(m.PosterPath), BackdropURL: metadata.BackdropURL(m.BackdropPath), Rating: metadata.RoundRating(m.VoteAverage)}
 		t := titleTier(c.Title, norm)
-		if t == 3 {
-			exact = true
-		}
+		top = max(top, t)
 		local := m.OriginalLanguage == "" || m.OriginalLanguage == searchLanguage
 		list = append(list, ranked{c, t, local, titleBuzz(m, now)})
 	}
@@ -197,7 +242,7 @@ func (s *Server) smartTitles(ctx context.Context, q, norm string) ([]watchCard, 
 	for _, r := range list {
 		out = append(out, r.card)
 	}
-	return out, exact
+	return out, top
 }
 
 // titleTier is how well a title matches the search: 3 named exactly so,

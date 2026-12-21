@@ -237,6 +237,10 @@ class ScreensTest {
         press(KeyEvent.KEYCODE_BACK)
         press(KeyEvent.KEYCODE_DPAD_UP, 4)
         see("Search from your phone")
+        // Before anything's typed: picks for the profile, and the genres as tiles.
+        see("Recommended for you")
+        see("Browse by genre")
+        see("Documentary")
         shot("search")
         // A search that describes something: its answers as rows.
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("comedy")

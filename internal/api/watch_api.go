@@ -901,13 +901,19 @@ func castNames(cs []metadata.CastMember) []string {
 // named like it, and what it means (a person, a genre or decade or service,
 // a topic; search_smart.go). With v=2, those as rows with headings
 // ({query, understood, didYouMean, sections}); without, one list, for
-// apps that show one.
+// apps that show one. With v=2 and nothing typed, the row Search opens on:
+// titles picked for the profile ("recommended", search_suggest.go).
 func (s *Server) handleWatchSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	v2 := r.URL.Query().Get("v") == "2"
 	if q == "" {
 		if v2 {
-			writeJSON(w, http.StatusOK, watchSearchAnswer{Sections: []watchSearchRow{}})
+			ans := watchSearchAnswer{Sections: []watchSearchRow{}}
+			prof, hasProf := s.activeProfile(r)
+			if row := s.searchSuggestions(r.Context(), prof, hasProf); len(row.Items) > 0 {
+				ans.Sections = append(ans.Sections, watchSearchRow{Key: row.Key, Title: row.Title, Items: row.Items})
+			}
+			writeJSON(w, http.StatusOK, ans)
 		} else {
 			writeJSON(w, http.StatusOK, []watchCard{})
 		}

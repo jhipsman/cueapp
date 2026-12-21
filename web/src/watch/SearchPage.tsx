@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, type LiveHit, type WatchSearchAnswer } from "../api";
+import { api, type LiveHit, type WatchCard, type WatchSearchAnswer } from "../api";
 import { useDocumentTitle } from "../documentTitle";
 import ChannelLogo from "./ChannelLogo";
 import { liveHref } from "./LivePage";
@@ -52,6 +52,22 @@ export default function SearchPage() {
   const liveTV = useProfiles().data?.liveTV ?? false;
   const reminders = useReminders();
   const q = params.get("q") ?? "";
+  // Before anything's typed: titles picked for this profile, as the
+  // streaming apps open their search.
+  const [picks, setPicks] = useState<{ title: string; items: WatchCard[] } | null>(null);
+  useEffect(() => {
+    let current = true;
+    api
+      .watchSearchRows("")
+      .then((a) => {
+        const row = a.sections.find((s) => s.key === "recommended");
+        if (current && row) setPicks({ title: row.title, items: row.items });
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
   const [results, setResults] = useState<{
     q: string;
     answer: WatchSearchAnswer;
@@ -187,6 +203,7 @@ export default function SearchPage() {
           <Pills value={kind} onChange={setKind} />
         </div>
         {!genre && <p className="wx-dim">Type a title, an actor or a channel above, or start from a genre.</p>}
+        {!genre && picks && <Row rowKey="search-recommended" title={picks.title} items={kind === "all" ? picks.items : picks.items.filter((c) => c.kind === kind)} />}
         {!genre && <GenreTiles kind={kind} />}
         {genre && byGenre.error && <p className="wx-error">{byGenre.error}</p>}
         {genre && byGenre.items === null && <div className="wx-grid">{Array.from({ length: 12 }, (_, i) => <div key={i} className="wx-card wx-skeleton" style={{ aspectRatio: "2 / 3" }} />)}</div>}
