@@ -126,8 +126,11 @@ final class WalkThroughTests: XCTestCase {
         }
     }
 
+    // The tour already seen, as the Fire TV walk sets it: otherwise its
+    // first slide sits over Home, holds the highlight on Skip and the walk
+    // can't reach the side menu (the nightly runs since Dec 20).
     private func signedInArguments(_ extra: [String] = []) -> [String] {
-        ["-server", server, "-profileToken", "polish", "-profileName", profileName, "-accent", "#2DD4BF"] + extra
+        ["-server", server, "-profileToken", "polish", "-profileName", profileName, "-accent", "#2DD4BF", "-tour.v1", "YES"] + extra
     }
 
     // ---- The walk ----
