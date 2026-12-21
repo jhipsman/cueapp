@@ -182,6 +182,21 @@ class ScreensTest {
         see("Continue watching")
     }
 
+    // Each guide row reads out as one, with the guide's shows once they
+    // arrive (not only what the channel list says is on): a screen reader,
+    // and the nightly walk on the emulator, see the row change.
+    @Test
+    fun guideRowsReadOutTheirShows() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        press(KeyEvent.KEYCODE_DPAD_LEFT, 3)
+        see("Browse")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        see("2 World News: The World Tonight, then The Week Ahead")
+        see("1 News 24: Evening Report, then Late Night Live")
+    }
+
     @Test
     fun screens() {
         compose.mainClock.autoAdvance = false

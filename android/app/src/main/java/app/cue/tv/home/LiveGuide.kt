@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -554,10 +556,22 @@ private fun dayName(at: Long, now: Long): String {
 private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: Long, now: Long, area: Dp, onFocus: () -> Unit, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
+    val end = start + window
+    val list = shows?.filter { it.stop > start && it.start < end }.orEmpty().ifEmpty {
+        // No guide: what the channel list says is on, else the channel's name across the row.
+        listOf(ch.now?.let { GuideShow(it.title, "", it.start, it.stop) } ?: GuideShow(ch.name, "", start, end))
+    }
+    // The row read out as one ("2 World News: The World Tonight, then The
+    // Week Ahead"). It's the row's own description, so when the guide
+    // arrives after the row first showed, the row itself changes and a
+    // screen reader (or the nightly walk, which reads the screen the same
+    // way) hears the new shows, not the ones from the channel list.
+    val spoken = (if (ch.num > 0) "${ch.num} " else "") + ch.name + ": " + list.joinToString(", then ") { it.title }
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = Modifier.fillMaxWidth().height(RowHeight).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        modifier = Modifier.fillMaxWidth().height(RowHeight).semantics { contentDescription = spoken }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
         shape = CardDefaults.shape(shape),
         scale = CardDefaults.scale(focusedScale = 1f),
         colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
@@ -579,11 +593,6 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: 
             }
             HGap(CellGap)
             Box(Modifier.width(area).fillMaxHeight()) {
-                val end = start + window
-                val list = shows?.filter { it.stop > start && it.start < end }.orEmpty().ifEmpty {
-                    // No guide: what the channel list says is on, else the channel's name across the row.
-                    listOf(ch.now?.let { GuideShow(it.title, "", it.start, it.stop) } ?: GuideShow(ch.name, "", start, end))
-                }
                 list.forEach { s ->
                     val from = maxOf(s.start, start)
                     val to = minOf(s.stop, end)

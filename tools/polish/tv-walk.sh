@@ -12,7 +12,9 @@ mkdir -p "$out/rec"
 chmod +x gradlew
 
 # Build first, so the recording is all walk.
-./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+# (The TV build: with the Cue Home build beside it, the plain task names are
+# ambiguous and this step failed, leaving the build inside the recording.)
+./gradlew --no-daemon assembleTvDebug assembleTvDebugAndroidTest
 
 adb shell rm -rf /data/local/tmp/cue-rec
 adb shell mkdir -p /data/local/tmp/cue-rec

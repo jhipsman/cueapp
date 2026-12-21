@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Fixed
+- **Fire TV guide.** Each Live TV guide row reads out as one line, with the channel and its shows. It updates when the full guide arrives, so screen readers no longer hear only what the channel list said was on.
 - **Apple TV Browse.** Opening a service keeps your place in each title row as you scroll. Empty sections no longer leave a heading behind. Film series names stay with the selected poster.
 - **Apple TV title details.** Episode and cast captions stay with their buttons as you scroll. Switching seasons reserves space for the episodes so the rows below stay put.
 - **Apple TV title rows.** Home, Movies and Shows each remember your place while you switch tabs. Each row remembers its last poster. A movie in two rows keeps the correct artwork and progress when new titles arrive. Continue Watching reserves room for episode captions so moving between a film and a show keeps the next row steady.
