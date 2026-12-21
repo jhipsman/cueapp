@@ -66,6 +66,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 
 // ---- Live TV ----
 //
@@ -79,7 +80,7 @@ import androidx.compose.ui.focus.focusRequester
 // channel; in the player, up and down change channel.
 
 private const val HALF_HOUR = 30 * 60_000L
-private val NameWidth = 176.dp // the channel names down the left of the guide
+private val NameWidth = 196.dp // the channel names down the left of the guide
 private val CellGap = 4.dp
 private val RowHeight = 44.dp
 private val LiveRed = Color(0xFFE5484D)
@@ -156,18 +157,22 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // The channel last watched on this TV leads the list (when it's in it),
     // so Live TV opens on it, playing at the top.
     val lastId = remember { LastChannel.get(ctx) }
+    // The channels last watched on this TV, newest first (Recent).
+    val recent = remember(real) { LastChannel.recent(ctx).mapNotNull { id -> real.firstOrNull { it.id == id } } }
     // Filters (above the guide): "4K" or "HD" pictures, one language, only
     // channels with a guide, A to Z.
     var picture by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("") }
     var withGuide by remember { mutableStateOf(false) }
     var az by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) } // the filters' panel is open
     val languages = remember(here) { here.mapNotNull { it.language.ifEmpty { null } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8) }
-    val shown = remember(l, here, group, find, picks, picture, language, withGuide, az) {
+    val shown = remember(l, here, group, find, picks, picture, language, withGuide, az, recent) {
         val list = when {
             find.isNotEmpty() -> real.filter { it.name.contains(find, true) || it.now?.title?.contains(find, true) == true }
             group == "★" -> favorites
             group == "hidden" -> hiddenList
+            group == "recent" -> recent
             group == "you" -> picks.forYou.mapNotNull { id -> real.firstOrNull { it.id == id } }
             group == "tonight" -> picks.tonight.mapNotNull { (id, _) -> real.firstOrNull { it.id == id } }
             group.startsWith("list:") -> l.lists.firstOrNull { "list:${it.id}" == group }?.items.orEmpty().mapNotNull { id -> real.firstOrNull { it.id == id } }
@@ -181,7 +186,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
                 (!withGuide || c.now != null)
         }.let { l2 -> if (az) l2.sortedBy { it.name.lowercase() } else l2 }
         val last = list2.firstOrNull { it.id == lastId }
-        val ownOrder = group.startsWith("list:") || group == "you" || group == "tonight" || group == "★" || group == "hidden"
+        val ownOrder = group.startsWith("list:") || group == "you" || group == "tonight" || group == "★" || group == "hidden" || group == "recent"
         (if (last != null && find.isEmpty() && !ownOrder && !az) listOf(last) + (list2 - last) else list2).take(300)
     }
     val countryName = l.countries.firstOrNull { it.first == place }?.second ?: "Every country"
@@ -189,6 +194,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     val pageActive = LocalPageActive.current
     BackHandler(enabled = pageActive && picking) { picking = false }
     BackHandler(enabled = pageActive && find.isNotEmpty() && !picking) { find = "" }
+    BackHandler(enabled = pageActive && filtering) { filtering = false }
 
     // The guide's two hours start at the half hour before now.
     // Tonight: the guide opens at the evening's first show.
@@ -262,84 +268,94 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
             }
         }
 
-        // The topics (or, picking one, the countries) as tabs.
-        LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (picking) {
-                items(l.countries + Triple("", "Every country", real.size), key = { "c-" + it.first }) { (code, name, n) ->
-                    ChoiceTab("$name  ·  $n", selected = code == place) {
-                        country = code
-                        api.liveCountry = code
-                        picking = false
-                        find = ""
-                        if (group != "★") group = "*"
+        // Below: the lists down the left (as in UHF and MTIVI), the guide
+        // beside them. Picking a list keeps the highlight on it; right goes
+        // into the guide.
+        Row(Modifier.fillMaxSize()) {
+            val cats = buildList {
+                if (picking) {
+                    (l.countries + Triple("", "Every country", real.size)).forEach { (code, name, n) ->
+                        add(GuideList("c-$code", name, n, code == place, hue = null) {
+                            country = code
+                            api.liveCountry = code
+                            picking = false
+                            find = ""
+                            if (group != "★") group = "*"
+                        })
                     }
-                }
-            } else {
-                if (find.isNotEmpty()) item(key = "find") { ChoiceTab("Showing “$find”  ·  ${shown.size}", selected = true) { find = "" } }
-                if (favorites.isNotEmpty()) item(key = "★") {
-                    ChoiceTab("Favorites  ·  ${favorites.size}", selected = group == "★" && find.isEmpty()) { group = "★"; find = "" }
-                }
-                if (picks.forYou.isNotEmpty()) item(key = "you") {
-                    ChoiceTab("For you", selected = group == "you" && find.isEmpty()) { group = "you"; find = "" }
-                }
-                if (picks.tonight.isNotEmpty()) item(key = "tonight") {
-                    ChoiceTab("Tonight", selected = group == "tonight" && find.isEmpty()) { group = "tonight"; find = "" }
-                }
-                items(l.lists, key = { "list-" + it.id }) { li ->
-                    ChoiceTab("${li.name}  ·  ${li.items.size}", selected = group == "list:${li.id}" && find.isEmpty()) { group = "list:${li.id}"; find = "" }
-                }
-                item(key = "*") {
-                    ChoiceTab("All  ·  ${here.size}", selected = group == "*" && find.isEmpty()) { group = "*"; find = "" }
-                }
-                items(l.topics.filter { (topicCounts[it.first] ?: 0) > 0 }, key = { "t-" + it.first }) { (key, name) ->
-                    ChoiceTab("$name  ·  ${topicCounts[key] ?: 0}", selected = group == key && find.isEmpty()) { group = key; find = "" }
-                }
-                if (hiddenList.isNotEmpty()) item(key = "hidden") {
-                    ChoiceTab("Hidden  ·  ${hiddenList.size}", selected = group == "hidden" && find.isEmpty()) { group = "hidden"; find = "" }
-                }
-                if (l.countries.isNotEmpty()) item(key = "country") {
-                    ChoiceTab("$countryName  ›", selected = false) { picking = true }
-                }
-                item(key = "web") { Pill("Full guide", modifier = Modifier.padding(start = 10.dp)) { openWeb("/watch/live") } }
-                item(key = "hint") {
-                    Text("Hold OK on a channel for options", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = 14.dp, top = 9.dp))
+                } else {
+                    if (find.isNotEmpty()) add(GuideList("find", "“$find”", shown.size, true, hue = null) { find = "" })
+                    if (favorites.isNotEmpty()) add(GuideList("★", "Favorites", favorites.size, group == "★" && find.isEmpty(), hue = 45f) { group = "★"; find = "" })
+                    if (recent.isNotEmpty()) add(GuideList("recent", "Recent", recent.size, group == "recent" && find.isEmpty(), hue = 205f) { group = "recent"; find = "" })
+                    if (picks.forYou.isNotEmpty()) add(GuideList("you", "For you", picks.forYou.size, group == "you" && find.isEmpty(), hue = 262f) { group = "you"; find = "" })
+                    if (picks.tonight.isNotEmpty()) add(GuideList("tonight", "Tonight", picks.tonight.size, group == "tonight" && find.isEmpty(), hue = 330f) { group = "tonight"; find = "" })
+                    l.lists.forEach { li ->
+                        add(GuideList("list-${li.id}", li.name, li.items.size, group == "list:${li.id}" && find.isEmpty(), hue = topicHue("list-${li.id}")) { group = "list:${li.id}"; find = "" })
+                    }
+                    add(GuideList("*", "All channels", here.size, group == "*" && find.isEmpty(), hue = null) { group = "*"; find = "" })
+                    l.topics.filter { (topicCounts[it.first] ?: 0) > 0 }.forEach { (key, name) ->
+                        add(GuideList("t-$key", name, topicCounts[key] ?: 0, group == key && find.isEmpty(), hue = topicHue(key)) { group = key; find = "" })
+                    }
+                    if (hiddenList.isNotEmpty()) add(GuideList("hidden", "Hidden", hiddenList.size, group == "hidden" && find.isEmpty(), hue = null) { group = "hidden"; find = "" })
+                    if (l.countries.isNotEmpty()) add(GuideList("country", "$countryName  ›", null, false, hue = null) { picking = true })
                 }
             }
-        }
+            LiveLists(cats)
 
-        Gap(8.dp)
-        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, end = Gutter)) {
-            val area = maxWidth - NameWidth - CellGap
-            val at: (Long) -> Dp = { t -> area * ((t - start).toFloat() / window).coerceIn(0f, 1f) }
             Column(Modifier.fillMaxSize()) {
-                GuideRuler(start, window, area, now, shifted = shift != 0L, hours = hours,
-                    onEarlier = { if (shift > -24 * 2 * HALF_HOUR) shift -= 2 * HALF_HOUR },
-                    onLater = { if (shift < 48 * 2 * HALF_HOUR) shift += 2 * HALF_HOUR },
-                    onNow = { shift = 0L },
-                    onZoom = { hours = when (hours) { 2 -> 4; 4 -> 6; else -> 2 } },
-                    filters = {
-                        GuideButton(if (picture.isEmpty()) "Any picture" else "$picture only", { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } }, bright = picture.isNotEmpty())
-                        if (languages.size > 1) GuideButton(language.ifEmpty { "Any language" }, {
-                            language = (listOf("") + languages).let { all -> all[(all.indexOf(language) + 1) % all.size] }
-                        }, bright = language.isNotEmpty())
-                        GuideButton(if (withGuide) "With a guide" else "All channels", { withGuide = !withGuide }, bright = withGuide)
-                        GuideButton(if (az) "A–Z" else "Usual order", { az = !az }, bright = az)
-                    })
-                Gap(6.dp)
-                CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(shown, key = { it.id }) { ch ->
-                            GuideRow(ch, guide[ch.id], start, window, now, area, onFocus = { spot = ch }, onLongClick = { options = ch }) { playback.playLive(ch, shown) }
+                Gap(4.dp)
+                BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = Gutter)) {
+                    val area = maxWidth - NameWidth - CellGap
+                    val at: (Long) -> Dp = { t -> area * ((t - start).toFloat() / window).coerceIn(0f, 1f) }
+                    Column(Modifier.fillMaxSize()) {
+                        GuideRuler(start, window, area, now, shifted = shift != 0L, hours = hours,
+                            onEarlier = { if (shift > -24 * 2 * HALF_HOUR) shift -= 2 * HALF_HOUR },
+                            onLater = { if (shift < 48 * 2 * HALF_HOUR) shift += 2 * HALF_HOUR },
+                            onNow = { shift = 0L },
+                            onZoom = { hours = when (hours) { 2 -> 4; 4 -> 6; else -> 2 } },
+                            filters = {
+                                val on = listOf(picture.isNotEmpty(), language.isNotEmpty(), withGuide, az).count { it }
+                                GuideButton(if (on > 0) "Filters  ·  $on" else "Filters", { filtering = true }, bright = on > 0)
+                            })
+                        Gap(6.dp)
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(shown, key = { it.id }) { ch ->
+                                    GuideRow(api, ch, guide[ch.id], start, window, now, area, onFocus = { spot = ch }, onLongClick = { options = ch }) { playback.playLive(ch, shown) }
+                                }
+                                if (shown.isEmpty()) item(key = "none") {
+                                    Text(if (group == "recent") "Channels you watch show up here." else "No channels here.", fontSize = 13.sp, color = Dim,
+                                        modifier = Modifier.padding(top = 16.dp))
+                                }
+                            }
                         }
                     }
+                    // The time now, down the whole guide (while it's in view).
+                    if (now in start..(start + window)) {
+                        // (below the controls, from the times down)
+                        Box(Modifier.padding(top = 36.dp).offset(x = NameWidth + CellGap + at(now)).width(2.dp).fillMaxHeight().background(Color(0xCCFFFFFF)))
+                    }
                 }
             }
-            // The time now, down the whole guide (while it's in view).
-            if (now in start..(start + window)) {
-                // (below the controls, from the times down)
-                Box(Modifier.padding(top = 36.dp).offset(x = NameWidth + CellGap + at(now)).width(2.dp).fillMaxHeight().background(Color(0xCCFFFFFF)))
-            }
         }
+    }
+    // A soft light in the highlighted channel's topic colour over the top
+    // left of the page, easing from one colour to the next as the highlight
+    // moves (over everything, faintly, so nothing cuts it off).
+    val glowAt = spot ?: shown.firstOrNull()
+    val glow by androidx.compose.animation.animateColorAsState(
+        if (glowAt == null || glowAt.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(glowAt.topic), 0.65f, 0.5f, alpha = 0.16f), tween(600), label = "live-glow")
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glow, Color.Transparent),
+        center = androidx.compose.ui.geometry.Offset(420f, 120f), radius = 1000f)))
+    if (filtering) {
+        GuideFilters(
+            picture = picture, onPicture = { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } },
+            language = language, onLanguage = if (languages.size > 1) ({ language = (listOf("") + languages).let { all -> all[(all.indexOf(language) + 1) % all.size] } }) else null,
+            withGuide = withGuide, onWithGuide = { withGuide = !withGuide },
+            az = az, onAz = { az = !az },
+            onWeb = { filtering = false; openWeb("/watch/live") },
+            onClose = { filtering = false },
+        )
     }
     options?.let { ch ->
         val inFavorites = group == "★" && find.isEmpty()
@@ -549,11 +565,12 @@ private fun dayName(at: Long, now: Long): String {
     }
 }
 
-// A channel's row: its name, then its shows along the two hours. The whole
-// row takes the highlight (the name turns into a white pill, the show on
-// now lights up); select plays the channel.
+// A channel's row: its logo and name, then its shows along the hours. The
+// whole row takes the highlight as one: the name turns into a white pill
+// and the show on now brightens (no second outline). A thin edge in the
+// channel's topic colour says where it lives, as UHF's guide does.
 @Composable
-private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: Long, now: Long, area: Dp, onFocus: () -> Unit, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
+private fun GuideRow(api: CueApi, ch: Channel, shows: List<GuideShow>?, start: Long, window: Long, now: Long, area: Dp, onFocus: () -> Unit, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     val end = start + window
@@ -567,6 +584,7 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: 
     // screen reader (or the nightly walk, which reads the screen the same
     // way) hears the new shows, not the ones from the channel list.
     val spoken = (if (ch.num > 0) "${ch.num} " else "") + ch.name + ": " + list.joinToString(", then ") { it.title }
+    val edge = remember(ch.topic) { if (ch.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(ch.topic), 0.6f, 0.55f) }
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -582,10 +600,13 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: 
                 Modifier.width(NameWidth).fillMaxHeight().clip(shape).background(if (focused) Color.White else Color(0x1AFFFFFF)),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(edge))
+                Row(Modifier.padding(start = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (ch.num > 0) {
-                        Text("${ch.num}", fontSize = 11.sp, color = if (focused) Color(0x990B0C0F) else Dim, modifier = Modifier.width(30.dp))
+                        Text("${ch.num}", fontSize = 11.sp, color = if (focused) Color(0x990B0C0F) else Dim, maxLines = 1, modifier = Modifier.width(26.dp))
                     }
+                    ChannelLogo(api, ch, Modifier.size(38.dp, 26.dp))
+                    HGap(8.dp)
                     Text(ch.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Color(0xFF0B0C0F) else Color.White,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (ch.favorite) Text("★", fontSize = 11.sp, color = Color(0xFFF5C518))
@@ -602,18 +623,113 @@ private fun GuideRow(ch: Channel, shows: List<GuideShow>?, start: Long, window: 
                     val cell = RoundedCornerShape(6.dp)
                     Box(
                         Modifier.offset(x = x).width(w).fillMaxHeight().clip(cell)
-                            .background(if (focused && on) Color(0x47FFFFFF) else if (on) Color(0x1FFFFFFF) else Color(0x0DFFFFFF))
-                            .border(BorderStroke(if (focused && on) 1.5.dp else 1.dp, if (focused && on) Color.White else Color(0x24FFFFFF)), cell),
+                            .background(if (focused && on) Color(0x40FFFFFF) else if (focused) Color(0x1AFFFFFF) else if (on) Color(0x1FFFFFFF) else Color(0x0DFFFFFF))
+                            .border(BorderStroke(1.dp, Color(0x24FFFFFF)), cell),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (w > 28.dp) {
                             Text(s.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (on) Color.White else Color(0xB3FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (on || focused) Color.White else Color(0xB3FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp))
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+// The lists down the left of Live TV: Favorites, Recent, the topics...
+data class GuideList(val key: String, val name: String, val count: Int?, val selected: Boolean, val hue: Float?, val pick: () -> Unit)
+
+private val ListsWidth = 168.dp
+
+// Each list a line, with a dot in its colour and how many channels it
+// holds; the one picked has a bar in the profile's colour, the one the
+// highlight is on turns white. Coming back from the guide lands on the
+// one picked.
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun LiveLists(lists: List<GuideList>) {
+    val line = tint()
+    val picked = remember { androidx.compose.ui.focus.FocusRequester() }
+    val pickedKey = lists.firstOrNull { it.selected }?.key
+    run {
+        LazyColumn(
+            Modifier.width(ListsWidth + 24.dp).fillMaxHeight()
+                .focusProperties { enter = { if (pickedKey != null) picked else androidx.compose.ui.focus.FocusRequester.Default } },
+            contentPadding = PaddingValues(start = 24.dp, top = 2.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(lists, key = { it.key }) { li ->
+                var focused by remember { mutableStateOf(false) }
+                Card(
+                    onClick = li.pick,
+                    modifier = Modifier.width(ListsWidth).height(38.dp)
+                        .then(if (li.key == pickedKey) Modifier.focusRequester(picked) else Modifier)
+                        .onFocusChanged { focused = it.isFocused },
+                    shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
+                    scale = CardDefaults.scale(focusedScale = 1f),
+                    colors = CardDefaults.colors(
+                        containerColor = if (li.selected) Color(0x1AFFFFFF) else Color.Transparent,
+                        focusedContainerColor = Color.White,
+                    ),
+                    border = CardDefaults.border(border = Border.None, focusedBorder = Border.None),
+                ) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (li.selected && !focused) {
+                            Box(Modifier.offset(x = (-9).dp).width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(line))
+                        }
+                        li.hue?.let { h ->
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color.hsl(h, 0.6f, 0.55f)))
+                            HGap(10.dp)
+                        }
+                        Text(li.name, fontSize = 14.sp, fontWeight = if (li.selected || focused) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (focused) Color(0xFF0B0C0F) else if (li.selected) Color.White else Color(0xC2FFFFFF),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        li.count?.let { n ->
+                            Text("$n", fontSize = 12.sp, color = if (focused) Color(0x990B0C0F) else Dim, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            item(key = "hint") {
+                Text("Hold OK on a channel for its options", fontSize = 11.sp, lineHeight = 15.sp, color = Dim,
+                    modifier = Modifier.width(ListsWidth).padding(start = 12.dp, top = 14.dp))
+            }
+        }
+    }
+}
+
+// A topic's colour, the same every time (and on every TV) for its key.
+private val TopicHues = floatArrayOf(174f, 205f, 262f, 330f, 14f, 38f, 140f, 190f, 290f, 100f)
+fun topicHue(key: String): Float = TopicHues[Math.floorMod(key.fold(7) { h, c -> h * 31 + c.code }, TopicHues.size)]
+
+// The guide's filters, in a panel on the right (they used to sit as a row
+// of buttons over the guide): the picture, the language, only channels
+// with a guide, the order; and the full guide on the web.
+@Composable
+private fun GuideFilters(picture: String, onPicture: () -> Unit, language: String, onLanguage: (() -> Unit)?, withGuide: Boolean, onWithGuide: () -> Unit,
+                         az: Boolean, onAz: () -> Unit, onWeb: () -> Unit, onClose: () -> Unit) {
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
+        Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).background(Color(0xF2141416))
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Filters", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("OK changes each one", fontSize = 12.sp, color = Dim)
+            Gap(10.dp)
+            OptionButton("Picture: " + (if (picture.isEmpty()) "any" else "$picture only"), Modifier.focusRequester(first), onPicture)
+            if (onLanguage != null) OptionButton("Language: " + language.ifEmpty { "any" }, onClick = onLanguage)
+            OptionButton(if (withGuide) "Only channels with a guide" else "All channels, guide or not", onClick = onWithGuide)
+            OptionButton(if (az) "Order: A to Z" else "Order: usual", onClick = onAz)
+            Gap(10.dp)
+            OptionButton("Full guide on the web", onClick = onWeb)
+            OptionButton("Done", onClick = onClose)
         }
     }
 }

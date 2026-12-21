@@ -197,6 +197,19 @@ class ScreensTest {
         see("1 News 24: Evening Report, then Late Night Live")
     }
 
+    // Home's quick tiles, each page in its own colour.
+    @Test
+    fun homeTiles() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        see("Browse movies")
+        compose.mainClock.advanceTimeBy(800)
+        compose.onRoot().captureRoboImage("build/screens/home-tiles.png")
+    }
+
     @Test
     fun screens() {
         compose.mainClock.autoAdvance = false
@@ -218,6 +231,8 @@ class ScreensTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         see("Bills")
         press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        shot("live-tv-lists")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT) // from the lists into the guide
         shot("live-tv-channels")
         press(KeyEvent.KEYCODE_BACK)
         press(KeyEvent.KEYCODE_DPAD_UP, 4)

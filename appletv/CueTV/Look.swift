@@ -36,6 +36,7 @@ struct PillStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let primary: Bool
         @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
         @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
@@ -48,7 +49,7 @@ struct PillStyle: ButtonStyle {
                 .background(Capsule().fill(focused ? Color.white : Color.white.opacity(primary ? 0.25 : 0.14)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0 : 0.12), lineWidth: 2))
                 .scaleEffect(still ? 1 : (configuration.isPressed ? 0.98 : (focused ? 1.05 : 1)))
-                .opacity(still && configuration.isPressed ? 0.8 : 1)
+                .opacity(!enabled ? 0.45 : (still && configuration.isPressed ? 0.8 : 1))
                 .animation(still ? nil : Look.settle, value: focused)
         }
     }

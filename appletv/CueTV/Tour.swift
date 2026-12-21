@@ -94,10 +94,12 @@ struct TourView: View {
                     Button(at > 0 ? "Back" : "Skip") {
                         if at > 0 { move(-1) } else { finish() }
                     }
+                    .buttonStyle(PillStyle())
                     .focused($focus, equals: .back)
                     Button(at == slides.count - 1 ? "Start watching" : at == 0 ? "Show me" : "Next") {
                         if at == slides.count - 1 { finish() } else { move(1) }
                     }
+                    .buttonStyle(PillStyle(primary: true))
                     .focused($focus, equals: .next)
                 }
                 .padding(.top, 34)

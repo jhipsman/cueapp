@@ -108,7 +108,10 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   if (!title) return <div className="wx-hero wx-skeleton" style={{ borderRadius: 0 }} />
 
   const resuming = (title.resumePosition ?? 0) > 30
-  const startedShow = kind === 'tv' && (title.resumeSeason !== title.seasons?.[0]?.number || title.resumeEpisode !== 1 || resuming)
+  // Only a show with an episode to carry on from names it: with none known
+  // (never started), the button says Play, not "Play S0:E0".
+  const startedShow = kind === 'tv' && title.resumeEpisode != null && title.resumeSeason != null &&
+    (title.resumeSeason !== title.seasons?.[0]?.number || title.resumeEpisode !== 1 || resuming)
   const playLabel = resuming ? 'Resume' : startedShow ? `Play ${epCode(title.resumeSeason, title.resumeEpisode)}` : 'Play'
 
   return (
