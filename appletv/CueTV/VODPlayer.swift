@@ -20,6 +20,10 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     let nativeControls = UserDefaults.standard.bool(forKey: "nativePlayer")
     let autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
     @Published private(set) var speed: Float = 1
+    // Subtitle timing for the video playing (seconds, later is positive).
+    @Published private(set) var subtitleDelay = 0.0
+    let subtitleShifter = SubtitleShifter()
+    private var subtitleDelayKey = ""
     private var seekGeneration = 0
     private var restartPending = false
     private var convertedSource = false
@@ -178,10 +182,16 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             }
             let item = AVPlayerItem(asset: SystemPlayer.asset(url, cue: cue))
             item.externalMetadata = metadata()
+            item.textStyleRules = SubtitleLook.rules()
             let p = AVPlayer(playerItem: item)
             convertedSource = converted
             p.defaultRate = speed
             player = p
+            // Timing stays while the same version plays again (after Retry or
+            // coming back to the app) and starts in sync for anything else.
+            let key = "\(request.kind)-\(request.tmdbId)-\(request.season)-\(request.episode)-\(option)"
+            if key != subtitleDelayKey { subtitleDelayKey = key; subtitleDelay = 0 }
+            subtitleShifter.attach(p, item: item, delay: subtitleDelay)
             lastSave = start
             monitor.start(p, item: item, live: false, converted: converted) { [weak self] in
                 self?.recover("This version stopped playing.")
@@ -299,6 +309,23 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             subtitleLookup?.cancel()
         }
         item.select(option, in: group)
+    }
+
+    func nudgeSubtitles(later: Bool) {
+        guard let player, let item = player.currentItem else { return }
+        subtitleDelay = SubtitleLook.nudge(subtitleDelay, later: later)
+        subtitleShifter.attach(player, item: item, delay: subtitleDelay)
+    }
+
+    func resetSubtitleTiming() {
+        guard let player, let item = player.currentItem else { return }
+        subtitleDelay = 0
+        subtitleShifter.attach(player, item: item, delay: 0)
+    }
+
+    func restyleSubtitles() {
+        player?.currentItem?.textStyleRules = SubtitleLook.rules()
+        objectWillChange.send()
     }
 
     func jump(to time: Double) {
@@ -537,6 +564,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
 
     private func releasePlayer() {
         monitor.stop()
+        subtitleShifter.detach()
         skipLookup?.cancel()
         skipLookup = nil
         skipRequests = SkipLookup()
@@ -645,6 +673,9 @@ struct VODPlayerScreen: View {
                     Text(playback.request.title).font(.title3.bold())
                     Text(playback.status).foregroundStyle(.secondary)
                 }
+            }
+            if playback.player != nil && playback.problem.isEmpty {
+                ShiftedSubtitles(shifter: playback.subtitleShifter)
             }
             PinnedScoreView(playing: true, visible: panel == nil)
         }
