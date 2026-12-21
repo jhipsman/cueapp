@@ -290,7 +290,13 @@ final class Cue: ObservableObject {
         return try await HomeStream.read(bytes.lines, streaming: streaming, preview: preview)
     }
 
-    func search(_ q: String) async throws -> [WatchCard] { try await get("/api/watch/search?q=\(query(q))") }
+    // What a search finds, as rows ("Titles", "More like …", a person's
+    // films); with nothing typed, the row Search opens on (titles picked
+    // for the profile).
+    func searchRows(_ q: String) async throws -> SearchAnswer { try await get("/api/watch/search?q=\(query(q))&v=2") }
+
+    // A genre's most popular films or shows (TMDB's genre id).
+    func genre(_ kind: String, _ id: Int) async throws -> [WatchCard] { try await get("/api/watch/genre?kind=\(kind)&genre=\(id)") }
 
     func title(_ kind: String, _ id: Int) async throws -> WatchTitle { try await get("/api/watch/\(kind)/\(id)") }
 

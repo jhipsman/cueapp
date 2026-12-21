@@ -461,19 +461,59 @@ struct MetaLine: View {
     }
 }
 
-// Search: Apple's own search keyboard, posters as you type.
+// Search: Apple's own search keyboard, and posters as you type: the best
+// matches, then more like the best one. Before anything's typed, titles
+// picked for the profile and every genre as a coloured tile (as on the
+// phone and the Fire TV).
+struct SearchGenre: Hashable {
+    let name: String
+    let movie: Int?
+    let tv: Int?
+    let from: UInt32
+    let to: UInt32
+
+    static let all: [SearchGenre] = [
+        .init(name: "Action", movie: 28, tv: 10759, from: 0xFF512F, to: 0xDD2476),
+        .init(name: "Comedy", movie: 35, tv: 35, from: 0xF7B733, to: 0xFC4A1A),
+        .init(name: "Drama", movie: 18, tv: 18, from: 0x614385, to: 0x516395),
+        .init(name: "Sci-Fi", movie: 878, tv: 10765, from: 0x00C6FF, to: 0x0072FF),
+        .init(name: "Documentary", movie: 99, tv: 99, from: 0x11998E, to: 0x38EF7D),
+        .init(name: "Family", movie: 10751, tv: 10751, from: 0x56AB2F, to: 0xA8E063),
+        .init(name: "Animation", movie: 16, tv: 16, from: 0xEE9CA7, to: 0xC471ED),
+        .init(name: "Crime", movie: 80, tv: 80, from: 0x434343, to: 0x8E0E00),
+        .init(name: "Mystery", movie: 9648, tv: 9648, from: 0x141E30, to: 0x4B6CB7),
+        .init(name: "Thriller", movie: 53, tv: nil, from: 0x232526, to: 0xB31217),
+        .init(name: "Romance", movie: 10749, tv: nil, from: 0xFF758C, to: 0xFF7EB3),
+        .init(name: "Reality", movie: nil, tv: 10764, from: 0xF857A6, to: 0xFF5858),
+        .init(name: "Kids", movie: 10751, tv: 10762, from: 0x36D1DC, to: 0x5B86E5),
+        .init(name: "Fantasy", movie: 14, tv: 10765, from: 0x8E2DE2, to: 0x4A00E0),
+        .init(name: "History & War", movie: 10752, tv: 10768, from: 0x7F5A3C, to: 0xC0874F),
+        .init(name: "Western", movie: 37, tv: 37, from: 0xC79081, to: 0xDFA579),
+    ]
+
+    var colours: [Color] { [Self.colour(from), Self.colour(to)] }
+    private static func colour(_ hex: UInt32) -> Color {
+        Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
 @MainActor
 struct SearchView: View {
     @EnvironmentObject var cue: Cue
     @Environment(\.pageReady) private var pageReady
     @State private var query = ""
-    @State private var results: [WatchCard] = []
+    @State private var rows: [WatchRow] = []
+    @State private var didYouMean: String?
     @State private var loadedTerm: String?
     @State private var waiting = false
     @State private var issue = ""
     @State private var retry = 0
+    @State private var picks: WatchRow?
+    @State private var genre: SearchGenre?
+    @State private var genreItems: [WatchCard]?
     @Environment(\.pageEntry) private var entry
     @FocusState private var askFocused: Bool
+    @FocusState private var focusedGenre: String?
     @State private var handledEntry: UUID?
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -504,36 +544,71 @@ struct SearchView: View {
                 askFocused = true
             }
             ScrollView {
-                if !issue.isEmpty {
+                if term.count < 2 {
+                    if let genre {
+                        genrePage(genre)
+                    } else {
+                        start
+                    }
+                } else if !issue.isEmpty {
                     Text(issue).foregroundStyle(Look.dim)
                     Button("Try Again") { retry += 1 }.buttonStyle(PillStyle())
                 } else if waiting {
                     LoadingMark(size: 48).padding(40)
-                } else if term.count >= 2 && results.isEmpty {
+                } else if rows.isEmpty {
                     Text("No matches for “\(term)”").foregroundStyle(Look.dim).padding(40)
+                } else {
+                    found
                 }
-                PosterGrid(items: results)
             }
         }
         .navigationDestination(for: AskRoute.self) { _ in AskView() }
         .onAppear { pageReady() }
+        // Back from a genre: the tiles, with the highlight on its tile.
+        .onExitCommand(perform: backToGenres)
         .onChange(of: askFocused) { _, active in
             if active { CueTrace.note(.askFocus) }
+        }
+        .task {
+            // Quietly nothing when the server is older than this.
+            if picks == nil, let answer = try? await cue.searchRows("") {
+                picks = answer.sections.first { !$0.items.isEmpty }
+            }
+        }
+        .task(id: genre) {
+            guard let g = genre else { return }
+            genreItems = nil
+            async let films = genreCards("movie", g.movie)
+            async let shows = genreCards("tv", g.tv)
+            let (f, s) = await (films, shows)
+            guard !Task.isCancelled, genre == g else { return }
+            // Films and shows taking turns, most popular first.
+            var mixed: [WatchCard] = []
+            var seen = Set<String>()
+            for i in 0..<max(f.count, s.count) {
+                var pair: [WatchCard] = []
+                if i < f.count { pair.append(f[i]) }
+                if i < s.count { pair.append(s[i]) }
+                for c in pair where seen.insert(c.id).inserted { mixed.append(c) }
+            }
+            genreItems = mixed
         }
         .task(id: "\(retry):\(term)") {
             let q = term
             // Returning from a title must leave the focused result in place.
             guard loadedTerm != q else { return }
             loadedTerm = nil
-            results = []
+            rows = []
+            didYouMean = nil
             issue = ""
             waiting = q.count >= 2
             guard waiting else { return }
             do {
                 try await Task.sleep(for: .milliseconds(250))
-                let matches = try await cue.search(q)
+                let answer = try await cue.searchRows(q)
                 guard !Task.isCancelled, q == term else { return }
-                results = matches
+                rows = answer.sections.filter { !$0.items.isEmpty }
+                didYouMean = answer.didYouMean
                 loadedTerm = q
             } catch {
                 guard !Task.isCancelled, q == term else { return }
@@ -541,6 +616,110 @@ struct SearchView: View {
             }
             waiting = false
         }
+    }
+
+    private var backToGenres: (() -> Void)? {
+        guard let name = genre?.name, term.count < 2 else { return nil }
+        return {
+            genre = nil
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                focusedGenre = name
+            }
+        }
+    }
+
+    private func genreCards(_ kind: String, _ id: Int?) async -> [WatchCard] {
+        guard let id else { return [] }
+        return (try? await cue.genre(kind, id)) ?? []
+    }
+
+    // Nothing typed: the profile's picks, then the genres.
+    private var start: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let picks {
+                CardRow(title: picks.title, items: picks.items)
+            }
+            Text("Browse by Genre")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.95))
+                .padding(.leading, Look.gutter + 4)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 40), count: 4), alignment: .leading, spacing: 40) {
+                ForEach(SearchGenre.all, id: \.name) { g in
+                    Button { genre = g } label: { GenreTile(genre: g) }
+                        .buttonStyle(LiftStyle(scale: 1.06))
+                        .focused($focusedGenre, equals: g.name)
+                        .accessibilityIdentifier("search.genre.\(g.name)")
+                }
+            }
+            .padding(.horizontal, Look.gutter)
+            .padding(.top, 20)
+            .padding(.bottom, 60)
+            .focusSection()
+        }
+    }
+
+    private func genrePage(_ g: SearchGenre) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 18) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: g.colours, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 26, height: 26)
+                Text(g.name).font(.system(size: 40, weight: .bold))
+                    .accessibilityIdentifier("search.genre.heading")
+            }
+            .padding(.leading, Look.gutter + 4)
+            if let genreItems {
+                PosterGrid(items: genreItems)
+            } else {
+                LoadingMark(size: 48).padding(40)
+            }
+        }
+    }
+
+    // What a search found: one kind of answer as a grid, several as rows.
+    @ViewBuilder private var found: some View {
+        if let didYouMean {
+            Text("Showing results for “\(didYouMean)”")
+                .font(.system(size: 26, weight: .semibold)).foregroundStyle(Look.dim)
+                .padding(.leading, Look.gutter + 4)
+        }
+        if rows.count == 1 {
+            PosterGrid(items: rows[0].items)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows) { row in
+                    CardRow(title: row.title, items: row.items)
+                }
+            }
+        }
+    }
+}
+
+// A genre's tile: its name on its colours, with a soft circle in the
+// corner (as on the phone).
+private struct GenreTile: View {
+    let genre: SearchGenre
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: genre.colours, startPoint: .topLeading, endPoint: .bottomTrailing)
+            GeometryReader { geo in
+                Circle().fill(.white.opacity(0.14))
+                    .frame(width: geo.size.width * 0.6, height: geo.size.width * 0.6)
+                    .offset(x: geo.size.width * 0.58, y: -geo.size.width * 0.22)
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.28)], startPoint: .center, endPoint: .bottom)
+            Text(genre.name)
+                .font(.system(size: 30, weight: .heavy))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
+                .lineLimit(1)
+                .padding(.horizontal, 22).padding(.bottom, 16)
+        }
+        .frame(height: 150)
+        .frame(maxWidth: .infinity)
+        .clipped()
     }
 }
 

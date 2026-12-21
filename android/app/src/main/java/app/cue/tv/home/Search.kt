@@ -51,20 +51,26 @@ import kotlinx.coroutines.delay
 
 // Search: the field and the ways in down the left (the TV's keyboard, Speak
 // where the TV lets apps listen, a phone through the QR code, recent
-// searches), and the posters on the right: what's popular until something's
-// typed, then what matches, as you go.
+// searches), and the posters on the right: until something's typed, titles
+// picked for the profile and the genres as coloured tiles (as on the
+// phone); then what matches, as you go, with more like the best match.
 //
 // A Fire TV keeps its remote's microphone for Alexa, so the phone is how Cue
 // hears you there: scan the code, then type or say it on the phone, and the
 // words show up here (the server passes them along, /api/watch/remote).
 
-// Genres to browse before anything's typed: TMDB's ids for films and shows.
-private data class Genre(val name: String, val movie: Int?, val tv: Int?)
+// Genres to browse before anything's typed: TMDB's ids for films and
+// shows, and each tile's colours (as on the phone and the web).
+private data class Genre(val name: String, val movie: Int?, val tv: Int?, val from: Long, val to: Long)
 private val GENRES = listOf(
-    Genre("Action", 28, 10759), Genre("Comedy", 35, 35), Genre("Drama", 18, 18), Genre("Sci-Fi", 878, 10765),
-    Genre("Family", 10751, 10751), Genre("Animation", 16, 16), Genre("Crime", 80, 80), Genre("Mystery", 9648, 9648),
-    Genre("Thriller", 53, null), Genre("Romance", 10749, null), Genre("Documentary", 99, 99), Genre("Reality", null, 10764),
-    Genre("Kids", 10751, 10762), Genre("Fantasy", 14, 10765), Genre("Western", 37, 37),
+    Genre("Action", 28, 10759, 0xFFFF512F, 0xFFDD2476), Genre("Comedy", 35, 35, 0xFFF7B733, 0xFFFC4A1A),
+    Genre("Drama", 18, 18, 0xFF614385, 0xFF516395), Genre("Sci-Fi", 878, 10765, 0xFF00C6FF, 0xFF0072FF),
+    Genre("Documentary", 99, 99, 0xFF11998E, 0xFF38EF7D), Genre("Family", 10751, 10751, 0xFF56AB2F, 0xFFA8E063),
+    Genre("Animation", 16, 16, 0xFFEE9CA7, 0xFFC471ED), Genre("Crime", 80, 80, 0xFF434343, 0xFF8E0E00),
+    Genre("Mystery", 9648, 9648, 0xFF141E30, 0xFF4B6CB7), Genre("Thriller", 53, null, 0xFF232526, 0xFFB31217),
+    Genre("Romance", 10749, null, 0xFFFF758C, 0xFFFF7EB3), Genre("Reality", null, 10764, 0xFFF857A6, 0xFFFF5858),
+    Genre("Kids", 10751, 10762, 0xFF36D1DC, 0xFF5B86E5), Genre("Fantasy", 14, 10765, 0xFF8E2DE2, 0xFF4A00E0),
+    Genre("History & War", 10752, 10768, 0xFF7F5A3C, 0xFFC0874F), Genre("Western", 37, 37, 0xFFC79081, 0xFFDFA579),
 )
 
 private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789" // no 0/O, 1/I/L
@@ -130,15 +136,25 @@ fun SearchScreen(api: CueApi, memory: FocusMemory, listen: Boolean = false, list
         }
     }
 
-    // What's popular, until something's typed.
-    var popular by remember { mutableStateOf<List<Tile>>(emptyList()) }
+    // Until something's typed: titles picked for this profile (what's like
+    // the ones it watched, then what's popular), as the streaming apps open
+    // their search.
+    var picks by remember { mutableStateOf<Shelf?>(null) }
     LaunchedEffect(Unit) {
-        popular = runCatching {
-            api.home().rows.filter { it.key.startsWith("trending") }.flatMap { it.items }.distinctBy { it.key }.take(24)
-        }.getOrDefault(emptyList())
+        picks = runCatching { api.searchRows("").rows.firstOrNull() }.getOrNull()
     }
-    // A genre picked from the tabs: its films and shows, mixed.
+    // A genre picked from the tiles: its films and shows, mixed.
     var genre by remember { mutableStateOf<Genre?>(null) }
+    // Back from a genre: the tiles again, with the highlight on its tile.
+    val genreTiles = remember { GENRES.associateWith { androidx.compose.ui.focus.FocusRequester() } }
+    var lastGenre by remember { mutableStateOf<Genre?>(null) }
+    androidx.activity.compose.BackHandler(enabled = genre != null && query.trim().length < 2) { lastGenre = genre; genre = null }
+    LaunchedEffect(lastGenre, genre) {
+        val g = lastGenre ?: return@LaunchedEffect
+        if (genre != null) return@LaunchedEffect
+        delay(80)
+        runCatching { genreTiles[g]?.requestFocus() }
+    }
     var genreItems by remember { mutableStateOf<List<Tile>>(emptyList()) }
     LaunchedEffect(genre) {
         val g = genre ?: return@LaunchedEffect
@@ -210,46 +226,113 @@ fun SearchScreen(api: CueApi, memory: FocusMemory, listen: Boolean = false, list
             val shown = results
             val q = query.trim()
             val g = genre
+            if (shown == null && g == null) {
+                // Nothing typed: picks for this profile, then the genres.
+                PicksAndGenres(picks, memory, genreTiles, open) { genre = it }
+                return@Column
+            }
             val heading = when {
                 shown == null && g != null -> g.name
-                shown == null -> "Popular right now"
-                shown.isEmpty() -> "Nothing matches “$q”"
+                shown.isNullOrEmpty() -> "Nothing matches “$q”"
                 answer?.didYouMean != null -> "Showing results for “${answer?.didYouMean}”"
                 else -> "Results for “$q”"
             }
-            Text(heading, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(start = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (shown == null && g != null) {
+                    // The genre's colours, small, beside its name.
+                    Box(Modifier.padding(start = 4.dp, end = 10.dp).size(14.dp).clip(RoundedCornerShape(4.dp))
+                        .background(Brush.linearGradient(listOf(Color(g.from), Color(g.to)))))
+                }
+                Text(heading, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(start = 4.dp))
+            }
             if (shown != null && shown.isEmpty()) {
                 Text("Try fewer words, or another spelling.", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
             }
-            if (shown == null) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = PaddingValues(start = 4.dp, end = Gutter, top = 10.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item { ChoiceTab("Popular", selected = g == null) { genre = null } }
-                    items(GENRES.size) { i -> ChoiceTab(GENRES[i].name, selected = g == GENRES[i]) { genre = GENRES[i] } }
-                }
+            if (shown == null && g != null) {
+                Text("Back for every genre", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             }
             val rows = answer?.rows.orEmpty()
             if (rows.size > 1) {
                 // More than one kind of answer: a row each, under its heading.
                 androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // (Rows keep the screen's margin; here that's the column's edge.)
-                    items(rows.size, key = { rows[it].key }) { i ->
-                        Box(Modifier.layout { m, c ->
-                            // Wider by the margin, and moved left by it: lined up with the
-                            // heading, and still running off the screen's right edge.
-                            val extra = (Gutter - 4.dp).roundToPx()
-                            val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
-                            layout(c.maxWidth, p.height) { p.place(-extra, 0) }
-                        }) { CardRow(rows[i], memory, onClick = open) }
-                    }
+                    items(rows.size, key = { rows[it].key }) { i -> EdgeRow { CardRow(rows[i], memory, onClick = open) } }
                 }
             } else {
-                PosterGrid(shown ?: if (g != null) genreItems else popular, memory,
-                    if (shown != null) "search" else g?.let { "genre-${it.name}" } ?: "popular", open, sidePadding = 4.dp)
+                PosterGrid(shown ?: genreItems, memory,
+                    if (shown != null) "search" else "genre-${g?.name}", open, sidePadding = 4.dp)
             }
+        }
+    }
+}
+
+// A card row in the posters' column: wider by the screen's margin and
+// moved left by it, so it lines up with the headings and still runs off
+// the screen's right edge. (Rows keep the screen's margin; here that's the
+// column's edge.)
+@Composable
+private fun EdgeRow(content: @Composable () -> Unit) {
+    Box(Modifier.layout { m, c ->
+        val extra = (Gutter - 4.dp).roundToPx()
+        val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+        layout(c.maxWidth, p.height) { p.place(-extra, 0) }
+    }) { content() }
+}
+
+// Search before anything's typed: the profile's picks in a row, then every
+// genre as a coloured tile, three across, Documentary near the top.
+@Composable
+private fun PicksAndGenres(picks: Shelf?, memory: FocusMemory, tiles: Map<Genre, androidx.compose.ui.focus.FocusRequester>, open: (Tile) -> Unit, pick: (Genre) -> Unit) {
+    val rows = GENRES.chunked(3)
+    androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        // Always the first item, even before the picks arrive: a list keeps
+        // its place by the first item it shows, so picks arriving later
+        // would otherwise open the page scrolled past them.
+        item(key = "picks") {
+            if (picks != null && picks.items.isNotEmpty()) {
+                EdgeRow { CardRow(Shelf("search-recommended", picks.title, picks.items), memory, onClick = open) }
+            } else {
+                Spacer(Modifier.height(1.dp))
+            }
+        }
+        item(key = "genres-title") {
+            Text("Browse by genre", fontSize = 17.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF),
+                modifier = Modifier.padding(start = 4.dp, top = if (picks == null) 6.dp else 0.dp, bottom = 12.dp))
+        }
+        items(rows.size, key = { "genres-$it" }) { i ->
+            Row(Modifier.padding(start = 4.dp, end = Gutter, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                rows[i].forEach { g -> GenreTile(g, Modifier.weight(1f).focusRequester(tiles.getValue(g))) { pick(g) } }
+                repeat(3 - rows[i].size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+// One genre: its name on its colours, with a soft circle in the corner (as
+// on the phone). The one the remote is on gets a white ring and lifts.
+@Composable
+private fun GenreTile(g: Genre, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(CardCorner)
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier.height(72.dp),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = if (lightMode()) 1f else 1.05f),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, Color.White), shape = shape),
+        ),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(g.from), Color(g.to))))) {
+            Box(Modifier.align(Alignment.TopEnd).layout { m, c ->
+                val d = (c.maxWidth * 0.55f).toInt()
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(d, d))
+                layout(0, 0) { p.place(-d * 2 / 3, -d / 3) }
+            }.clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x24FFFFFF)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0x47000000))))
+            Text(g.name, fontFamily = Type.display(), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 9.dp))
         }
     }
 }

@@ -661,6 +661,7 @@ function watchDemo(p: string, u: URL): unknown {
     case p === '/api/watch/search':
       if (u.searchParams.get('v') === '2') {
         const q = u.searchParams.get('q') ?? ''
+        if (!q.trim()) return { query: '', sections: [{ key: 'recommended', title: 'Recommended for you', items: mixed(3, 12) }] }
         return { query: q, understood: `Titles like “${q}”`, sections: [{ key: 'titles', title: 'Titles', items: mixed(1, 8) }, { key: 'intent', title: 'You might like', items: mixed(6, 10) }] }
       }
       return mixed(1, 8)

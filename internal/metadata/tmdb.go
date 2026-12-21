@@ -207,6 +207,20 @@ func (c *Client) SearchMulti(ctx context.Context, query string) ([]MultiResult, 
 	return out, nil
 }
 
+// SearchShowsMulti searches shows alone, as MultiResults (MediaType "tv").
+func (c *Client) SearchShowsMulti(ctx context.Context, query string) ([]MultiResult, error) {
+	var page struct {
+		Results []MultiResult `json:"results"`
+	}
+	if err := c.get(ctx, "/search/tv", url.Values{"query": {query}, "include_adult": {"false"}}, &page); err != nil {
+		return nil, err
+	}
+	for i := range page.Results {
+		page.Results[i].MediaType = "tv"
+	}
+	return page.Results, nil
+}
+
 // GetMovie fetches full details for a single TMDB movie ID.
 func (c *Client) GetMovie(ctx context.Context, tmdbID int) (*Movie, error) {
 	var m Movie

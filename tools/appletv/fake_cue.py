@@ -360,6 +360,16 @@ class Handler(BaseHTTPRequestHandler):
             name = {"movie": "Top 10 movies", "tv": "Top 10 shows"}.get(kind, "Top 10 today")
             return self.send(200, {"title": name, "items": cards(10, 1, None if kind == "all" else kind),
                                    "services": [], "genres": [], "countries": {"US": "United States"}})
+        if p == "/api/watch/search":
+            term = q.get("q", [""])[0].strip()
+            if not term:
+                return self.send(200, {"query": "", "sections": [
+                    {"key": "recommended", "title": "Recommended for You", "items": cards(12, 3)}]})
+            return self.send(200, {"query": term, "sections": [
+                {"key": "titles", "title": "Titles", "items": cards(4, 7)},
+                {"key": "related", "title": f"More like {card(7)['title']}", "items": cards(8, 12)}]})
+        if p == "/api/watch/genre":
+            return self.send(200, cards(12, 2, q.get("kind", ["movie"])[0]))
         if p == "/api/watch/coming-soon":
             return self.send(200, coming())
         if p == "/api/watch/ask" and m == "GET":
