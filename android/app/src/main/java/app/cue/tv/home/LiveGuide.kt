@@ -86,9 +86,14 @@ private val CellGap = 4.dp
 private val RowHeight = 44.dp
 private val LiveRed = Color(0xFFE5484D)
 
-// The guide as read so far, for as long as the app runs.
+// The guide as read so far, for as long as the app runs. One state that
+// every Live TV page reads: a page made while another was still loading
+// sees the guide when it arrives (each used to keep its own copy, and a
+// second page could skip the load as already asked and stay empty).
 private object GuideKept {
-    var shows: Map<String, List<GuideShow>> = emptyMap()
+    val shows = mutableStateOf<Map<String, List<GuideShow>>>(emptyMap())
+    // Channels and hours read in already (only once read: a load cut off
+    // part way leaves them to be asked again).
     val asked = HashSet<String>()
 }
 
@@ -210,35 +215,28 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // TV shows it at once. Only channels and hours not asked for yet are
     // fetched (Live TV opening used to read every channel two or three
     // times as the list settled, redrawing every row each time).
-    val guideState = remember { mutableStateOf(GuideKept.shows) }
-    var guide by guideState
+    val guideState = GuideKept.shows
+    val guide by guideState
     val ids = remember(shown) { shown.map { it.id } }
     LaunchedEffect(ids, start, hours) {
         delay(120) // the list often changes twice as Live TV opens: ask once
-        val need = ids.filter { GuideKept.asked.add("$it@$start@$hours") }
+        val need = ids.filter { "$it@$start@$hours" !in GuideKept.asked }
         if (need.isEmpty()) return@LaunchedEffect
         // The rows on screen first, so the guide fills in at once; the rest
         // after. Each answer is read and merged off the main thread, which
         // used to stall the remote as Live TV opened.
-        // Channels asked for but not read in yet. If the list changes while
-        // this runs, this run is cancelled: those go back to "not asked", or
-        // the next run would skip them and their rows would stay empty.
-        val pending = need.toMutableSet()
-        try {
-            for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
-                val fetched = runCatching { api.guide(part, start, hours + 1) }.getOrNull()
-                if (fetched == null) continue // ask again next time
-                // Merged show by show, so moving the guide keeps what it had.
-                val had = guide
-                val merged = withContext(Dispatchers.Default) {
-                    had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
-                }
-                guide = merged
-                GuideKept.shows = merged
-                pending.removeAll(part.toSet())
+        for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
+            val fetched = try { api.guide(part, start, hours + 1) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                ?: continue // ask again next time
+            // Merged show by show, so moving the guide keeps what it had.
+            val merge = { had: Map<String, List<GuideShow>> ->
+                had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
             }
-        } finally {
-            pending.forEach { GuideKept.asked.remove("$it@$start@$hours") }
+            val had = GuideKept.shows.value
+            val merged = withContext(Dispatchers.Default) { merge(had) }
+            // Another page added to it meanwhile: merged again into that (rare).
+            GuideKept.shows.value = if (GuideKept.shows.value === had) merged else merge(GuideKept.shows.value)
+            part.forEach { GuideKept.asked.add("$it@$start@$hours") }
         }
     }
 
