@@ -429,7 +429,7 @@ fun StartingScreen(api: CueApi, s: Playback.Starting, note: String, back: () -> 
 // screen (a SurfaceView would cut a hole through the app instead), cropped
 // to fill its box whatever the video's shape.
 @Composable
-fun ClipLayer(api: CueApi, tile: Tile, modifier: Modifier = Modifier, sound: Boolean = false, onShown: (Boolean) -> Unit = {}) {
+fun ClipLayer(api: CueApi, tile: Tile, modifier: Modifier = Modifier, sound: Boolean = false, stop: Boolean = false, onShown: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     if (!trailersFit(ctx)) return
     val key = "${tile.kind}-${tile.tmdbId}-${tile.season ?: 0}-${tile.episode ?: 0}"
@@ -450,6 +450,11 @@ fun ClipLayer(api: CueApi, tile: Tile, modifier: Modifier = Modifier, sound: Boo
         ended = true
     }
     LaunchedEffect(shown) { onShown(shown) }
+    // Play was pressed: the clip lets go of the decoder and the connection
+    // straight away, instead of loading on until the player's screen opens.
+    LaunchedEffect(stop) {
+        if (stop) { shown = false; ended = true }
+    }
     val u = url ?: return
     if (ended) return
     val crop = remember(u) { VideoCrop() }

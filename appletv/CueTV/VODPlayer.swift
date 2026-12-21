@@ -51,6 +51,17 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private var ticker: Any?
     private var endObserver: NSObjectProtocol?
     @Published private(set) var skips: Skips?
+    // Marking the intro by hand (More › Mark the Intro), and a line to say
+    // how it went.
+    @Published var marking: IntroMarking?
+    @Published var markNote = ""
+    // The picture: Fit, Zoom or Stretch (kept for every video), or adjusted
+    // by hand for this title (kept per title); adjusting while the arrows
+    // size or move it.
+    @Published private(set) var fit = UserDefaults.standard.string(forKey: "pictureFit") ?? "fit"
+    @Published private(set) var adjust: PictureAdjust?
+    @Published var adjusting = false
+    @Published var adjustMoving = false
     private weak var controller: AVPlayerViewController?
     private var shownAction = ""
     // Fetch once per player item. Only native controls need a proposal.
@@ -64,6 +75,7 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         self.request = request
         presentationID = request.id
         super.init()
+        adjust = PictureAdjust(text: UserDefaults.standard.string(forKey: pictureKey))
     }
 
     func start(cue: Cue) {
@@ -127,6 +139,10 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         loading = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             if self.resumeAt == nil {
+                // The version is asked for while the resume point is looked
+                // up (the server keeps its answer), not after it.
+                let request = self.request, option = self.option
+                Task { _ = try? await cue.playAnswer(request, option: option) }
                 let start = await Playback.resume(self.request, cue: cue)
                 guard !Task.isCancelled else { return }
                 self.resumeAt = start
@@ -326,6 +342,139 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     func restyleSubtitles() {
         player?.currentItem?.textStyleRules = SubtitleLook.rules()
         objectWillChange.send()
+    }
+
+    // ---- Marking the intro and the credits by hand ----
+    // When Cue doesn't know a show's intro (or has it wrong): More › Mark
+    // the Intro, then Select where it starts and where it ends (left and
+    // right go back or ahead 10 seconds between). Every episode then gets
+    // Skip Intro there. Credits Start Here does the same for Up Next.
+
+    var canMark: Bool { request.tmdbId > 0 && (request.kind == "tv" || request.kind == "movie") }
+
+    func startMarking() {
+        markNote = ""
+        marking = .start
+    }
+
+    func cancelMarking() {
+        marking = nil
+        markNote = "Nothing marked."
+    }
+
+    func markHere() {
+        let at = position
+        switch marking {
+        case .start:
+            marking = .end(from: at)
+            markNote = ""
+        case .end(let from):
+            let length = at - from
+            if length < 0 {
+                markNote = "That's before the start. Press Select where the intro ends."
+                return
+            }
+            guard length >= 5, length <= 300, from < 1200 else {
+                markNote = "An intro is between 5 seconds and 5 minutes, in the first 20 minutes. Press Select where it starts."
+                marking = .start
+                return
+            }
+            marking = nil
+            var s = skips ?? Skips()
+            s.intro = Segment(start: from, end: at)
+            s.introMarked = true
+            skips = s
+            markNote = "Intro marked, \(PlayerTimeline.time(from)) to \(PlayerTimeline.time(at)). Every episode gets Skip Intro there."
+            post("/api/watch/skips/learn", ["kind": "tv", "tmdbId": request.tmdbId, "season": request.season,
+                                            "segment": "intro", "start": from, "end": at, "marked": true])
+        case nil:
+            break
+        }
+    }
+
+    // Credits Start Here: where the picture is now, for this show or film.
+    func markCreditsHere() -> String {
+        let at = position, total = duration
+        guard total > 0, at >= total / 2, total - at >= 5, total - at <= 900 else {
+            return "Go to where the credits start (in the last 15 minutes), then choose Credits Start Here."
+        }
+        var s = skips ?? Skips()
+        s.creditsStart = at
+        s.creditsFromEnd = nil
+        s.creditsMarked = true
+        skips = s
+        post("/api/watch/skips/learn", ["kind": request.kind, "tmdbId": request.tmdbId, "season": request.season,
+                                        "segment": "credits", "start": at, "duration": total, "marked": true])
+        return request.kind == "tv" ? "Credits marked. Up Next shows here in every episode." : "Credits marked."
+    }
+
+    func forgetMarked(_ segment: String) {
+        var s = skips ?? Skips()
+        if segment == "intro" {
+            s.intro = nil
+            s.introMarked = nil
+        } else {
+            s.creditsStart = nil
+            s.creditsFromEnd = nil
+            s.creditsMarked = nil
+        }
+        skips = s
+        post("/api/watch/skips/forget", ["kind": request.kind, "tmdbId": request.tmdbId, "segment": segment])
+    }
+
+    private func post(_ path: String, _ body: [String: Any]) {
+        guard let cue, belongsTo(cue) else { return }
+        Task {
+            let _: Empty? = try? await cue.send("POST", path, body: body)
+        }
+    }
+
+    // ---- The picture ----
+
+    private var pictureKey: String { "pictureAdjust.\(request.kind):\(request.tmdbId)" }
+
+    var videoGravity: AVLayerVideoGravity {
+        if adjust != nil { return .resize }
+        switch fit {
+        case "zoom": return .resizeAspectFill
+        case "stretch": return .resize
+        default: return .resizeAspect
+        }
+    }
+
+    func setFit(_ value: String) {
+        fit = value
+        UserDefaults.standard.set(value, forKey: "pictureFit")
+        adjust = nil
+        UserDefaults.standard.removeObject(forKey: pictureKey)
+    }
+
+    func startAdjusting() {
+        if adjust == nil {
+            let size = player?.currentItem?.presentationSize ?? .zero
+            let screen = UIScreen.main.bounds.size
+            adjust = PictureAdjust.fitted(video: size.height > 0 ? size.width / size.height : 0,
+                                          screen: screen.height > 0 ? screen.width / screen.height : 0, fit: fit)
+        }
+        adjustMoving = false
+        adjusting = true
+    }
+
+    func nudgePicture(_ direction: MoveCommandDirection) {
+        guard let a = adjust else { return }
+        switch direction {
+        case .left: adjust = a.nudge(dx: -1, dy: 0, moving: adjustMoving)
+        case .right: adjust = a.nudge(dx: 1, dy: 0, moving: adjustMoving)
+        case .up: adjust = a.nudge(dx: 0, dy: 1, moving: adjustMoving)
+        case .down: adjust = a.nudge(dx: 0, dy: -1, moving: adjustMoving)
+        @unknown default: break
+        }
+    }
+
+    func finishAdjusting() {
+        adjusting = false
+        if request.tmdbId > 0, let a = adjust { UserDefaults.standard.set(a.text, forKey: pictureKey) }
+        markNote = "Picture kept for this title."
     }
 
     func jump(to time: Double) {
@@ -654,9 +803,18 @@ struct VODPlayerScreen: View {
                     SystemPlayer(player: p) { vc in playback.configure(vc) }
                         .id(ObjectIdentifier(p)).ignoresSafeArea()
                 } else {
-                    SystemPlayer(player: p) { vc in
-                        vc.showsPlaybackControls = false
-                        vc.view.isUserInteractionEnabled = false
+                    // A picture adjusted by hand is laid out larger or smaller
+                    // than the screen, and moved, then cut at its edges.
+                    GeometryReader { screen in
+                        let a = playback.adjust ?? .whole
+                        SystemPlayer(player: p, gravity: playback.videoGravity) { vc in
+                            vc.showsPlaybackControls = false
+                            vc.view.isUserInteractionEnabled = false
+                        }
+                        .frame(width: screen.size.width * a.sx, height: screen.size.height * a.sy)
+                        .offset(x: screen.size.width * a.tx, y: screen.size.height * a.ty)
+                        .frame(width: screen.size.width, height: screen.size.height)
+                        .clipped()
                     }
                     .allowsHitTesting(false).ignoresSafeArea()
                     PlayerControls(playback: playback, player: p, panel: $panel) { dismiss() }

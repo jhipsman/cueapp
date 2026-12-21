@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -92,6 +93,12 @@ func (s *Server) handleWrongVersion(w http.ResponseWriter, r *http.Request) {
 	if err := s.WatchRepo.MarkWrong(req.Kind, req.TMDBID, req.Season, req.Episode, req.Release); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't save that.")
 		return
+	}
+	// An answer worked out ahead may be that version: worked out again.
+	if req.Kind == "movie" {
+		playCache.forgetAnswers(fmt.Sprintf("movie:%d", req.TMDBID))
+	} else {
+		playCache.forgetAnswers(fmt.Sprintf("ep:%d:%d:%d", req.TMDBID, req.Season, req.Episode))
 	}
 	want := previewWant{kind: req.Kind, tmdbID: req.TMDBID, season: req.Season, episode: req.Episode}
 	if req.Kind == "tv" && want.episode < 1 {

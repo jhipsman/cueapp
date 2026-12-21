@@ -1071,7 +1071,17 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
         Pill(if (resuming) "Resume" else "Play", primary = true, icon = app.cue.tv.R.drawable.ic_cue_play,
             // Left goes to the side menu (the TV's own search for what's to
             // the left misses it from here).
-            modifier = Modifier.focusRequester(memory.requester("featured/play")).onFocusChanged { if (it.isFocused) memory.key = "featured/play" }
+            modifier = Modifier.focusRequester(memory.requester("featured/play")).onFocusChanged {
+                if (!it.isFocused) return@onFocusChanged
+                memory.key = "featured/play"
+                // Resume highlighted: what it will start, made ready now.
+                when {
+                    t.kind == "movie" -> playback.lookAhead("movie", t.tmdbId, 0, 0)
+                    t.season != null && t.episode != null -> playback.lookAhead("tv", t.tmdbId, t.season, t.episode)
+                    info?.resumeEpisode != null -> playback.lookAhead("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1)
+                    info != null -> playback.lookAhead("tv", t.tmdbId, 1, 1)
+                }
+            }
                 .focusProperties { menu?.let { m -> left = m } }) {
             when {
                 t.kind == "movie" -> playback.playTitle("movie", t.tmdbId, 0, 0, info?.resumePosition)
@@ -1228,6 +1238,12 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
             title = t
             inList = t.inList
             if (card.kind == "tv") season = t.resumeSeason ?: t.seasons.firstOrNull { it.number > 0 }?.number ?: t.seasons.firstOrNull()?.number ?: 1
+            // What Play will start, found and opened on the server now (in
+            // Light mode too, where no preview asks for it), so it starts at once.
+            if (t.notOut == null) {
+                if (card.kind == "tv") playback.lookAhead("tv", card.tmdbId, t.resumeSeason ?: season.takeIf { it > 0 } ?: 1, t.resumeEpisode ?: 1)
+                else playback.lookAhead("movie", card.tmdbId, 0, 0)
+            }
         } catch (e: Exception) {
             problem = e.message ?: "Couldn't load this title."
         }
@@ -1272,7 +1288,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
         // will use (so Play then starts at once). The TV's own player draws it,
         // so it's smooth, and there's no YouTube page in the way.
         key(c.kind, c.tmdbId) {
-            ClipLayer(api, c.copy(season = t.resumeSeason, episode = t.resumeEpisode, progress = null), Modifier.fillMaxSize(), sound = true) { live = it }
+            ClipLayer(api, c.copy(season = t.resumeSeason, episode = t.resumeEpisode, progress = null), Modifier.fillMaxSize(), sound = true, stop = playback.opening) { live = it }
         }
         // The picture fills the screen; the words sit on its darker left.
         HeroPicture(c.backdrop, Modifier.fillMaxSize().graphicsLayer { alpha = still }.settleIn(settled = previewed))

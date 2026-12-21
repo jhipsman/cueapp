@@ -349,6 +349,15 @@ struct TitleView: View {
             thumb = t.thumb ?? ""
             reminding = t.reminding ?? false
             nextNotify = t.nextEpisode?.notify ?? false
+            if t.notOut == nil {
+                // What Play will start, made ready on the server now.
+                if kind == "tv" {
+                    let s = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? 1
+                    cue.lookAhead(kind: "tv", tmdbId: tmdbId, season: s, episode: t.resumeEpisode ?? 1)
+                } else {
+                    cue.lookAhead(kind: "movie", tmdbId: tmdbId, season: 0, episode: 0)
+                }
+            }
             if kind == "tv" {
                 if let season, t.seasons?.contains(where: { $0.number == season.number }) == true {
                     self.season = SeasonSelection(number: season.number, sessionID: session)
