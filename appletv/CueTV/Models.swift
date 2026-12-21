@@ -351,6 +351,7 @@ struct WatchTitle: Decodable {
     let theaterNote: String? // in theaters now (it still plays)
     let reminding: Bool?     // this profile asked to be told when it's out
     let people: [Person]?    // the cast, with photos
+    let nextEpisode: WatchEpisode? // a show's next episode not out yet: when, and Notify Me
 }
 
 struct Person: Decodable, Hashable, Identifiable {
@@ -388,6 +389,7 @@ struct WatchEpisode: Decodable, Hashable, Identifiable {
     init(season: Int, episode: Int, title: String, overview: String?, runtime: Int?, stillUrl: String?) {
         self.season = season; self.episode = episode; self.title = title; self.overview = overview
         self.runtime = runtime; self.stillUrl = stillUrl; aired = true; progress = nil; finished = nil
+        coming = nil; notify = nil
     }
 
     let season: Int
@@ -399,6 +401,8 @@ struct WatchEpisode: Decodable, Hashable, Identifiable {
     let aired: Bool?
     var progress: Double?
     var finished: Bool?
+    let coming: String?  // not out yet: "Coming Friday", "Coming Jan 9", "Coming soon"
+    var notify: Bool?    // this profile asked to be told when it can be watched
     var id: String { "\(season)-\(episode)" }
 }
 

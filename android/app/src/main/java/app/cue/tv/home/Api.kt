@@ -332,6 +332,11 @@ class CueApi(ctx: Context, val server: String) {
         request(if (on) "PUT" else "DELETE", "/api/watch/remind/$kind/$id")
     }
 
+    /** Tell this profile when an episode not out yet can be watched (or stop). */
+    suspend fun setEpisodeNotify(id: Int, season: Int, episode: Int, on: Boolean) {
+        request(if (on) "PUT" else "DELETE", "/api/watch/notify/tv/$id/$season/$episode")
+    }
+
     /** Takes a title off Continue Watching (where you were is kept). */
     /** Marks an episode watched (all of it) or not watched (forgotten). */
     suspend fun setEpisodeWatched(id: Int, season: Int, episode: Int, runtimeMin: Int?, on: Boolean) {
@@ -555,6 +560,8 @@ data class Title(
     val series: List<Tile> = emptyList(),
     // The cast with photos: picking one shows what else they're in.
     val people: List<CastPerson> = emptyList(),
+    // A show's next episode announced and not out yet: when, and Notify me.
+    val nextEpisode: Episode? = null,
 ) {
     companion object {
         fun from(o: JSONObject): Title {
@@ -576,6 +583,7 @@ data class Title(
                 (o.optJSONArray("people") ?: JSONArray()).let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { CastPerson(it.optInt("id"), it.optString("name"), it.str("character"), it.str("photo")) }
                 },
+                o.optJSONObject("nextEpisode")?.let { Episode.from(it) },
             )
         }
     }
@@ -612,10 +620,15 @@ data class CastPerson(val id: Int, val name: String, val character: String?, val
 data class Episode(
     val season: Int, val episode: Int, val title: String, val overview: String?, val still: String?,
     val runtime: Int?, val progress: Double?, val finished: Boolean,
+    // Not out yet: aired is false and coming says when ("Coming Friday",
+    // "Coming Jan 9"); notify, that this profile asked to be told when it
+    // can be watched.
+    val aired: Boolean = true, val coming: String? = null, val notify: Boolean = false,
 ) {
     companion object {
         fun from(o: JSONObject) = Episode(o.optInt("season"), o.optInt("episode"), o.optString("title"), o.str("overview"),
-            o.str("stillUrl"), o.int("runtime"), o.dbl("progress"), o.optBoolean("finished"))
+            o.str("stillUrl"), o.int("runtime"), o.dbl("progress"), o.optBoolean("finished"),
+            o.optBoolean("aired", true), o.str("coming"), o.optBoolean("notify"))
     }
 }
 

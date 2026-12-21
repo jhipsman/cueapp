@@ -64,6 +64,8 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	admin.HandleFunc("POST /api/reports/{id}/resolve", s.handleResolveReport)
 	play.HandleFunc("PUT /api/watch/remind/{kind}/{tmdbId}", s.handleRemind)
 	play.HandleFunc("DELETE /api/watch/remind/{kind}/{tmdbId}", s.handleRemind)
+	play.HandleFunc("PUT /api/watch/notify/tv/{tmdbId}/{season}/{episode}", s.handleEpisodeNotify)
+	play.HandleFunc("DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}", s.handleEpisodeNotify)
 	// Watch parties (party.go): watching together, in step, with a chat.
 	play.HandleFunc("GET /api/parties", s.handleListParties)
 	play.HandleFunc("POST /api/party", s.handleStartParty)

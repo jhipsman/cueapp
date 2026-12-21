@@ -555,7 +555,25 @@ html.watch-mode body {
 }
 .wx-ep.unaired {
   cursor: default;
-  opacity: 0.5;
+  opacity: 0.6;
+}
+.wx-ep-head .wx-ep-coming {
+  color: var(--wx-accent, #fff);
+  font-weight: 600;
+}
+/* A show's next episode, under its overview: when it's coming, Notify me. */
+.wx-next-up {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 10px 0 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.95rem;
+}
+.wx-next-up .wx-btn.small.on {
+  background: var(--wx-accent, #fff);
+  color: #000;
 }
 .wx-ep-num {
   font-size: 1.5rem;

@@ -137,6 +137,7 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 	}
 	wg.Go(func() {
 		out, _ := s.remindedCards(ctx, prof.ID)
+		out = append(s.readyEpisodeCards(ctx, prof.ID), out...)
 		outNow = prepare(watchRow{Key: "out-now", Title: "Out now: you asked to be told", Items: out}, false, false)
 	})
 	wg.Go(func() {

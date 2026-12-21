@@ -469,6 +469,20 @@ final class Cue: ObservableObject {
         }
     }
 
+    // Tells this profile when an episode not out yet can be watched (or stops).
+    func setEpisodeNotify(_ id: Int, _ season: Int, _ episode: Int, _ on: Bool, session: UUID) async -> Bool {
+        guard stage == .ready, session == sessionID else { return false }
+        do {
+            let _: Empty? = try await send(on ? "PUT" : "DELETE", "/api/watch/notify/tv/\(id)/\(season)/\(episode)", body: nil)
+            guard session == sessionID else { return false }
+            say(on ? "We’ll tell you when it’s ready to watch." : "Notification off.")
+            return true
+        } catch {
+            if session == sessionID { say("Couldn’t update that. Try again.") }
+            return false
+        }
+    }
+
     // Top 10 now: kind is "all", "movie" or "tv".
     func top(_ kind: String) async throws -> TopPage {
         let country = Locale.current.region?.identifier ?? "US"
