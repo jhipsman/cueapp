@@ -710,6 +710,9 @@ final class RemoteTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Subtitles"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["player.subtitle.0"].waitForExistence(timeout: 8),
                       "The player did not offer the embedded English subtitle track")
+        XCTAssertTrue(app.staticTexts["Subtitle style"].exists, "The panel did not offer subtitle timing, size and background")
+        XCTAssertTrue(app.buttons["player.subtitleLater"].exists)
+        XCTAssertTrue(app.buttons["player.subtitleSize.small"].exists)
         remote.press(.menu)
         expectFocus("player.tracks")
         remote.press(.right)

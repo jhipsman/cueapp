@@ -93,6 +93,7 @@ private struct TrackMenu: View {
         HStack(alignment: .top, spacing: 60) {
             column("Audio", group: sound, captions: false)
             column("Subtitles", group: subtitles, captions: true)
+            SubtitleStyleColumn(playback: playback)
         }
         .frame(height: 510)
         .task {
@@ -145,6 +146,77 @@ private struct TrackMenu: View {
             playback.selectTrack(option, in: group, for: item, captions: captions)
             selection = item.currentMediaSelection
         } label: {
+            HStack {
+                Text(label).lineLimit(1)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
+        .buttonStyle(ChoiceStyle(selected: selected, accent: .white))
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// Timing, size and background, under their own heading beside the tracks.
+// Earlier and Later move the lines a quarter second while the video keeps
+// playing behind the panel, so they can be matched to the voices.
+@MainActor
+private struct SubtitleStyleColumn: View {
+    @ObservedObject var playback: Playback
+    @State private var size = SubtitleLook.size
+    @State private var background = SubtitleLook.background
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Subtitle style").font(.system(size: 30, weight: .bold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Timing: " + SubtitleLook.timingText(playback.subtitleDelay))
+                        .accessibilityIdentifier("player.subtitleTiming")
+                    HStack(spacing: 8) {
+                        Button("Earlier") { playback.nudgeSubtitles(later: false) }
+                            .accessibilityIdentifier("player.subtitleEarlier")
+                        Button("Later") { playback.nudgeSubtitles(later: true) }
+                            .accessibilityIdentifier("player.subtitleLater")
+                    }
+                    .buttonStyle(ChoiceStyle(selected: false, accent: .white))
+                    if abs(playback.subtitleDelay) >= 0.001 {
+                        choice("Back in sync", selected: false, id: "player.subtitleReset") {
+                            playback.resetSubtitleTiming()
+                        }
+                    }
+                    heading("Size")
+                    ForEach(SubtitleLook.sizes, id: \.0) { pair in
+                        choice(pair.1, selected: size == pair.0, id: "player.subtitleSize." + pair.0) {
+                            size = pair.0
+                            SubtitleLook.size = pair.0
+                            playback.restyleSubtitles()
+                        }
+                    }
+                    heading("Background")
+                    ForEach(SubtitleLook.backgrounds, id: \.0) { pair in
+                        choice(pair.1, selected: background == pair.0, id: "player.subtitleBackground." + pair.0) {
+                            background = pair.0
+                            SubtitleLook.background = pair.0
+                            playback.restyleSubtitles()
+                        }
+                    }
+                }
+                .padding(18)
+            }
+            .focusSection()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+            .padding(.top, 10)
+    }
+
+    private func choice(_ label: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack {
                 Text(label).lineLimit(1)
                 Spacer()

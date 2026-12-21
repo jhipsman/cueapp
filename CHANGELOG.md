@@ -45,6 +45,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 
 ### Added
 - **Fire TV subtitle timing, size and background.** The player's Subtitles list now has Timing, Size and Background. Timing moves subtitles that run early or late in quarter-second steps while you watch. Size goes up to Extra large, and Background offers a dark band, solid black or a shadow only. Size and background are kept on the TV.
+- **Apple TV subtitle timing, size and background.** The player's Audio & Subtitles panel has a Subtitle style column with the same Earlier and Later timing, sizes and backgrounds as Fire TV.
 - **Apple TV player.** Cue’s movie and episode controls include ten-second jumps, Start over, timeline previews, episode and season selection, audio, subtitles, speed, skip prompts and Up Next. Choose the standard Apple TV controls or turn off autoplay under Profile → Playback.
 - **Apple TV release reminders.** Dismiss a reminder from Out now or the title page. Hide the entire row on this TV under Profile → Playback without clearing saved reminders.
 - **The web app catches up too.** Live TV: **Hide channel** (it waits under a **Hidden** group, where **Show again** brings it back) and, in Favourites, **Move up / Move down**, kept for the profile and shared with the TV apps. Sports: **📌 Pin score** keeps a game's score in the top right corner of every Watch page and the player, until the game is over or you unpin it. A show's page: a tick beside each episode marks it watched (or not), and **Mark season watched** does the whole season.
