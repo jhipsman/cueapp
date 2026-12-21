@@ -315,6 +315,9 @@ fun SignInScreen(api: CueApi, startProblem: String, changeServer: () -> Unit, do
     var problem by remember { mutableStateOf(startProblem) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // The highlight starts on Sign in, not in the username box: on Fire TV a
+    // box with the highlight opens the keyboard by itself, which covered the
+    // phone's sign-in code. Up goes into the boxes when they're wanted.
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     // Signing in from a phone: a code (and its QR code) that a signed-in
@@ -378,7 +381,7 @@ fun SignInScreen(api: CueApi, startProblem: String, changeServer: () -> Unit, do
                     Text("Or sign in here", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     Gap(12.dp)
                     OutlinedTextField(user, { user = it }, label = { androidx.compose.material3.Text("Username") }, singleLine = true,
-                        colors = fieldColors(), modifier = Modifier.fillMaxWidth().focusRequester(first).leaveWithArrows())
+                        colors = fieldColors(), modifier = Modifier.fillMaxWidth().leaveWithArrows())
                     Gap(10.dp)
                     OutlinedTextField(password, { password = it }, label = { androidx.compose.material3.Text("Password") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -389,7 +392,7 @@ fun SignInScreen(api: CueApi, startProblem: String, changeServer: () -> Unit, do
                     }
                     Gap(16.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
+                        Button(modifier = Modifier.focusRequester(first), onClick = {
                             if (busy || user.isBlank() || password.isEmpty()) return@Button
                             busy = true
                             problem = ""

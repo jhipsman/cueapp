@@ -15,6 +15,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 
 ### Fixed
 - **Fire TV Live TV smoothness.** The channel list, the guide, the games and the picks are read off the main thread, the guide for the rows on screen comes first, and moving the highlight redraws only the top of the page, so opening Live TV and moving through it stutter less.
+- **Fire TV sign-in.** The highlight starts on Sign in instead of the username box, so the keyboard no longer opens by itself over the phone sign-in code.
 - **Fire TV Home.** The first tile no longer sits half under the side menu when Live TV loads.
 - **Fire TV channel logos.** A channel without a logo shows its initials on a coloured tile ("N24" for News 24, not "NEW"), as on the web.
 - **Apple TV tour and sign-in.** Buttons that aren't highlighted show their labels again.
