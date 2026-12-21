@@ -143,6 +143,8 @@ private struct SignInScreen: View {
                     changeServer()
                 }
             }
+            // Cue's own buttons: the system's showed as blank pills here.
+            .buttonStyle(PillStyle())
             .padding(.top, 12)
         }
         .frame(width: 720)
@@ -227,6 +229,7 @@ private struct ServerView: View {
                     .disabled(busy)
                 Button("Cancel") { connection?.cancel(); done() }
             }
+            .buttonStyle(PillStyle())
             .padding(.top, 40)
             if !status.isEmpty {
                 Text(status)

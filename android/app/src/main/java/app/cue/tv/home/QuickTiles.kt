@@ -22,6 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,8 +84,14 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
         channels.firstOrNull { it.id == id }?.let { playback.playLive(it, channels) }
     }
 
+    // "Jump back in" and Live TV arrive with the channel list, after the
+    // row first showed: a lazy row keeps the tile it began with in place,
+    // which left the new first tiles scrolled half under the menu. The row
+    // starts afresh, at its first tile, when they arrive.
+    val row = androidx.compose.runtime.key(live != null, last != null) { androidx.compose.foundation.lazy.rememberLazyListState() }
+
     Column(Modifier.padding(bottom = 16.dp).then(note)) {
-        LazyRow(contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(state = row, contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (last != null) item(key = "jump") {
                 QuickCard(memory, "tiles/jump", 300.dp, { playback.playLive(last, channels) }) {
                     Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,15 +111,15 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
                 }
             }
             if (live != null) item(key = "live") {
-                PageTile(memory, "tiles/live", app.cue.tv.R.drawable.ic_nav_live, "Live TV", "${channels.size} channels", badge = true) { open(3) }
+                PageTile(memory, "tiles/live", app.cue.tv.R.drawable.ic_nav_live, "Live TV", "${channels.size} channels", hue = 352f, badge = true) { open(3) }
             }
-            item(key = "movies") { PageTile(memory, "tiles/movies", app.cue.tv.R.drawable.ic_nav_movies, "Movies", "Browse movies") { open(2) } }
-            item(key = "shows") { PageTile(memory, "tiles/shows", app.cue.tv.R.drawable.ic_nav_shows, "Shows", "Browse shows") { open(1) } }
-            item(key = "list") { PageTile(memory, "tiles/list", app.cue.tv.R.drawable.ic_nav_mylist, "My List", "Saved for later") { open(5) } }
+            item(key = "movies") { PageTile(memory, "tiles/movies", app.cue.tv.R.drawable.ic_nav_movies, "Movies", "Browse movies", hue = 24f) { open(2) } }
+            item(key = "shows") { PageTile(memory, "tiles/shows", app.cue.tv.R.drawable.ic_nav_shows, "Shows", "Browse shows", hue = 208f) { open(1) } }
+            item(key = "list") { PageTile(memory, "tiles/list", app.cue.tv.R.drawable.ic_nav_mylist, "My List", "Saved for later", hue = 268f) { open(5) } }
             // The last Multiview, as it was.
             if (live != null && lastMulti != null) item(key = "multiview") {
                 val n = lastMulti.optJSONArray("slots")?.let { a -> (0 until a.length()).count { a.optString(it).isNotEmpty() } } ?: 0
-                PageTile(memory, "tiles/multiview", app.cue.tv.R.drawable.ic_nav_browse, "Multiview", if (n == 1) "Pick up where you were" else "Pick up your $n channels") {
+                PageTile(memory, "tiles/multiview", app.cue.tv.R.drawable.ic_nav_browse, "Multiview", if (n == 1) "Pick up where you were" else "Pick up your $n channels", hue = 174f) {
                     val list = JSONArray()
                     channels.take(400).forEach { c ->
                         list.put(JSONObject().put("id", c.id).put("num", if (c.num > 0) "${c.num}" else "").put("name", c.name).put("now", c.now?.title ?: ""))
@@ -123,7 +132,7 @@ fun QuickTiles(api: CueApi, playback: Playback, memory: FocusMemory, onFocus: ()
             }
             // Recordings and reminders (the Planner), when there's Live TV.
             if (live != null) item(key = "planner") {
-                PageTile(memory, "tiles/planner", app.cue.tv.R.drawable.ic_cue_calendar, "Planner", "Recordings and reminders") {
+                PageTile(memory, "tiles/planner", app.cue.tv.R.drawable.ic_cue_calendar, "Planner", "Recordings and reminders", hue = 140f) {
                     ctx.startActivity(android.content.Intent(ctx, PlannerActivity::class.java))
                 }
             }
@@ -150,21 +159,26 @@ private fun QuickCard(memory: FocusMemory, memKey: String, width: Dp, onClick: (
     ) { Box(Modifier.fillMaxSize(), content = content) }
 }
 
+// Each page's tile in its own colour (as the phone's genre tiles are): a
+// deep two-tone wash with a soft light in the corner, so Home's bottom row
+// has some life without changing the app's dark look.
 @Composable
-private fun PageTile(memory: FocusMemory, memKey: String, icon: Int, title: String, blurb: String, badge: Boolean = false, onClick: () -> Unit) {
+private fun PageTile(memory: FocusMemory, memKey: String, icon: Int, title: String, blurb: String, hue: Float, badge: Boolean = false, onClick: () -> Unit) {
     QuickCard(memory, memKey, 196.dp, onClick) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.hsl(hue, 0.62f, 0.40f), Color.hsl((hue + 24f) % 360f, 0.66f, 0.22f)))))
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 34.dp, y = (-46).dp).size(120.dp).clip(CircleShape).background(Color(0x1FFFFFFF)))
         Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(14.dp).size(22.dp))
         if (badge) LiveBadge(Modifier.align(Alignment.TopEnd).padding(14.dp))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-            Text(blurb, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(blurb, fontSize = 11.sp, color = Color(0xD9FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun LiveBadge(modifier: Modifier = Modifier) {
-    Row(modifier.background(Color(0xFFD7263D), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+    Row(modifier.background(Color(0xFFD7263D), RoundedCornerShape(4.dp)).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
         Spacer(Modifier.width(4.dp))
