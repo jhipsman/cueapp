@@ -131,7 +131,11 @@ class ScreensTest {
         see("Streaming services")
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // past Your collections
+        focusedOn("Christmas films")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Netflix")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
         focusedOn("Prime Video")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         // FakeCue serves the same shelves for every service.
