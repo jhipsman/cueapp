@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -209,24 +210,36 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // TV shows it at once. Only channels and hours not asked for yet are
     // fetched (Live TV opening used to read every channel two or three
     // times as the list settled, redrawing every row each time).
-    var guide by remember { mutableStateOf(GuideKept.shows) }
+    val guideState = remember { mutableStateOf(GuideKept.shows) }
+    var guide by guideState
     val ids = remember(shown) { shown.map { it.id } }
     LaunchedEffect(ids, start, hours) {
         delay(120) // the list often changes twice as Live TV opens: ask once
         val need = ids.filter { GuideKept.asked.add("$it@$start@$hours") }
         if (need.isEmpty()) return@LaunchedEffect
-        val fetched = runCatching { api.guide(need, start, hours + 1) }.getOrNull()
-        if (fetched == null) {
-            need.forEach { GuideKept.asked.remove("$it@$start@$hours") } // ask again next time
-            return@LaunchedEffect
+        // The rows on screen first, so the guide fills in at once; the rest
+        // after. Each answer is read and merged off the main thread, which
+        // used to stall the remote as Live TV opened.
+        for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
+            val fetched = runCatching { api.guide(part, start, hours + 1) }.getOrNull()
+            if (fetched == null) {
+                part.forEach { GuideKept.asked.remove("$it@$start@$hours") } // ask again next time
+                continue
+            }
+            // Merged show by show, so moving the guide keeps what it had.
+            val had = guide
+            val merged = withContext(Dispatchers.Default) {
+                had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
+            }
+            guide = merged
+            GuideKept.shows = merged
         }
-        // Merged show by show, so moving the guide keeps what it had.
-        guide = guide + fetched.mapValues { (id, list) -> (guide[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
-        GuideKept.shows = guide
     }
 
-    // The channel the highlight is on, for the top.
-    var spot by remember { mutableStateOf<Channel?>(null) }
+    // The channel the highlight is on, for the top. Held as a state that
+    // only the top and the glow read, so moving the highlight redraws them
+    // and not the whole page.
+    val spotState = remember { mutableStateOf<Channel?>(null) }
     val games = remember(board) { listOfNotNull(board.big) + board.now.filter { it.key != board.big?.key } }
 
     // Held OK on a channel: its options, in a panel on the right.
@@ -251,9 +264,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        val at = spot ?: shown.firstOrNull()
-        if (at != null) GuideHero(api, at, guide[at.id], now)
-        else Box(Modifier.fillMaxWidth().height(HeroHeight))
+        HeroSlot(api, spotState, guideState, shown, now)
 
         if (games.isNotEmpty()) {
             LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -321,7 +332,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(shown, key = { it.id }) { ch ->
-                                    GuideRow(api, ch, guide[ch.id], start, window, now, area, onFocus = { spot = ch }, onLongClick = { options = ch }) { playback.playLive(ch, shown) }
+                                    GuideRow(api, ch, guide[ch.id], start, window, now, area, onFocus = { spotState.value = ch }, onLongClick = { options = ch }) { playback.playLive(ch, shown) }
                                 }
                                 if (shown.isEmpty()) item(key = "none") {
                                     Text(if (group == "recent") "Channels you watch show up here." else "No channels here.", fontSize = 13.sp, color = Dim,
@@ -342,11 +353,7 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // A soft light in the highlighted channel's topic colour over the top
     // left of the page, easing from one colour to the next as the highlight
     // moves (over everything, faintly, so nothing cuts it off).
-    val glowAt = spot ?: shown.firstOrNull()
-    val glow by androidx.compose.animation.animateColorAsState(
-        if (glowAt == null || glowAt.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(glowAt.topic), 0.65f, 0.5f, alpha = 0.16f), tween(600), label = "live-glow")
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glow, Color.Transparent),
-        center = androidx.compose.ui.geometry.Offset(420f, 120f), radius = 1000f)))
+    LiveGlow(spotState, shown)
     if (filtering) {
         GuideFilters(
             picture = picture, onPicture = { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } },
@@ -429,6 +436,29 @@ private fun OptionButton(text: String, modifier: Modifier = Modifier, onClick: (
 }
 
 private val HeroHeight = 192.dp
+
+// The top, reading the highlighted channel itself, so a move of the
+// highlight recomposes only this.
+@Composable
+private fun HeroSlot(api: CueApi, spot: androidx.compose.runtime.State<Channel?>, guide: androidx.compose.runtime.State<Map<String, List<GuideShow>>>,
+                     shown: List<Channel>, now: Long) {
+    val at = spot.value ?: shown.firstOrNull()
+    if (at != null) GuideHero(api, at, guide.value[at.id], now)
+    else Box(Modifier.fillMaxWidth().height(HeroHeight))
+}
+
+// The glow: its colour eases in composition here alone, and the gradient is
+// drawn from it in the draw phase, so its frames don't recompose the page.
+@Composable
+private fun LiveGlow(spot: androidx.compose.runtime.State<Channel?>, shown: List<Channel>) {
+    val at = spot.value ?: shown.firstOrNull()
+    val glow = androidx.compose.animation.animateColorAsState(
+        if (at == null || at.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(at.topic), 0.65f, 0.5f, alpha = 0.16f), tween(600), label = "live-glow")
+    Box(Modifier.fillMaxSize().drawBehind {
+        val c = glow.value
+        if (c.alpha > 0f) drawRect(Brush.radialGradient(listOf(c, Color.Transparent), center = androidx.compose.ui.geometry.Offset(420f, 120f), radius = 1000f))
+    })
+}
 
 // The top: the highlighted channel's show, big, with the channel playing on
 // the right. The words fade and rise in as the highlight moves.

@@ -349,11 +349,18 @@ class CueApi(ctx: Context, val server: String) {
 
     // ---- Live TV ----
 
-    suspend fun channels(): LiveChannels = LiveChannels.from(JSONObject(keptGet("/api/live/channels").ifEmpty { "{}" }))
+    // Parsed off the main thread: a provider's list can hold thousands of
+    // channels, and reading them on it stalled Live TV as it opened.
+    suspend fun channels(): LiveChannels {
+        val text = keptGet("/api/live/channels")
+        return withContext(Dispatchers.Default) { LiveChannels.from(JSONObject(text.ifEmpty { "{}" })) }
+    }
     /** Live TV's channels as last seen (favourites and order may have changed since: the fresh list follows). */
     fun savedChannels(): LiveChannels? = kept("/api/live/channels")?.let { runCatching { LiveChannels.from(JSONObject(it)) }.getOrNull() }
 
-    suspend fun livePicks(): LivePicks {
+    suspend fun livePicks(): LivePicks = withContext(Dispatchers.Default) { readPicks() }
+
+    private suspend fun readPicks(): LivePicks {
         val tz = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
         val o = obj("/api/live/picks?tz=$tz")
         fun hits(k: String) = (o.optJSONArray(k) ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
@@ -372,9 +379,12 @@ class CueApi(ctx: Context, val server: String) {
         if (ids.isEmpty()) return emptyMap()
         val q = ids.take(300).joinToString(",") { java.net.URLEncoder.encode(it, "UTF-8") }
         val p = obj("/api/live/guide?ids=$q&from=${fromMs / 1000}&hours=$hours").optJSONObject("programmes") ?: return emptyMap()
-        return p.keys().asSequence().associateWith { id ->
-            val a = p.optJSONArray(id) ?: JSONArray()
-            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(GuideShow::from) }
+        // Every show's times parsed off the main thread too.
+        return withContext(Dispatchers.Default) {
+            p.keys().asSequence().associateWith { id ->
+                val a = p.optJSONArray(id) ?: JSONArray()
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(GuideShow::from) }
+            }
         }
     }
 
@@ -387,7 +397,7 @@ class CueApi(ctx: Context, val server: String) {
     @Volatile var lastBoard: SportsBoard? = null
         private set
 
-    suspend fun sportsBoard(): SportsBoard = readBoard().also { lastBoard = it }
+    suspend fun sportsBoard(): SportsBoard = withContext(Dispatchers.Default) { readBoard() }.also { lastBoard = it }
 
     private suspend fun readBoard(): SportsBoard {
         val o = obj("/api/live/sports")

@@ -1637,20 +1637,23 @@ fun clockTime(ms: Long): String = java.text.DateFormat.getTimeInstance(java.text
 // as on the web.
 @Composable
 fun ChannelLogo(api: CueApi, ch: Channel, modifier: Modifier = Modifier) {
+    // Worked out once per channel name, not on every redraw of a guide row.
+    val initials = remember(ch.name) { channelInitials(ch.name) }
     if (ch.logo.isNullOrEmpty()) {
-        val hue = ChannelHues[Math.floorMod(ch.name.fold(0) { h, c -> h * 31 + c.code }, ChannelHues.size)]
+        val wash = remember(ch.name) {
+            val hue = ChannelHues[Math.floorMod(ch.name.fold(0) { h, c -> h * 31 + c.code }, ChannelHues.size)]
+            Brush.linearGradient(listOf(Color.hsl(hue, 0.55f, 0.38f), Color.hsl(hue, 0.60f, 0.24f)))
+        }
         Box(
-            modifier.clip(RoundedCornerShape(6.dp)).background(
-                Brush.linearGradient(listOf(Color.hsl(hue, 0.55f, 0.38f), Color.hsl(hue, 0.60f, 0.24f))),
-            ),
+            modifier.clip(RoundedCornerShape(6.dp)).background(wash),
             contentAlignment = Alignment.Center,
         ) {
-            Text(channelInitials(ch.name), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            Text(initials, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         }
         return
     }
     Box(modifier, contentAlignment = Alignment.Center) {
-        Text(channelInitials(ch.name), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+        Text(initials, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
         ch.logo?.let { path ->
             AsyncImage(
                 model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
@@ -2059,13 +2062,18 @@ private val ChannelHues = floatArrayOf(174f, 205f, 262f, 330f, 14f, 38f, 140f, 1
 // A channel's initials for when it has no logo, as the web makes them:
 // without a country prefix ("US: ") or picture tags (HD, 4K), the first
 // letter of up to three words, numbers kept whole ("News 24" is N24).
+private val CountryPrefix = Regex("^[A-Za-z]{2,3}\\s*[:|-]\\s*")
+private val PictureTags = Regex("\\b(FHD|UHD|HD|SD|4K|HEVC|H265|RAW|VIP|\\d{3,4}P)\\b", RegexOption.IGNORE_CASE)
+private val NotWordish = Regex("[^\\p{L}\\p{N}\\s&+]")
+private val Spaces = Regex("\\s+")
+
 fun channelInitials(name: String): String {
     val clean = name
-        .replace(Regex("^[A-Za-z]{2,3}\\s*[:|-]\\s*"), "")
-        .replace(Regex("\\b(FHD|UHD|HD|SD|4K|HEVC|H265|RAW|VIP|\\d{3,4}P)\\b", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("[^\\p{L}\\p{N}\\s&+]"), " ")
+        .replace(CountryPrefix, "")
+        .replace(PictureTags, "")
+        .replace(NotWordish, " ")
         .trim()
-    val words = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = clean.split(Spaces).filter { it.isNotEmpty() }
     if (words.isEmpty()) return name.take(2).uppercase()
     if (words.size == 1) return words[0].take(3).uppercase()
     return words.take(3).joinToString("") { if (it.all(Char::isDigit)) it else it.take(1) }.take(3).uppercase()
