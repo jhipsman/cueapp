@@ -155,6 +155,62 @@ class ScreensTest {
         focusedOn("Home")
     }
 
+    // A film in a series: which part, how many were seen, Continue to the
+    // right film, and the series' films with a tick on the ones seen.
+    @Test
+    fun filmSeriesProgress() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        see("Streaming services")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Prime Video")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Paper Moons") // a film: Part 2 of the stand-in series
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Part 2 of 5 · 3 watched")
+        see("Continue with Part 4")
+        shot("film-series-title")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        focusedOn("Continue with Part 4")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the buttons, the cast, the series
+        see("✓ WATCHED")
+        shot("film-series-row")
+    }
+
+    // A cast member's page: awards, every role by year, and the In Cue filter.
+    @Test
+    fun actorPage() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // Continue watching's show
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Add to My List")
+        compose.mainClock.advanceTimeBy(800)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the seasons, the episodes, the cast (Ana Reyes)
+        compose.mainClock.advanceTimeBy(400)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Won 1 BAFTA")
+        see("In Cue · 3")
+        shot("actor-page")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4) // awards, known for, coming, 2024
+        see("Captain Rhee")
+        shot("actor-roles")
+        press(KeyEvent.KEYCODE_DPAD_UP, 6)
+        focusedOn("In Cue · 3")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("2021")
+        shot("actor-in-cue")
+    }
+
     // A show's episodes not out yet: their day, and OK is Notify me (not Play).
     @Test
     fun episodesNotOutYetOfferNotifyMe() {

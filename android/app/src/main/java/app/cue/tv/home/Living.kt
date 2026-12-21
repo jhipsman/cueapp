@@ -133,7 +133,8 @@ fun saverSlides(home: Home): List<SaverSlide> {
         val kind = if (t.kind == "tv") "Series" else "Movie"
         when (r.key) {
             "new-episodes" -> add(mine, t, "New episode", t.episodeLine)
-            "continue" -> add(mine, t, "You stopped here", t.episodeLine.ifEmpty { "${((t.progress ?: 0.0) * 100).toInt()}% watched" })
+            "continue" -> if (t.progress == null && t.episode == null) add(mine, t, "Next in the series", t.episodeTitle ?: "")
+                else add(mine, t, "You stopped here", t.episodeLine.ifEmpty { "${((t.progress ?: 0.0) * 100).toInt()}% watched" })
             else -> add(mine, t, "On your list", listOfNotNull(t.year?.toString(), kind).joinToString(" · "))
         }
     }

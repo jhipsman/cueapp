@@ -163,7 +163,7 @@ fun Art(url: String?, modifier: Modifier = Modifier, label: String = "") {
 // wide is Continue Watching's: the picture with the episode's code on it,
 // and the show and the episode's name underneath, as in the TV apps.
 @Composable
-fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = false, onFocus: (Tile) -> Unit = {}, onClick: (Tile) -> Unit) {
+fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = false, onFocus: (Tile) -> Unit = {}, onClick: (Tile) -> Unit, role: Boolean = false) {
     val accent = LocalAccent.current
     val w: Dp = if (wide) 224.dp else 112.dp
     val h: Dp = if (wide) 126.dp else 168.dp
@@ -221,7 +221,9 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                 val top = card.top10 // the server's mark (not on the Top 10 row itself)
                 if (card.isNew) Chip(if (card.kind == "tv") "NEW EPISODE" else "NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
                 else if (top && !card.inTheaters && !card.outNow && !card.soon) Chip("TOP 10", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
-                card.rating?.takeIf { it >= 8.0 && !wide }?.let {
+                // Seen already (a film series' films): a tick, not the score.
+                if (card.watched) Chip("✓ WATCHED", Modifier.align(Alignment.TopEnd).padding(7.dp), bg = Color(0xE6FFFFFF), fg = Color.Black)
+                else card.rating?.takeIf { it >= 8.0 && !wide }?.let {
                     Chip("★ " + String.format(java.util.Locale.US, "%.1f", it), Modifier.align(Alignment.TopEnd).padding(7.dp))
                 }
                 if (card.inTheaters) Chip("IN THEATERS", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color(0xFFF5C518), fg = Color.Black)
@@ -237,7 +239,8 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         val under = Modifier.graphicsLayer { alpha = 0.7f + 0.3f * on; translationY = 8.dp.toPx() * on }
         Text(card.title, fontSize = if (wide) 13.sp else 12.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp, start = 2.dp).then(under))
-        if (wide) card.episodeTitle?.let {
+        // A person's roles: their part under the name.
+        if (wide || role) card.episodeTitle?.let {
             Text(it, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 1.dp).then(under))
         }
     }
@@ -245,7 +248,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
 
 // A row's name and its cards, sideways.
 @Composable
-fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepPlace: Boolean = false, onClick: (Tile) -> Unit) {
+fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepPlace: Boolean = false, roles: Boolean = false, onClick: (Tile) -> Unit) {
     val wide = row.key == "continue" || row.key == "new-episodes"
     Column(Modifier.padding(bottom = 14.dp)) {
         Text(row.title, fontSize = 17.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter, bottom = 3.dp))
@@ -260,7 +263,7 @@ fun CardRow(row: Shelf, memory: FocusMemory, onFocus: (Tile) -> Unit = {}, keepP
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(row.items.distinctBy { it.key }, key = { it.key }) { c ->
-                PosterCard(c, memory, "${row.key}/${c.key}", wide, onFocus, onClick)
+                PosterCard(c, memory, "${row.key}/${c.key}", wide, onFocus, onClick, role = roles)
             }
         }
         }

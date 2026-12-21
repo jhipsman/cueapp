@@ -177,7 +177,7 @@ var memberRoutes = []string{
 	"GET /api/watch/coming-soon",
 	"GET /api/watch/this-week",
 	"GET /api/watch/genre",
-	"GET /api/watch/person/{id}",
+	"GET /api/watch/person/{id}", "GET /api/watch/person/{id}/in-cue",
 	"GET /api/watch/top",
 	"GET /api/watch/ask",
 	"POST /api/watch/ask",
