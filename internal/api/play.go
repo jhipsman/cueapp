@@ -82,11 +82,69 @@ type playEntry struct {
 	uncached []playCandidate
 }
 
-// playLists keeps the streamable releases per title ("movie:12", "ep:4:1:2").
+// playLists keeps the streamable releases per title ("movie:12", "ep:4:1:2"),
+// and the answers already worked out from them (answerKey): the version's
+// own link, opened and checked. Working that out (opening an add-on's link,
+// asking Premiumize for the files, checking the length) takes seconds, so a
+// title page asks for it ahead (prefetch=answer) and Play then has it.
 type playLists struct {
 	mu      sync.Mutex
 	entries map[string]playEntry
+	answers map[string]keptAnswer
 	now     func() time.Time
+}
+
+// answerCacheFor is how long a worked-out answer is kept: long enough to
+// read a title's page and press Play, well within the life of a debrid
+// link (hours).
+const answerCacheFor = 10 * time.Minute
+
+// keptAnswer is one play answer as it was written.
+type keptAnswer struct {
+	at   time.Time
+	body []byte
+}
+
+func (p *playLists) answer(key string) ([]byte, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a, ok := p.answers[key]
+	if !ok || p.clock().Sub(a.at) > answerCacheFor {
+		return nil, false
+	}
+	return a.body, true
+}
+
+func (p *playLists) keepAnswer(key string, body []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.answers == nil {
+		p.answers = map[string]keptAnswer{}
+	}
+	now := p.clock()
+	for k, old := range p.answers {
+		if now.Sub(old.at) > answerCacheFor {
+			delete(p.answers, k)
+		}
+	}
+	p.answers[key] = keptAnswer{at: now, body: body}
+}
+
+// forgetAnswers drops the answers for one title (its list changed, or a
+// version was called wrong). p.mu is held.
+func (p *playLists) forgetAnswersLocked(title string) {
+	for k := range p.answers {
+		if strings.HasPrefix(k, title+"|") {
+			delete(p.answers, k)
+		}
+	}
+}
+
+// forgetAnswers drops the answers worked out for one title.
+func (p *playLists) forgetAnswers(title string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.forgetAnswersLocked(title)
 }
 
 func (p *playLists) get(key string) (playEntry, bool) {
@@ -113,6 +171,7 @@ func (p *playLists) put(key string, e playEntry) {
 	}
 	e.at = now
 	p.entries[key] = e
+	p.forgetAnswersLocked(key) // worked out from the old list
 }
 
 // del forgets one title's list (it's been made ready: look again).
@@ -120,6 +179,7 @@ func (p *playLists) del(key string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.entries, key)
+	p.forgetAnswersLocked(key)
 }
 
 // clear forgets every list (the stream add-ons changed).
@@ -127,6 +187,7 @@ func (p *playLists) clear() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.entries = nil
+	p.answers = nil
 }
 
 func (p *playLists) clock() time.Time {
@@ -383,11 +444,36 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 		}
 		option = n
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	q := r.URL.Query()
+	started := time.Now()
+	ahead := q.Get("prefetch") == "answer"
+	fresh := q.Get("fresh") == "1"
+	akey := s.answerKey(r, t, option)
+	if !fresh && akey != "" {
+		if body, ok := playCache.answer(akey); ok {
+			if ahead {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			slog.Info("play: answered", "title", t.label, "option", option, "ready", "ahead", "took", time.Since(started).Round(time.Millisecond))
+			writeKeptAnswer(w, body)
+			return
+		}
+	}
+	base := r.Context()
+	if ahead {
+		// Looking ahead from a title page: carries on if the page is left
+		// while the version's link is opened, so Play pressed meanwhile
+		// (which waits for it) isn't left with nothing.
+		base = context.WithoutCancel(base)
+	}
+	ctx, cancel := context.WithTimeout(base, 90*time.Second)
 	defer cancel()
 
+	listFrom := "kept"
 	entry, ok := playCache.get(t.key)
-	if !ok || r.URL.Query().Get("fresh") == "1" {
+	if !ok || fresh {
+		listFrom = "searched"
 		var err error
 		entry, err = playLookups.do(t.key, func() (playEntry, error) { return s.findStreamable(ctx, pm, t) })
 		if errors.Is(err, premiumize.ErrBadKey) {
@@ -405,12 +491,49 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 			playCache.put(t.key, entry)
 		}
 	}
-	if r.URL.Query().Get("prefetch") == "1" {
-		// Only looking ahead (a title page opened, the next episode is
+	if q.Get("prefetch") == "1" {
+		// Only looking ahead (a card highlighted, the next episode is
 		// near): the list is ready for when Play is pressed.
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	listTook := time.Since(started)
+	if akey == "" {
+		s.pickPlay(ctx, w, r, t, pm, entry, option)
+		return
+	}
+	// One at a time per answer: Play pressed while the title page's look-
+	// ahead is still opening the link waits for it instead of opening it
+	// again.
+	rec, shared := playAnswers.do(akey, func() *answerRecorder {
+		rec := newAnswerRecorder()
+		s.pickPlay(ctx, rec, r, t, pm, entry, option)
+		if rec.status == http.StatusOK {
+			playCache.keepAnswer(akey, rec.body.Bytes())
+		}
+		return rec
+	})
+	if shared && rec.status != http.StatusOK {
+		// The other request's try failed (or was cut short): try here.
+		rec = newAnswerRecorder()
+		s.pickPlay(ctx, rec, r, t, pm, entry, option)
+		if rec.status == http.StatusOK {
+			playCache.keepAnswer(akey, rec.body.Bytes())
+		}
+	}
+	slog.Info("play: answered", "title", t.label, "option", option, "ahead", ahead, "status", rec.status,
+		"list", listFrom, "listTook", listTook.Round(time.Millisecond),
+		"pickTook", (time.Since(started) - listTook).Round(time.Millisecond), "took", time.Since(started).Round(time.Millisecond))
+	if ahead {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	rec.copyTo(w)
+}
+
+// pickPlay picks the version to play from entry and writes the answer: its
+// link, opened and checked, or why there's nothing to play.
+func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Request, t playTarget, pm *premiumize.Client, entry playEntry, option int) {
 	if len(entry.candidates) == 0 {
 		// Nothing from the add-ons or the torrent sites: the Internet
 		// Archive and YouTube, for old and little-known shows.

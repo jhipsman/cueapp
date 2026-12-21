@@ -215,6 +215,7 @@ var memberRoutes = []string{
 	"GET /api/watch/skips/{kind}/{tmdbId}",
 	"GET /api/watch/subtitles/{kind}/{tmdbId}",
 	"POST /api/watch/skips/learn",
+	"POST /api/watch/skips/forget",
 	"PUT /api/watch/progress",
 	"GET /api/watch/progress/{kind}/{tmdbId}",
 	"DELETE /api/watch/progress/{kind}/{tmdbId}",

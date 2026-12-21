@@ -202,6 +202,10 @@ class PlayerActivity : Activity() {
     private var recapEnd = 0L
     private var creditsStart = 0L
     private var creditsFromEnd = 0L
+    // The household marked these by hand (Mark the intro, Credits start
+    // here): used as marked, and offered to forget.
+    private var introMarked = false
+    private var creditsMarked = false
     private lateinit var skipButton: TextView
     private var skipTo = 0L
     // The viewer's jump forward in progress (several presses count as one).
@@ -391,7 +395,14 @@ class PlayerActivity : Activity() {
             setShutterBackgroundColor(Color.BLACK)
             setKeepContentOnPlayerReset(true)
             styleSubtitles(subtitleView)
+            // A picture adjusted by hand follows the player's size (Up
+            // next makes it smaller).
+            addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (adjust != null && (r - l != or - ol || b - t != ob - ot)) post { layoutAdjust() }
+            }
         }
+        adjust = savedAdjust()
+        if (adjust != null) video.post { layoutAdjust() }
         spinner = LoadingMark(this)
         pauseBadge = ImageView(this).apply {
             setImageDrawable(getDrawable(R.drawable.ic_cue_pause)?.mutate()?.apply { setTint(Color.WHITE) })
@@ -478,6 +489,7 @@ class PlayerActivity : Activity() {
 
         listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) startClock("ready")
                 if (state == Player.STATE_READY && !skipsAsked && !live && !catchup) {
                     skipsAsked = true
                     fetchSkips()
@@ -498,6 +510,7 @@ class PlayerActivity : Activity() {
             }
 
             override fun onRenderedFirstFrame() {
+                startClock("first picture")
                 matchRefreshRate()
                 hideStartScreen()
             }
@@ -641,6 +654,7 @@ class PlayerActivity : Activity() {
             player.prepare()
             player.playWhenReady = !stopped
         }
+        startClock("prepared")
         if (!live && !catchup) main.postDelayed(saver, SAVE_EVERY_MS)
         main.post(ticker)
         main.post(pinTicker)
@@ -1174,8 +1188,14 @@ class PlayerActivity : Activity() {
         }
         if (live && channelList().size > 1) add("Multiview: 2 or 4 channels at once" to { openMultiview() })
         add("Sleep timer: ${sleepText()}" to { sleepMenu() })
-        add("Picture: ${pictureModes.firstOrNull { it.second == video.resizeMode }?.first ?: "Fit"}" to { pictureMenu() })
+        add("Picture: ${if (adjust != null) "adjusted by hand" else pictureModes.firstOrNull { it.second == video.resizeMode }?.first ?: "Fit"}" to { pictureMenu() })
         if (!live) add("Speed: ${speedText(speed)}" to { speedMenu() })
+        if (canMarkSkips()) {
+            if (isShow) add((if (introMarked) "Mark the intro again" else "Mark the intro") to { startMarking() })
+            add("Credits start here" to { markCreditsHere() })
+            if (isShow && introMarked) add("Forget the marked intro" to { forgetMarked("intro") })
+            if (creditsMarked) add("Forget the marked credits" to { forgetMarked("credits") })
+        }
         if (hasOther && !live && !catchup) add("Other version" to { end("other") })
         if (!live && !catchup && info.optString("release").isNotEmpty()) add("Wrong video (never use this one again)" to { end("wrong", info.optString("release")) })
         partyButton?.let { b -> add((if (b.text.isNullOrEmpty() || b.text == "Watch party") "Watch party" else "Party") to { partyPressed() }) }
@@ -1228,12 +1248,147 @@ class PlayerActivity : Activity() {
         "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
     )
 
-    private fun pictureMenu() = menu("Picture", pictureModes.mapIndexed { i, (name, mode) ->
-        (name + if (video.resizeMode == mode) "  ✓" else "") to {
-            video.resizeMode = mode
-            getSharedPreferences("player", MODE_PRIVATE).edit().putInt("picture", i).apply()
+    private fun pictureMenu() = menu("Picture", buildList {
+        val adjusted = adjust != null
+        pictureModes.forEachIndexed { i, (name, mode) ->
+            add((name + if (!adjusted && video.resizeMode == mode) "  ✓" else "") to {
+                getSharedPreferences("player", MODE_PRIVATE).edit().putInt("picture", i).apply()
+                // A fit chosen here also drops this channel's (or title's)
+                // own adjustment.
+                saveAdjust(null)
+                setAdjust(null)
+                video.resizeMode = mode
+            })
         }
+        add((if (adjusted) "Adjusted by hand  ✓  (change…)" else "Adjust by hand…") to { startAdjust() })
     })
+
+    // ---- Adjusting the picture by hand ----
+    // For a channel (or a film) with odd black bars, or squashed: the
+    // picture's width and height, and where it sits, set with the arrows
+    // while it plays (OK switches between size and position, Back keeps
+    // it). Kept per live channel, or per show or film, on this TV. It's
+    // done by laying the picture out larger or smaller than the screen,
+    // as the surface follows a change of size, not a scale.
+    private var adjust: PictureAdjust? = null
+    private var adjustBox: TextView? = null
+    private var adjustMoving = false
+
+    private fun adjustShowing() = adjustBox?.visibility == View.VISIBLE
+
+    // endAdjusting: a channel change mid-way keeps the last one's picture.
+    private fun endAdjusting() {
+        if (!adjustShowing()) return
+        adjustBox?.visibility = View.GONE
+        adjust?.let { saveAdjust(it) }
+    }
+
+    private fun pictureKey(): String? = when {
+        live -> info.optString("id").takeIf { it.isNotEmpty() }?.let { "ch:$it" }
+        info.optInt("tmdbId") > 0 -> "${info.optString("kind")}:${info.optInt("tmdbId")}"
+        else -> null
+    }
+
+    private fun savedAdjust(): PictureAdjust? {
+        val key = pictureKey() ?: return null
+        return PictureAdjust.parse(getSharedPreferences("picture-adjust", MODE_PRIVATE).getString(key, null))
+    }
+
+    private fun saveAdjust(a: PictureAdjust?) {
+        val key = pictureKey() ?: return
+        getSharedPreferences("picture-adjust", MODE_PRIVATE).edit().apply {
+            if (a == null) remove(key) else putString(key, a.text())
+        }.apply()
+    }
+
+    // setAdjust lays the picture out by a (or back to the chosen fit, null).
+    private fun setAdjust(a: PictureAdjust?) {
+        adjust = a
+        layoutAdjust()
+    }
+
+    private fun layoutAdjust() {
+        val frame = video.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+        val lp = frame.layoutParams as? FrameLayout.LayoutParams ?: return
+        val a = adjust
+        val w = video.width
+        val h = video.height
+        if (a == null || w == 0 || h == 0) {
+            if (a == null) {
+                video.resizeMode = pictureModes.getOrNull(getSharedPreferences("player", MODE_PRIVATE).getInt("picture", 0))?.second
+                    ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+            if (lp.width != MATCH || lp.height != MATCH || lp.leftMargin != 0 || lp.topMargin != 0) {
+                lp.width = MATCH; lp.height = MATCH; lp.leftMargin = 0; lp.topMargin = 0
+                frame.layoutParams = lp
+            }
+            return
+        }
+        video.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+        lp.width = (w * a.sx).toInt()
+        lp.height = (h * a.sy).toInt()
+        lp.gravity = Gravity.CENTER
+        lp.leftMargin = (w * a.tx).toInt()
+        lp.topMargin = (h * a.ty).toInt()
+        lp.rightMargin = 0
+        lp.bottomMargin = 0
+        frame.layoutParams = lp
+    }
+
+    // Where the picture is now, as an adjustment: the start for changing it.
+    private fun currentAdjust(): PictureAdjust {
+        adjust?.let { return it }
+        val vs = player.videoSize
+        val a = if (vs.width > 0 && vs.height > 0) vs.width * vs.pixelWidthHeightRatio / vs.height else 0f
+        val screen = if (video.height > 0) video.width.toFloat() / video.height else 0f
+        return PictureAdjust.fitted(a, screen, video.resizeMode)
+    }
+
+    private fun startAdjust() {
+        hideControls()
+        val box = adjustBox ?: hintBox().also { adjustBox = it }
+        adjustMoving = false
+        setAdjust(currentAdjust())
+        box.visibility = View.VISIBLE
+        showAdjust()
+    }
+
+    private fun showAdjust() {
+        val a = adjust ?: return
+        val size = "${kotlin.math.round(a.sx * 100).toInt()}% wide, ${kotlin.math.round(a.sy * 100).toInt()}% high"
+        adjustBox?.text = if (adjustMoving) {
+            "Picture position  ·  $size\n◀ ▶ ▲ ▼ move    OK: size    Back: keep it"
+        } else {
+            "Picture size  ·  $size\n◀ ▶ narrower, wider    ▲ ▼ taller, shorter    OK: move    Back: keep it"
+        }
+    }
+
+    private fun adjustKey(event: KeyEvent): Boolean {
+        val a = adjust ?: return false
+        val code = event.keyCode
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    // Held, it goes faster.
+                    val step = if (event.repeatCount > 6) 0.03f else 0.01f
+                    val dx = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
+                    val dy = when (code) { KeyEvent.KEYCODE_DPAD_UP -> 1; KeyEvent.KEYCODE_DPAD_DOWN -> -1; else -> 0 }
+                    setAdjust(a.nudge(dx, dy, adjustMoving, step))
+                    showAdjust()
+                }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (event.action == KeyEvent.ACTION_UP) {
+                adjustMoving = !adjustMoving
+                showAdjust()
+            }
+            KeyEvent.KEYCODE_BACK -> if (event.action == KeyEvent.ACTION_UP) {
+                adjustBox?.visibility = View.GONE
+                saveAdjust(a)
+                Toast.makeText(this, if (live) "Picture kept for this channel." else "Picture kept for this title.", Toast.LENGTH_SHORT).show()
+            }
+            else -> return false
+        }
+        return true
+    }
 
     // A live channel that stopped or never started: why, in plain words,
     // and what to do (try again, the channel before, the channel list, leave).
@@ -1419,7 +1574,18 @@ class PlayerActivity : Activity() {
         // is two and a half), so a channel comes up as soon as it can.
         val load = if (live) androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
-            .build() else androidx.media3.exoplayer.DefaultLoadControl()
+            .build() else androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            // Films and shows start with a second and a half in hand rather
+            // than two and a half: a 4K file is ~25 MB less to fetch before
+            // the picture moves. After a stall it still waits for the usual
+            // five seconds, so a slow connection doesn't stutter on and off.
+            .setBufferDurationsMs(
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                1_500,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+            )
+            .build()
         val p = ExoPlayer.Builder(this, renderers)
             .setLoadControl(load)
             .setTrackSelector(selector)
@@ -1607,7 +1773,7 @@ class PlayerActivity : Activity() {
         }
         // An episode's credits are a few minutes at most: a time further back
         // (a guess, or one for another cut) isn't trusted.
-        val creditsOk = credits > 0 && dur - credits <= MAX_CREDITS
+        val creditsOk = credits > 0 && (creditsMarked || dur - credits <= MAX_CREDITS)
         nearEnd = nextButton != null && dur > 0 && pos < dur - 1000 && ((creditsOk && pos >= credits) || dur - pos < 30_000)
         // From five minutes before the end (or the credits), the next episode
         // is found, so moving on is instant.
@@ -1852,6 +2018,10 @@ class PlayerActivity : Activity() {
         // Subtitle timing takes the arrows, OK and Back while it shows;
         // play/pause and the rest work as ever.
         if (timingShowing() && timingKey(event)) return true
+        // Marking the intro takes the arrows, OK and Back the same way.
+        if (markingShowing() && markKey(event)) return true
+        // So does adjusting the picture.
+        if (adjustShowing() && adjustKey(event)) return true
         // Up next: left and right move between its two buttons and OK
         // presses one; Back is Watch credits. Play/pause works as ever.
         if (upNextShowing()) {
@@ -1982,10 +2152,15 @@ class PlayerActivity : Activity() {
 
     private fun updateSkip(pos: Long) {
         if (live || catchup) return
-        fun sane(start: Long, end: Long) = end > 0 && end - start in 5_000..180_000
+        if (markingShowing()) {
+            hideSkip()
+            return
+        }
+        // One marked by hand is taken as it is, up to 5 minutes.
+        fun sane(start: Long, end: Long, marked: Boolean = false) = end > 0 && end - start in 5_000..(if (marked) 300_000L else 180_000L)
         val (label, to) = when {
             sane(recapStart, recapEnd) && pos >= recapStart && pos < recapEnd - 2000 -> "Skip recap" to recapEnd
-            sane(introStart, introEnd) && pos >= introStart && pos < introEnd - 2000 -> "Skip intro" to introEnd
+            sane(introStart, introEnd, introMarked) && pos >= introStart && pos < introEnd - 2000 -> "Skip intro" to introEnd
             nearEnd && !upNextShowing() -> "Next episode" to NEXT
             else -> "" to 0L
         }
@@ -2058,6 +2233,7 @@ class PlayerActivity : Activity() {
         val to = jumpTo / 1000.0
         jumpFrom = -1
         jumpTo = -1
+        if (introMarked) return // what they marked stands
         if (from < 0 || from >= 480 || to - from < 15 || to - from > 200) return
         // Theirs wins from now on (TheIntroDB's may be for another cut).
         introStart = (from * 1000).toLong()
@@ -2070,7 +2246,7 @@ class PlayerActivity : Activity() {
     // learnCredits: Next pressed during the end of an episode marks where
     // its credits start.
     private fun learnCredits() {
-        if (creditsStart > 0 || live || catchup) return
+        if (creditsStart > 0 || creditsMarked || live || catchup) return
         val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: return
         val pos = player.currentPosition
         val left = dur - pos
@@ -2078,6 +2254,162 @@ class PlayerActivity : Activity() {
         postJson("/api/watch/skips/learn", JSONObject()
             .put("kind", info.optString("kind")).put("tmdbId", info.optInt("tmdbId")).put("season", info.optInt("season"))
             .put("segment", "credits").put("start", pos / 1000.0).put("duration", dur / 1000.0))
+    }
+
+    // ---- Marking the intro and the credits by hand ----
+    // When Cue doesn't know a show's intro (or has it wrong), the viewer
+    // marks it once: More > Mark the intro, then OK where it starts and OK
+    // where it ends, with Left and Right to go back or ahead 10 seconds in
+    // between. Every episode of the show then gets Skip intro there.
+    // Credits start here does the same for Up next. Marks are the
+    // household's, kept by Cue, and replace what it learned or guessed.
+    private var markBox: TextView? = null
+    private var markStage = 0 // 1: waiting for the start, 2: for the end
+    private var markFrom = 0L
+    private val markTick = object : Runnable {
+        override fun run() {
+            if (!markingShowing()) return
+            showMarking()
+            main.postDelayed(this, 500)
+        }
+    }
+    private val markGiveUp = Runnable { endMarking() }
+
+    private fun markingShowing() = markBox?.visibility == View.VISIBLE
+
+    private fun canMarkSkips() = !live && !catchup && server.isNotEmpty() && info.optInt("tmdbId") > 0 &&
+        (info.optString("kind") == "tv" || info.optString("kind") == "movie")
+
+    // hintBox: a dark rounded note at the top of the picture, for modes
+    // that take over the arrows (marking, adjusting the picture).
+    private fun hintBox(): TextView = TextView(this).also { t ->
+        t.setTextColor(Color.WHITE)
+        t.size(15f)
+        t.typeface = Fonts.text(this, 600)
+        t.gravity = Gravity.CENTER
+        t.setPadding(px(18), px(10), px(18), px(10))
+        t.background = GradientDrawable().apply {
+            cornerRadius = px(12).toFloat()
+            setColor(0xE0141418.toInt())
+        }
+        (window.decorView as ViewGroup).addView(t, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = px(28) })
+    }
+
+    private fun startMarking() {
+        hideControls()
+        hideSkip()
+        val box = markBox ?: hintBox().also { markBox = it }
+        markStage = 1
+        markFrom = 0L
+        box.visibility = View.VISIBLE
+        showMarking()
+        main.removeCallbacks(markTick)
+        main.postDelayed(markTick, 500)
+    }
+
+    private fun showMarking() {
+        val now = clock(player.currentPosition)
+        markBox?.text = if (markStage == 1) {
+            "Mark the intro  ·  $now\nPress OK as the intro starts    ◀ ▶ 10 seconds    Back to stop"
+        } else {
+            "Intro starts at ${clock(markFrom)}  ·  now $now\nPress OK as it ends    ◀ ▶ 10 seconds    Back to stop"
+        }
+        // Left alone for 10 minutes, it gives up.
+        main.removeCallbacks(markGiveUp)
+        main.postDelayed(markGiveUp, 600_000)
+    }
+
+    private fun endMarking() {
+        markStage = 0
+        main.removeCallbacks(markTick)
+        main.removeCallbacks(markGiveUp)
+        markBox?.visibility = View.GONE
+    }
+
+    private fun markKey(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    // A plain seek: not a jump for Cue to learn the intro from.
+                    val back = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+                    val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
+                    player.seekTo((player.currentPosition + if (back) -10_000 else 10_000).coerceIn(0, dur))
+                    showMarking()
+                }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (event.action == KeyEvent.ACTION_UP) markHere()
+            KeyEvent.KEYCODE_BACK -> if (event.action == KeyEvent.ACTION_UP) {
+                endMarking()
+                Toast.makeText(this, "Nothing marked.", Toast.LENGTH_SHORT).show()
+            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {}
+            else -> return false // play/pause and the rest work as ever
+        }
+        return true
+    }
+
+    private fun markHere() {
+        val pos = player.currentPosition
+        if (markStage == 1) {
+            markFrom = pos
+            markStage = 2
+            showMarking()
+            return
+        }
+        val len = pos - markFrom
+        when {
+            len < 0 -> {
+                Toast.makeText(this, "That's before the start. Press OK where the intro ends.", Toast.LENGTH_LONG).show()
+                return
+            }
+            len < 5_000 || len > 300_000 || markFrom >= 1_200_000 -> {
+                Toast.makeText(this, "An intro is between 5 seconds and 5 minutes, in the first 20 minutes. Try again from the start.", Toast.LENGTH_LONG).show()
+                markStage = 1
+                showMarking()
+                return
+            }
+        }
+        endMarking()
+        introStart = markFrom
+        introEnd = pos
+        introMarked = true
+        skipDismissed = ""
+        postJson("/api/watch/skips/learn", JSONObject()
+            .put("kind", "tv").put("tmdbId", info.optInt("tmdbId")).put("season", info.optInt("season"))
+            .put("segment", "intro").put("start", markFrom / 1000.0).put("end", pos / 1000.0).put("marked", true))
+        Toast.makeText(this, "Intro marked, ${clock(markFrom)} to ${clock(pos)}. Every episode gets Skip intro there.", Toast.LENGTH_LONG).show()
+    }
+
+    // Credits start here: where the picture is now, for this show (or film).
+    private fun markCreditsHere() {
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        val pos = player.currentPosition
+        val left = dur - pos
+        if (pos < dur / 2 || left < 5_000 || left > 900_000) {
+            Toast.makeText(this, "Go to where the credits start (in the last 15 minutes), then choose Credits start here.", Toast.LENGTH_LONG).show()
+            return
+        }
+        creditsStart = pos
+        creditsFromEnd = 0L
+        creditsMarked = true
+        postJson("/api/watch/skips/learn", JSONObject()
+            .put("kind", info.optString("kind")).put("tmdbId", info.optInt("tmdbId")).put("season", info.optInt("season"))
+            .put("segment", "credits").put("start", pos / 1000.0).put("duration", dur / 1000.0).put("marked", true))
+        Toast.makeText(this, if (isShow) "Credits marked. Up next shows here in every episode." else "Credits marked.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun forgetMarked(segment: String) {
+        postJson("/api/watch/skips/forget", JSONObject()
+            .put("kind", info.optString("kind")).put("tmdbId", info.optInt("tmdbId")).put("segment", segment))
+        if (segment == "intro") {
+            introStart = 0; introEnd = 0; introMarked = false
+            hideSkip()
+        } else {
+            creditsStart = 0; creditsFromEnd = 0; creditsMarked = false
+        }
+        Toast.makeText(this, if (segment == "intro") "Marked intro forgotten." else "Marked credits forgotten.", Toast.LENGTH_SHORT).show()
     }
 
     // ---- Starting, pausing, and the next episode ----
@@ -2134,6 +2466,17 @@ class PlayerActivity : Activity() {
             c.disconnect()
             if (ok) JSONObject(text) else null
         }.getOrNull()
+    }
+
+    // How long this start took (adb logcat -s CueStart): from Play on the
+    // title page (pressedAt), else from when this screen opened. Once each.
+    private val startMarks = HashSet<String>()
+    private val openedAt = SystemClock.elapsedRealtime()
+
+    private fun startClock(mark: String) {
+        if (live || !startMarks.add(mark)) return
+        val from = info.optLong("pressedAt", 0L).takeIf { it > 0 } ?: openedAt
+        android.util.Log.i(app.cue.tv.home.START_TAG, "$mark ${SystemClock.elapsedRealtime() - from} ms after Play (screen opened ${openedAt - from} ms)")
     }
 
     private fun prepareNext() {
@@ -2234,6 +2577,8 @@ class PlayerActivity : Activity() {
             nextAsked = false
             recovery.reset()
             introStart = 0; introEnd = 0; recapStart = 0; recapEnd = 0; creditsStart = 0; creditsFromEnd = 0
+            introMarked = false; creditsMarked = false
+            endMarking()
             skipTo = 0
             skipsAsked = false
             nearEnd = false
@@ -2872,6 +3217,8 @@ class PlayerActivity : Activity() {
                 info.optString("id").takeIf { it.isNotEmpty() && it != id }?.let { lastChannelId = it }
                 info.put("id", id)
                 LastChannel.save(this, id)
+                endAdjusting()
+                setAdjust(savedAdjust())
                 val num = c.optString("num")
                 info.put("title", (if (num.isNotEmpty()) "$num  " else "") + c.optString("name"))
                 val now = c.optString("now")
@@ -2959,22 +3306,7 @@ class PlayerActivity : Activity() {
 
     private fun startTiming() {
         hideControls()
-        val box = timingBox ?: TextView(this).also { t ->
-            timingBox = t
-            t.setTextColor(Color.WHITE)
-            t.size(15f)
-            t.typeface = Fonts.text(this, 600)
-            t.gravity = Gravity.CENTER
-            t.setPadding(px(18), px(10), px(18), px(10))
-            t.background = GradientDrawable().apply {
-                cornerRadius = px(12).toFloat()
-                setColor(0xE0141418.toInt())
-            }
-            (window.decorView as ViewGroup).addView(t, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            ).apply { topMargin = px(28) })
-        }
+        val box = timingBox ?: hintBox().also { timingBox = it }
         box.visibility = View.VISIBLE
         showTiming()
     }
@@ -3152,6 +3484,8 @@ class PlayerActivity : Activity() {
                     if (cs > 0) creditsStart = cs
                     val cf = (j.optDouble("creditsFromEnd", 0.0) * 1000).toLong()
                     if (cf > 0) creditsFromEnd = cf
+                    introMarked = j.optBoolean("introMarked")
+                    creditsMarked = j.optBoolean("creditsMarked")
                 }
             } catch (_: Exception) {
                 // No skip buttons this time.

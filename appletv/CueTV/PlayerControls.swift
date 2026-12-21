@@ -32,9 +32,15 @@ struct PlayerControls: View {
     private var hasCredits: Bool { clock.credits(playback.skips) != nil }
     private var showNext: Bool { nearEnd && !watchingCredits && !visible && panel == nil }
 
+    // Marking the intro or adjusting the picture: the arrows, Select and
+    // Back are theirs until done.
+    private var inMode: Bool { playback.marking != nil || playback.adjusting }
+
     var body: some View {
         ZStack {
-            if visible {
+            if inMode {
+                modeSurface
+            } else if visible {
                 // Keep the button identities across a menu. Recreating the
                 // row on Back makes tvOS pick the timeline above it.
                 transport
@@ -74,20 +80,43 @@ struct PlayerControls: View {
             if waiting && panel == nil && preview == nil {
                 LoadingMark().allowsHitTesting(false)
             }
+            if !inMode && panel == nil && !playback.markNote.isEmpty {
+                VStack {
+                    banner(playback.markNote)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .task(id: playback.markNote) {
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    playback.markNote = ""
+                }
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 40).padding(.vertical, 24)
         .onPlayPauseCommand {
-            if panel != nil { dismissPanel() }
+            if inMode { playback.toggle() }
+            else if panel != nil { dismissPanel() }
             else if preview != nil { finishScrub(commit: true) }
             else { toggle() }
         }
         .onExitCommand {
-            if panel != nil { dismissPanel() }
+            if playback.adjusting { playback.finishAdjusting() }
+            else if playback.marking != nil { playback.cancelMarking() }
+            else if panel != nil { dismissPanel() }
             else if preview != nil { finishScrub(commit: false) }
             else if visible { visible = false }
             else if showNext { watchingCredits = true }
             else { close() }
+        }
+        .onChange(of: inMode) { _, on in
+            // Chosen in More: the panel closes and the picture plays on
+            // with only the mode's note over it.
+            guard on else { return }
+            panel = nil
+            visible = false
+            preview = nil
+            resumeIfNeeded()
         }
         .onChange(of: focus) { _, value in
             if value != nil { lastAction = .now }
@@ -282,6 +311,7 @@ struct PlayerControls: View {
                         playback.chooseEpisode(next, from: player)
                     }
                 }
+                action(.more, "More", "ellipsis") { open(.more, from: .more) }
             }
             .focusSection()
             .traceFrame(.playerActions)
@@ -337,6 +367,7 @@ struct PlayerControls: View {
         case .forward: return "Forward 10 seconds"
         case .start: return "Start over"
         case .speed: return "Playback speed"
+        case .more: return "Mark the intro or credits, and the picture"
         case .version: return playback.versionLabel
         case .next: return playback.upNext?.title ?? ""
         default: return ""
@@ -378,6 +409,62 @@ struct PlayerControls: View {
         .accessibilityValue(PlayerTimeline.time(selected))
         .accessibilityIdentifier("player.timeline")
         .onMoveCommand(perform: scrub)
+    }
+
+    private func banner(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 26, weight: .semibold).monospacedDigit())
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 30).padding(.vertical, 16)
+            .background(.black.opacity(0.86), in: RoundedRectangle(cornerRadius: 18))
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("player.modeNote")
+    }
+
+    private var modeText: String {
+        let now = PlayerTimeline.time(clock.position)
+        if playback.adjusting {
+            let a = playback.adjust ?? .whole
+            let size = "\(Int((a.sx * 100).rounded()))% wide, \(Int((a.sy * 100).rounded()))% high"
+            return playback.adjustMoving
+                ? "Picture position  ·  \(size)\nArrows move it   ·   Select: size   ·   Back: keep it"
+                : "Picture size  ·  \(size)\nLeft and right: narrower, wider   ·   Up and down: taller, shorter   ·   Select: move   ·   Back: keep it"
+        }
+        let help = playback.markNote.isEmpty ? "" : "\n" + playback.markNote
+        switch playback.marking {
+        case .end(let from):
+            return "Intro starts at \(PlayerTimeline.time(from))  ·  now \(now)\nPress Select as it ends   ·   Left and right: 10 seconds   ·   Back to stop" + help
+        default:
+            return "Mark the intro  ·  \(now)\nPress Select as the intro starts   ·   Left and right: 10 seconds   ·   Back to stop" + help
+        }
+    }
+
+    private var modeSurface: some View {
+        ZStack {
+            Button {
+                if playback.adjusting { playback.adjustMoving.toggle() } else { playback.markHere() }
+            } label: {
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(TransportSurface())
+            .accessibilityLabel(playback.adjusting ? "Adjust the picture" : "Mark the intro")
+            .accessibilityIdentifier("player.mode")
+            .onMoveCommand { direction in
+                guard player === playback.player else { return }
+                if playback.adjusting {
+                    playback.nudgePicture(direction)
+                } else if direction == .left || direction == .right {
+                    // A plain jump: the transport stays hidden.
+                    playback.jump(to: playback.position + (direction == .left ? -10 : 10))
+                    refresh()
+                }
+            }
+            VStack {
+                banner(modeText)
+                Spacer()
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     private func skip(_ prompt: PlayerTimeline.Prompt) -> some View {

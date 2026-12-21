@@ -48,6 +48,7 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	play.HandleFunc("GET /api/watch/skips/{kind}/{tmdbId}", s.handleWatchSkips)
 	play.HandleFunc("GET /api/watch/subtitles/{kind}/{tmdbId}", s.handleWatchSubtitles)
 	play.HandleFunc("POST /api/watch/skips/learn", s.handleLearnSkip)
+	play.HandleFunc("POST /api/watch/skips/forget", s.handleForgetSkip)
 	play.HandleFunc("PUT /api/watch/progress", s.handlePutWatchProgress)
 	play.HandleFunc("GET /api/watch/progress/{kind}/{tmdbId}", s.handleGetWatchProgress)
 	play.HandleFunc("DELETE /api/watch/progress/{kind}/{tmdbId}", s.handleForgetWatchProgress)

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,6 +17,11 @@ import org.json.JSONObject
 // on from and the skip times, opens the player, and acts on how it ended
 // (the next episode, another version, another channel), as Watch's page
 // does in the web view.
+// Logcat tag for how long a film or episode takes to start (adb logcat -s CueStart).
+const val START_TAG = "CueStart"
+
+private data class Opened(val answer: JSONObject, val start: Double, val skips: JSONObject, val backdrop: String)
+
 class Playback(
     private val api: CueApi,
     private val scope: CoroutineScope,
@@ -36,10 +43,17 @@ class Playback(
         private set
     private var startJob: kotlinx.coroutines.Job? = null
 
+    // True from Play until the player opens (or it fails): a title page's
+    // moving preview stops at once, so the player has the TV's decoder and
+    // the connection to itself.
+    var opening by mutableStateOf(false)
+        private set
+
     fun cancelStarting() {
         startJob?.cancel()
         starting = null
         note = ""
+        opening = false
     }
 
     fun playUpNext() {
@@ -68,8 +82,28 @@ class Playback(
         val v = Vod(kind, id, if (kind == "tv") season else 0, if (kind == "tv") episode else 0, party = party)
         vod = v
         live = null
-        startJob = scope.launch { openVod(v, startSec) }
+        opening = true
+        startJob = scope.launch {
+            try {
+                openVod(v, startSec)
+            } finally {
+                if (vod === v) opening = false
+            }
+        }
     }
+
+    // A title's page looks ahead: the version Play will use is found and its
+    // link opened on the server now, so Play answers at once.
+    // Asked once every few minutes per title (the server keeps it for ten).
+    fun lookAhead(kind: String, id: Int, season: Int, episode: Int) {
+        val path = if (kind == "tv") "/api/play/tmdb/tv/$id/$season/$episode" else "/api/play/tmdb/movie/$id"
+        val now = android.os.SystemClock.elapsedRealtime()
+        if ((lookedAhead[path] ?: Long.MIN_VALUE / 2) > now - 5 * 60_000L) return
+        if (lookedAhead.size > 64) lookedAhead.clear()
+        lookedAhead[path] = now
+        scope.launch { runCatching { api.request("GET", "$path?prefetch=answer") } }
+    }
+    private val lookedAhead = HashMap<String, Long>()
 
     fun clearNote() {
         note = ""
@@ -77,10 +111,40 @@ class Playback(
 
     private suspend fun openVod(v: Vod, startSec: Double?) {
         note = if (v.option > 1) "Trying version ${v.option}…" else "Finding a version…"
+        val pressed = android.os.SystemClock.elapsedRealtime()
         try {
             val path = if (v.kind == "tv") "/api/play/tmdb/tv/${v.id}/${v.season}/${v.episode}" else "/api/play/tmdb/movie/${v.id}"
-            // In a party: the party's version, the same for everyone.
-            val a = api.obj("$path?option=${v.option}" + (if (v.party.isNotEmpty()) "&party=${v.party}" else ""))
+            // Where to start, the skip times and the picture are asked at
+            // the same time as the version (each is a trip to the server;
+            // one after another they added seconds before the player opened).
+            val (a, start, skips, backdrop) = coroutineScope {
+                val startAt = async {
+                    var start = startSec ?: 0.0
+                    if (startSec == null && v.party.isNotEmpty()) {
+                        // A party: start where it is now.
+                        start = runCatching { api.obj("/api/party/${v.party}").optDouble("pos", 0.0) }.getOrDefault(0.0)
+                    } else if (startSec == null) {
+                        val p = withTimeoutOrNull(3000) {
+                            runCatching { api.obj("/api/watch/progress/${v.kind}/${v.id}?season=${v.season}&episode=${v.episode}") }.getOrNull()
+                        }
+                        if (p != null && !p.optBoolean("finished") && p.optDouble("position", 0.0) > 30) start = p.optDouble("position")
+                    }
+                    start
+                }
+                val skipTimes = async {
+                    withTimeoutOrNull(2000) {
+                        runCatching { api.obj("/api/watch/skips/${v.kind}/${v.id}?season=${v.season}&episode=${v.episode}&duration=0") }.getOrNull()
+                    } ?: JSONObject()
+                }
+                val picture = async { withTimeoutOrNull(1500) { runCatching { api.title(v.kind, v.id).card.backdrop }.getOrNull() } ?: "" }
+                // In a party: the party's version, the same for everyone.
+                val answer = api.obj("$path?option=${v.option}" + (if (v.party.isNotEmpty()) "&party=${v.party}" else ""))
+                android.util.Log.i(START_TAG, "answer ${android.os.SystemClock.elapsedRealtime() - pressed} ms (${v.kind} ${v.id} option ${v.option})")
+                if (answer.optString("youtube").isNotEmpty()) {
+                    startAt.cancel(); skipTimes.cancel(); picture.cancel()
+                    Opened(answer, 0.0, JSONObject(), "")
+                } else Opened(answer, startAt.await(), skipTimes.await(), picture.await())
+            }
             v.options = maxOf(a.optInt("options", 1), 1)
             if (a.optString("youtube").isNotEmpty()) {
                 if (v.option < v.options) {
@@ -91,18 +155,7 @@ class Playback(
                 }
                 return
             }
-            var start = startSec ?: 0.0
-            if (startSec == null && v.party.isNotEmpty()) {
-                // A party: start where it is now.
-                start = runCatching { api.obj("/api/party/${v.party}").optDouble("pos", 0.0) }.getOrDefault(0.0)
-            } else if (startSec == null) {
-                val p = runCatching { api.obj("/api/watch/progress/${v.kind}/${v.id}?season=${v.season}&episode=${v.episode}") }.getOrNull()
-                if (p != null && !p.optBoolean("finished") && p.optDouble("position", 0.0) > 30) start = p.optDouble("position")
-            }
-            val skips = withTimeoutOrNull(2000) {
-                runCatching { api.obj("/api/watch/skips/${v.kind}/${v.id}?season=${v.season}&episode=${v.episode}&duration=0") }.getOrNull()
-            } ?: JSONObject()
-            val backdrop = withTimeoutOrNull(1500) { runCatching { api.title(v.kind, v.id).card.backdrop }.getOrNull() } ?: ""
+            android.util.Log.i(START_TAG, "player opening ${android.os.SystemClock.elapsedRealtime() - pressed} ms after Play")
             val label = if (v.kind == "tv") "S${v.season}:E${v.episode}" else ""
             val json = JSONObject()
                 .put("url", a.optString("url"))
@@ -127,6 +180,7 @@ class Playback(
                 .put("thumbs", a.optString("thumbs"))
                 .put("release", a.optString("release"))
                 .put("party", v.party)
+                .put("pressedAt", pressed)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             note = ""
             starting = null
@@ -187,6 +241,7 @@ class Playback(
         live = ch
         liveList = list
         vod = null
+        opening = false
         starting = null
         startJob = scope.launch {
             note = "Tuning in…"
