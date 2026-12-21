@@ -271,6 +271,8 @@ final class PlayerMonitor {
 @MainActor
 struct SystemPlayer: UIViewControllerRepresentable {
     let player: AVPlayer
+    // How the picture fills the player (Fit, Zoom, Stretch), when Cue sets it.
+    var gravity: AVLayerVideoGravity? = nil
     var configure: ((AVPlayerViewController) -> Void)? = nil
 
     // Scope the profile and cookies to the configured Cue origin only.
@@ -289,12 +291,14 @@ struct SystemPlayer: UIViewControllerRepresentable {
         let vc = AVPlayerViewController()
         vc.player = player
         vc.appliesPreferredDisplayCriteriaAutomatically = true
+        if let gravity { vc.videoGravity = gravity }
         configure?(vc)
         return vc
     }
 
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
         if vc.player !== player { vc.player = player }
+        if let gravity, vc.videoGravity != gravity { vc.videoGravity = gravity }
     }
 
     static func dismantleUIViewController(_ vc: AVPlayerViewController, coordinator: ()) {
