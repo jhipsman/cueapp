@@ -478,6 +478,7 @@ class PlayerActivity : Activity() {
 
         listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) startClock("ready")
                 if (state == Player.STATE_READY && !skipsAsked && !live && !catchup) {
                     skipsAsked = true
                     fetchSkips()
@@ -498,6 +499,7 @@ class PlayerActivity : Activity() {
             }
 
             override fun onRenderedFirstFrame() {
+                startClock("first picture")
                 matchRefreshRate()
                 hideStartScreen()
             }
@@ -641,6 +643,7 @@ class PlayerActivity : Activity() {
             player.prepare()
             player.playWhenReady = !stopped
         }
+        startClock("prepared")
         if (!live && !catchup) main.postDelayed(saver, SAVE_EVERY_MS)
         main.post(ticker)
         main.post(pinTicker)
@@ -1419,7 +1422,18 @@ class PlayerActivity : Activity() {
         // is two and a half), so a channel comes up as soon as it can.
         val load = if (live) androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
-            .build() else androidx.media3.exoplayer.DefaultLoadControl()
+            .build() else androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            // Films and shows start with a second and a half in hand rather
+            // than two and a half: a 4K file is ~25 MB less to fetch before
+            // the picture moves. After a stall it still waits for the usual
+            // five seconds, so a slow connection doesn't stutter on and off.
+            .setBufferDurationsMs(
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                1_500,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+            )
+            .build()
         val p = ExoPlayer.Builder(this, renderers)
             .setLoadControl(load)
             .setTrackSelector(selector)
@@ -2134,6 +2148,17 @@ class PlayerActivity : Activity() {
             c.disconnect()
             if (ok) JSONObject(text) else null
         }.getOrNull()
+    }
+
+    // How long this start took (adb logcat -s CueStart): from Play on the
+    // title page (pressedAt), else from when this screen opened. Once each.
+    private val startMarks = HashSet<String>()
+    private val openedAt = SystemClock.elapsedRealtime()
+
+    private fun startClock(mark: String) {
+        if (live || !startMarks.add(mark)) return
+        val from = info.optLong("pressedAt", 0L).takeIf { it > 0 } ?: openedAt
+        android.util.Log.i(app.cue.tv.home.START_TAG, "$mark ${SystemClock.elapsedRealtime() - from} ms after Play (screen opened ${openedAt - from} ms)")
     }
 
     private fun prepareNext() {

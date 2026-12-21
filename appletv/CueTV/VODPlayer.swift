@@ -127,6 +127,10 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         loading = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             if self.resumeAt == nil {
+                // The version is asked for while the resume point is looked
+                // up (the server keeps its answer), not after it.
+                let request = self.request, option = self.option
+                Task { _ = try? await cue.playAnswer(request, option: option) }
                 let start = await Playback.resume(self.request, cue: cue)
                 guard !Task.isCancelled else { return }
                 self.resumeAt = start
