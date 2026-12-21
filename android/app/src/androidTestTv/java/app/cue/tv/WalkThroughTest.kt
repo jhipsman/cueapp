@@ -91,13 +91,29 @@ class WalkThroughTest {
         shell("screencap -p $SHOTS/%02d-%s.png".format(step, name))
     }
 
+    // The screen as it is now, not as last read. Compose tells accessibility
+    // about changes only while a real accessibility service (a screen reader)
+    // is on, and this test isn't one: without this, a row whose shows came in
+    // after the screen was first read still reads its old words here (the
+    // guide's "Late Night Live" check failed that way when the guide was
+    // slower to arrive). Setting the test's own accessibility settings again
+    // empties its copy of the screen.
+    private fun fresh() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.let { it.serviceInfo = it.serviceInfo }
+    }
+
+    private fun showing(text: String): Boolean {
+        fresh()
+        return device.hasObject(By.textContains(text)) || device.hasObject(By.descContains(text))
+    }
+
     // Waits for text on screen (part of it is enough), failing with a
     // screenshot of what showed instead.
     private fun see(text: String, timeout: Long = 15_000) {
         // Its words, or an icon button's name.
         val until = System.currentTimeMillis() + timeout
-        while (!device.hasObject(By.textContains(text)) && !device.hasObject(By.descContains(text)) && System.currentTimeMillis() < until) Thread.sleep(250)
-        if (!device.hasObject(By.textContains(text)) && !device.hasObject(By.descContains(text))) {
+        while (!showing(text) && System.currentTimeMillis() < until) Thread.sleep(250)
+        if (!showing(text)) {
             shot("missing-" + text.replace(Regex("[^A-Za-z0-9]+"), "-"))
             throw AssertionError("\"$text\" never showed. On screen: ${onScreen()}. Asked of the server: ${fake.asked.takeLast(15)}")
         }
@@ -106,6 +122,7 @@ class WalkThroughTest {
     // The words on screen now (for a failure's message: the log shows what
     // was there instead).
     private fun onScreen(): List<String> {
+        fresh()
         val out = java.io.ByteArrayOutputStream()
         runCatching { device.dumpWindowHierarchy(out) }
         return Regex("text=\"([^\"]+)\"").findAll(out.toString()).map { it.groupValues[1] }.distinct().take(40).toList()
@@ -129,6 +146,7 @@ class WalkThroughTest {
     // this text, failing if it never does.
     private fun reach(text: String, key: Int, tries: Int = 8) {
         repeat(tries) {
+            fresh()
             val on = device.findObject(By.focused(true))
             if (on != null && (on.text == text || on.findObject(By.text(text)) != null)) return
             press(key)

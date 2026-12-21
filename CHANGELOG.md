@@ -17,6 +17,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - **Fire TV Home.** The page tiles (Live TV, Movies, Shows, My List, Multiview, Planner) each have their own colour.
 
 ### Fixed
+- **The TV walkthrough check reads the screen as it is now.** It used to keep a stale copy once a screen had been read, so a guide that filled in a moment later looked missing ("Late Night Live" never showed) and builds weren't published.
 - **Fire TV Live TV rows no longer stay empty** when the channel list changed while the guide was still loading.
 - **Fire TV Live TV, smoother still.** The colour glow sits under the page and only as big as the light, instead of a full-screen layer blended on every frame, and the channel preview waits until the highlight has rested a little longer before it starts a stream.
 - **Fire TV Live TV smoothness.** The channel list, the guide, the games and the picks are read off the main thread, the guide for the rows on screen comes first, and moving the highlight redraws only the top of the page, so opening Live TV and moving through it stutter less.
