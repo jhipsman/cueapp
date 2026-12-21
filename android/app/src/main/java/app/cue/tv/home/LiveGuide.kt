@@ -263,6 +263,12 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
+    // A soft light in the highlighted channel's topic colour behind the top
+    // left of the page, easing from one colour to the next as the highlight
+    // moves. Under the page, and only as big as the light: a full-screen
+    // layer on top had to be blended again on every frame (the Fire TV Cube
+    // ran slightly late on most frames with it).
+    LiveGlow(spotState, shown)
     Column(Modifier.fillMaxSize()) {
         HeroSlot(api, spotState, guideState, shown, now)
 
@@ -350,10 +356,6 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
             }
         }
     }
-    // A soft light in the highlighted channel's topic colour over the top
-    // left of the page, easing from one colour to the next as the highlight
-    // moves (over everything, faintly, so nothing cuts it off).
-    LiveGlow(spotState, shown)
     if (filtering) {
         GuideFilters(
             picture = picture, onPicture = { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } },
@@ -454,9 +456,10 @@ private fun LiveGlow(spot: androidx.compose.runtime.State<Channel?>, shown: List
     val at = spot.value ?: shown.firstOrNull()
     val glow = androidx.compose.animation.animateColorAsState(
         if (at == null || at.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(at.topic), 0.65f, 0.5f, alpha = 0.16f), tween(600), label = "live-glow")
-    Box(Modifier.fillMaxSize().drawBehind {
+    Box(Modifier.fillMaxWidth(0.62f).fillMaxHeight(0.62f).drawBehind {
         val c = glow.value
-        if (c.alpha > 0f) drawRect(Brush.radialGradient(listOf(c, Color.Transparent), center = androidx.compose.ui.geometry.Offset(420f, 120f), radius = 1000f))
+        if (c.alpha > 0f) drawRect(Brush.radialGradient(listOf(c, Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.1f), radius = size.height * 0.85f)) // fades out before the box ends and before the preview starts: no edge
     })
 }
 
@@ -475,7 +478,9 @@ private fun GuideHero(api: CueApi, ch: Channel, shows: List<GuideShow>?, now: Lo
                 }
             }
             // One preview for every channel, over the logo (it fades in at its picture).
-            LivePreview(api, ch, Modifier.fillMaxSize())
+            // Only once the highlight has rested a moment: starting a stream
+            // while the remote is still moving made some presses lag.
+            LivePreview(api, ch, Modifier.fillMaxSize(), settle = 1200)
             // Fading into the page, to the left and at the bottom.
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.35f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
