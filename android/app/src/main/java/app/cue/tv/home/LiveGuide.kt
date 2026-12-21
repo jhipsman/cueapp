@@ -220,19 +220,25 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
         // The rows on screen first, so the guide fills in at once; the rest
         // after. Each answer is read and merged off the main thread, which
         // used to stall the remote as Live TV opened.
-        for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
-            val fetched = runCatching { api.guide(part, start, hours + 1) }.getOrNull()
-            if (fetched == null) {
-                part.forEach { GuideKept.asked.remove("$it@$start@$hours") } // ask again next time
-                continue
+        // Channels asked for but not read in yet. If the list changes while
+        // this runs, this run is cancelled: those go back to "not asked", or
+        // the next run would skip them and their rows would stay empty.
+        val pending = need.toMutableSet()
+        try {
+            for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
+                val fetched = runCatching { api.guide(part, start, hours + 1) }.getOrNull()
+                if (fetched == null) continue // ask again next time
+                // Merged show by show, so moving the guide keeps what it had.
+                val had = guide
+                val merged = withContext(Dispatchers.Default) {
+                    had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
+                }
+                guide = merged
+                GuideKept.shows = merged
+                pending.removeAll(part.toSet())
             }
-            // Merged show by show, so moving the guide keeps what it had.
-            val had = guide
-            val merged = withContext(Dispatchers.Default) {
-                had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
-            }
-            guide = merged
-            GuideKept.shows = merged
+        } finally {
+            pending.forEach { GuideKept.asked.remove("$it@$start@$hours") }
         }
     }
 
