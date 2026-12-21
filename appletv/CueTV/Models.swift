@@ -148,10 +148,12 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     let soon: Bool?      // not out anywhere yet (Coming soon)
     let quiet: Bool?     // never promote automatically, even on the screensaver
     let outDate: String? // on Coming soon: the day it streams ("2026-03-04"), when known
+    // Continue Watching: a film Cue reminded you to finish, and what's left ("48 min left").
+    var finishNudge: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate, quiet
+        case soon, outDate, quiet, finishNudge
         case isNew = "new"
     }
 
