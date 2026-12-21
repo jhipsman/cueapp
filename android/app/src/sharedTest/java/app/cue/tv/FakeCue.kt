@@ -76,7 +76,15 @@ class FakeCue : Dispatcher() {
         .put("seasons", if (kind == "tv") JSONArray().put(JSONObject().put("number", 1).put("name", "Season 1")) else JSONArray())
         .put("more", cards(8, 3))
         .put("people", JSONArray().put(JSONObject().put("id", 500).put("name", "Ana Reyes").put("character", "Captain Rhee")))
+        .apply { if (kind == "movie") put("collection", series(id)) }
         .apply { if (kind == "tv") put("nextEpisode", JSONObject().put("season", 1).put("episode", 5).put("title", "The Long Night").put("aired", false).put("coming", "Coming Friday").put("notify", true)) }
+
+    // A film series of five: the first three seen, the fourth next.
+    private fun series(id: Int) = JSONObject().put("id", 10).put("name", "The Harbor Collection")
+        .put("parts", JSONArray().apply { repeat(5) { i -> put(card(i, "movie").put("part", i + 1).apply { if (i < 3) put("watched", true) }) } })
+        .put("part", (id - 100 + 1).coerceIn(1, 5)).put("count", 5).put("watched", 3)
+        .put("label", "Part ${(id - 100 + 1).coerceIn(1, 5)} of 5 · 3 watched")
+        .put("continue", card(3, "movie").put("part", 4)).put("continueLabel", "Continue with Part 4")
 
     private fun episodes() = JSONArray().apply {
         repeat(4) { put(JSONObject().put("season", 1).put("episode", it + 1).put("title", "Episode ${it + 1}").put("runtime", 48)) }

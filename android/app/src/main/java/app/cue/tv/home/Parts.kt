@@ -221,7 +221,9 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                 val top = card.top10 // the server's mark (not on the Top 10 row itself)
                 if (card.isNew) Chip(if (card.kind == "tv") "NEW EPISODE" else "NEW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
                 else if (top && !card.inTheaters && !card.outNow && !card.soon) Chip("TOP 10", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color.White, fg = Color.Black)
-                card.rating?.takeIf { it >= 8.0 && !wide }?.let {
+                // Seen already (a film series' films): a tick, not the score.
+                if (card.watched) Chip("✓ WATCHED", Modifier.align(Alignment.TopEnd).padding(7.dp), bg = Color(0xE6FFFFFF), fg = Color.Black)
+                else card.rating?.takeIf { it >= 8.0 && !wide }?.let {
                     Chip("★ " + String.format(java.util.Locale.US, "%.1f", it), Modifier.align(Alignment.TopEnd).padding(7.dp))
                 }
                 if (card.inTheaters) Chip("IN THEATERS", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color(0xFFF5C518), fg = Color.Black)

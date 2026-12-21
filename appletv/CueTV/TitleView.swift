@@ -67,6 +67,9 @@ struct TitleView: View {
                         if let people = t.people, !people.isEmpty {
                             castRow(people)
                         }
+                        if let series = t.collection, series.parts.count > 1 {
+                            CardRow(title: series.name, items: series.parts)
+                        }
                         if let more = t.more, !more.isEmpty {
                             CardRow(title: "More Like This", items: Array(more.prefix(18)))
                         }
@@ -122,6 +125,11 @@ struct TitleView: View {
                 Text(note).font(.system(size: 22, weight: .semibold)).foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.09))
                     .padding(.top, 16)
             }
+            if let series = t.collection, let label = series.label {
+                // In a film series: which part, and how many were seen.
+                Text(label).font(.system(size: 22, weight: .semibold)).foregroundStyle(cue.accentColor)
+                    .lineLimit(1).padding(.top, 16)
+            }
             if let d = t.directors, !d.isEmpty {
                 (Text(t.kind == "tv" ? "Created by  " : "Directed by  ").foregroundColor(Look.dim) + Text(d.prefix(2).joined(separator: ", ")))
                     .font(.system(size: 20))
@@ -140,6 +148,14 @@ struct TitleView: View {
                         .buttonStyle(PillStyle(primary: true))
                         .focused($primaryFocused)
                         .accessibilityIdentifier("title.play")
+                    if let series = t.collection, let next = series.continue, next.tmdbId != t.tmdbId, let words = series.continueLabel {
+                        // The film to watch next in the series, when it isn't this one.
+                        Button {
+                            cue.playing = PlayRequest(kind: "movie", tmdbId: next.tmdbId, season: 0, episode: 0, title: next.title, subtitle: "", start: -1)
+                        } label: { Label(words, systemImage: "play") }
+                            .buttonStyle(PillStyle())
+                            .accessibilityIdentifier("title.seriesContinue")
+                    }
                     if reminding {
                         Button { changeReminder(t, on: false) } label: {
                             Label("Dismiss Reminder", systemImage: "bell.slash")

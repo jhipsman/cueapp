@@ -1305,6 +1305,24 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         Gap(8.dp)
                         Text("$note · usually a camera recording for now", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF5C518))
                     }
+                    // In a film series: which part, how many seen, and the
+                    // film to go to next when it isn't this one.
+                    t.seriesLabel?.let { label ->
+                        Gap(10.dp)
+                        Row(Modifier.rise(200), verticalAlignment = Alignment.CenterVertically) {
+                            // The series' name heads its row further down.
+                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                color = LocalAccent.current, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            val next = t.seriesContinue
+                            if (next != null && next.tmdbId != c.tmdbId && t.seriesContinueLabel != null) {
+                                HGap(12.dp)
+                                Pill(t.seriesContinueLabel, icon = app.cue.tv.R.drawable.ic_cue_play,
+                                    modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }) {
+                                    playback.playTitle("movie", next.tmdbId, 0, 0)
+                                }
+                            }
+                        }
+                    }
                     if (t.directors.isNotEmpty()) {
                         Gap(8.dp)
                         Row(Modifier.rise(230)) {
@@ -1388,6 +1406,14 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         IconAction(if (thumb == "down") "Not for me (it stays off Home)" else "Not for me", icon = app.cue.tv.R.drawable.ic_cue_dislike, on = thumb == "down", onFocus = say) {
                             val next = if (thumb == "down") "" else "down"
                             scope.launch { if (runCatching { api.setThumb(c.kind, c.tmdbId, next) }.isSuccess) { thumb = next; caption = if (next == "down") "Not for me (it stays off Home)" else "Not for me" } }
+                        }
+                        // A film in a series: marked seen here, for the series' count.
+                        if (c.kind == "movie" && t.seriesLabel != null && notOut == null) {
+                            var seen by remember(t) { mutableStateOf(t.series.firstOrNull { it.tmdbId == c.tmdbId }?.watched == true) }
+                            IconAction(if (seen) "Watched (press to unmark)" else "Mark as watched", glyph = "✓", on = seen, onFocus = say) {
+                                val next = !seen
+                                scope.launch { if (runCatching { api.setMovieWatched(c.tmdbId, t.runtime, next) }.isSuccess) { seen = next; caption = if (next) "Watched" else "Mark as watched" } }
+                            }
                         }
                         if (started || (c.kind == "tv" && t.resumeEpisode != null && (t.resumeEpisode != 1 || t.resumeSeason != t.seasons.firstOrNull()?.number))) {
                             var off by remember(t) { mutableStateOf(false) }

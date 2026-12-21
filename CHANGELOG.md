@@ -9,6 +9,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **Film series progress.** A film in a series says where it sits and how far you are ("Part 2 of 5 · 3 watched"), and its series row ticks the films you've seen. When the film to watch next isn't this one, a button goes straight to it ("Continue with Part 3", "Resume Part 3", or "Start with Part 1"). Once you finish a film in a series, the next one waits on Continue watching ("Up next · Part 3 of 5"). On Fire TV, the ✓ button marks a film in a series as seen, and the film series pages under Browse count what you've watched. On Fire TV, Apple TV and the web.
 - **Episode release dates and alerts.** Episodes that aren't out yet say when they're coming ("Coming Friday", "Coming Jan 9"), and a show's page names its next episode. Notify me (the bell on the web, OK on the episode on Fire TV, Select on Apple TV) tells you once the episode can actually be watched on Cue, not just when it airs: Cue looks for it every hour from its air date, gets it ready in Premiumize when needed, then puts it on Home's Out now row with a phone alert where those are on. Watching it clears the alert. If nothing turns up within two weeks, Cue says so and stops looking.
 
 ### Changed

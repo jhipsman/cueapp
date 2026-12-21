@@ -102,7 +102,7 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		raw := s.continueWatchingFrom(ctx, history, marks)
+		raw := s.continueWatchingFrom(ctx, prof.ID, history, marks)
 		// New episodes depends on the original set of shows in progress,
 		// independent of enrichment and filtering of the visible row.
 		inProgress := slices.Clone(raw)

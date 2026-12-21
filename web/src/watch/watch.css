@@ -9826,3 +9826,18 @@ html.lite .wx-player .wx-upnext-fill {
 .wx-sports-pin.on {
   opacity: 1;
 }
+
+/* A film series: which part this is and how many were seen; a seen film's tick. */
+.wx-series-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 16px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--wx-accent, #fff);
+}
+.wx-card-watched {
+  color: #0b0c0f;
+  background: rgba(255, 255, 255, 0.9);
+}

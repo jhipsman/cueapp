@@ -411,6 +411,8 @@ export interface WatchCard {
   outNow?: boolean // on "Out now": a title this profile asked about came out
   recap?: string // Continue Watching, away a while: what happened last time
   top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
+  part?: number // in a film series' films: its place in the series
+  watched?: boolean // in a film series' films: this profile has seen it
 }
 // What brings a title's artwork alive: its logo, the main colour of its
 // picture ("r, g, b") and a YouTube trailer id.
@@ -544,7 +546,20 @@ export interface WatchTitle extends WatchCard {
   // A show's next episode announced and not out yet ("S3:E4 · Coming Friday").
   nextEpisode?: WatchEpisode
   // The film series it's part of: its films in order, and the next one out.
-  collection?: { id: number; name: string; parts: WatchCard[]; next?: WatchCard }
+  // The film series it's in: "Part 2 of 5 · 3 watched" (label), and the film
+  // to watch next in it with its button's words ("Continue with Part 3").
+  collection?: {
+    id: number
+    name: string
+    parts: WatchCard[]
+    next?: WatchCard
+    part?: number
+    count?: number
+    watched: number
+    label?: string
+    continue?: WatchCard
+    continueLabel?: string
+  }
 }
 export interface WatchEpisode {
   season: number

@@ -155,6 +155,35 @@ class ScreensTest {
         focusedOn("Home")
     }
 
+    // A film in a series: which part, how many were seen, Continue to the
+    // right film, and the series' films with a tick on the ones seen.
+    @Test
+    fun filmSeriesProgress() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        see("Streaming services")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Prime Video")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Paper Moons") // a film: Part 2 of the stand-in series
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Part 2 of 5 · 3 watched")
+        see("Continue with Part 4")
+        shot("film-series-title")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        focusedOn("Continue with Part 4")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the buttons, the cast, the series
+        see("✓ WATCHED")
+        shot("film-series-row")
+    }
+
     // A show's episodes not out yet: their day, and OK is Notify me (not Play).
     @Test
     fun episodesNotOutYetOfferNotifyMe() {
