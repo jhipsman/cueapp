@@ -86,9 +86,14 @@ private val CellGap = 4.dp
 private val RowHeight = 44.dp
 private val LiveRed = Color(0xFFE5484D)
 
-// The guide as read so far, for as long as the app runs.
+// The guide as read so far, for as long as the app runs. One state that
+// every Live TV page reads: a page made while another was still loading
+// sees the guide when it arrives (each used to keep its own copy, and a
+// second page could skip the load as already asked and stay empty).
 private object GuideKept {
-    var shows: Map<String, List<GuideShow>> = emptyMap()
+    val shows = mutableStateOf<Map<String, List<GuideShow>>>(emptyMap())
+    // Channels and hours read in already (only once read: a load cut off
+    // part way leaves them to be asked again).
     val asked = HashSet<String>()
 }
 
@@ -210,29 +215,28 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     // TV shows it at once. Only channels and hours not asked for yet are
     // fetched (Live TV opening used to read every channel two or three
     // times as the list settled, redrawing every row each time).
-    val guideState = remember { mutableStateOf(GuideKept.shows) }
-    var guide by guideState
+    val guideState = GuideKept.shows
+    val guide by guideState
     val ids = remember(shown) { shown.map { it.id } }
     LaunchedEffect(ids, start, hours) {
         delay(120) // the list often changes twice as Live TV opens: ask once
-        val need = ids.filter { GuideKept.asked.add("$it@$start@$hours") }
+        val need = ids.filter { "$it@$start@$hours" !in GuideKept.asked }
         if (need.isEmpty()) return@LaunchedEffect
         // The rows on screen first, so the guide fills in at once; the rest
         // after. Each answer is read and merged off the main thread, which
         // used to stall the remote as Live TV opened.
         for (part in listOf(need.take(24), need.drop(24)).filter { it.isNotEmpty() }) {
-            val fetched = runCatching { api.guide(part, start, hours + 1) }.getOrNull()
-            if (fetched == null) {
-                part.forEach { GuideKept.asked.remove("$it@$start@$hours") } // ask again next time
-                continue
-            }
+            val fetched = try { api.guide(part, start, hours + 1) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                ?: continue // ask again next time
             // Merged show by show, so moving the guide keeps what it had.
-            val had = guide
-            val merged = withContext(Dispatchers.Default) {
+            val merge = { had: Map<String, List<GuideShow>> ->
                 had + fetched.mapValues { (id, list) -> (had[id].orEmpty() + list).distinctBy { it.start }.sortedBy { it.start } }
             }
-            guide = merged
-            GuideKept.shows = merged
+            val had = GuideKept.shows.value
+            val merged = withContext(Dispatchers.Default) { merge(had) }
+            // Another page added to it meanwhile: merged again into that (rare).
+            GuideKept.shows.value = if (GuideKept.shows.value === had) merged else merge(GuideKept.shows.value)
+            part.forEach { GuideKept.asked.add("$it@$start@$hours") }
         }
     }
 
@@ -263,6 +267,12 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
+    // A soft light in the highlighted channel's topic colour behind the top
+    // left of the page, easing from one colour to the next as the highlight
+    // moves. Under the page, and only as big as the light: a full-screen
+    // layer on top had to be blended again on every frame (the Fire TV Cube
+    // ran slightly late on most frames with it).
+    LiveGlow(spotState, shown)
     Column(Modifier.fillMaxSize()) {
         HeroSlot(api, spotState, guideState, shown, now)
 
@@ -350,10 +360,6 @@ fun LiveScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit) {
             }
         }
     }
-    // A soft light in the highlighted channel's topic colour over the top
-    // left of the page, easing from one colour to the next as the highlight
-    // moves (over everything, faintly, so nothing cuts it off).
-    LiveGlow(spotState, shown)
     if (filtering) {
         GuideFilters(
             picture = picture, onPicture = { picture = when (picture) { "" -> "HD"; "HD" -> "4K"; else -> "" } },
@@ -454,9 +460,10 @@ private fun LiveGlow(spot: androidx.compose.runtime.State<Channel?>, shown: List
     val at = spot.value ?: shown.firstOrNull()
     val glow = androidx.compose.animation.animateColorAsState(
         if (at == null || at.topic.isEmpty()) Color.Transparent else Color.hsl(topicHue(at.topic), 0.65f, 0.5f, alpha = 0.16f), tween(600), label = "live-glow")
-    Box(Modifier.fillMaxSize().drawBehind {
+    Box(Modifier.fillMaxWidth(0.62f).fillMaxHeight(0.62f).drawBehind {
         val c = glow.value
-        if (c.alpha > 0f) drawRect(Brush.radialGradient(listOf(c, Color.Transparent), center = androidx.compose.ui.geometry.Offset(420f, 120f), radius = 1000f))
+        if (c.alpha > 0f) drawRect(Brush.radialGradient(listOf(c, Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.1f), radius = size.height * 0.85f)) // fades out before the box ends and before the preview starts: no edge
     })
 }
 
@@ -475,7 +482,9 @@ private fun GuideHero(api: CueApi, ch: Channel, shows: List<GuideShow>?, now: Lo
                 }
             }
             // One preview for every channel, over the logo (it fades in at its picture).
-            LivePreview(api, ch, Modifier.fillMaxSize())
+            // Only once the highlight has rested a moment: starting a stream
+            // while the remote is still moving made some presses lag.
+            LivePreview(api, ch, Modifier.fillMaxSize(), settle = 1200)
             // Fading into the page, to the left and at the bottom.
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background, 0.45f to Background.copy(alpha = 0.35f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
