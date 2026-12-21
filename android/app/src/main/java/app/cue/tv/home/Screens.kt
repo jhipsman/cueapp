@@ -1027,7 +1027,8 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                 // The Movies and Shows tabs open with their own Top 10.
                 if (only != null && h.top10.isNotEmpty()) item(key = "top10-first") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 // The Top 10 comes after what you're watching (or the first row).
-                val topAt = maxOf(0, rows.count { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" } - 1)
+                // (Collections pinned to the top can come before them.)
+                val topAt = maxOf(0, rows.indexOfLast { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" })
                 rows.forEachIndexed { i, r ->
                     item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, keepPlace = true, onClick = onCard) }
                     // Big tiles under the first row: back to the last channel,
@@ -1218,6 +1219,9 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
     var season by remember(card.key) { mutableIntStateOf(0) }
     var episodes by remember(card.key) { mutableStateOf<List<Episode>>(emptyList()) }
     var inList by remember(card.key) { mutableStateOf(false) }
+    // Add to a collection: its panel open over the page.
+    var picking by remember(card.key) { mutableStateOf(false) }
+    val pickFocus = remember(card.key) { FocusRequester() }
     val scope = rememberCoroutineScope()
     val playFocus = remember(card.key) { FocusRequester() }
     LaunchedEffect(card.key) {
@@ -1379,6 +1383,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                                 if (runCatching { api.setInList(c.kind, c.tmdbId, on) }.isSuccess) { inList = on; caption = if (on) "In My List" else "Add to My List" }
                             }
                         }
+                        IconAction("Add to a collection", icon = app.cue.tv.R.drawable.ic_cue_collection, modifier = Modifier.focusRequester(pickFocus), onFocus = say) { picking = true }
                         // Thumbs: "Not for me" keeps it off Home.
                         var thumb by remember(t) { mutableStateOf(t.thumb) }
                         IconAction(if (thumb == "up") "Liked" else "Like", icon = app.cue.tv.R.drawable.ic_cue_like, on = thumb == "up", onFocus = say) {
@@ -1479,6 +1484,10 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                 }
             }
         }
+        }
+        if (picking) CollectionPicker(api, c) {
+            picking = false
+            scope.launch { delay(60); runCatching { pickFocus.requestFocus() } }
         }
     }
     }

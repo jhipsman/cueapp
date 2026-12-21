@@ -9,6 +9,8 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 ## [Unreleased]
 
 ### Added
+- **Your own collections.** Make lists of films and shows, like "Christmas films": the collection button on a title's page (Fire TV and the web) puts it in one, or makes a new one with it in. Each collection is a row on Home, and one pinned to the top sits above Continue watching. On Fire TV, Library's "Save as a Home row" keeps the genre and order you picked as a collection that fills itself. Find them under Browse > Your collections on Fire TV and on My List on the web, where you can take one off Home, pin it, rename it or delete it. They're per profile.
+- **Finish a film you stopped.** About a day after you stop a film part-way (a quarter in, with at least ten minutes left), Cue reminds you once, with a phone alert where those are on, between 9 AM and 9 PM. On Home, the film moves to the front of Continue watching tagged Finish it, with how much is left. Films hidden from Continue watching or marked Not for me are left alone.
 - **Episode release dates and alerts.** Episodes that aren't out yet say when they're coming ("Coming Friday", "Coming Jan 9"), and a show's page names its next episode. Notify me (the bell on the web, OK on the episode on Fire TV, Select on Apple TV) tells you once the episode can actually be watched on Cue, not just when it airs: Cue looks for it every hour from its air date, gets it ready in Premiumize when needed, then puts it on Home's Out now row with a phone alert where those are on. Watching it clears the alert. If nothing turns up within two weeks, Cue says so and stops looking.
 
 ### Changed

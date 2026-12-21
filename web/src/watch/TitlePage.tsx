@@ -9,6 +9,7 @@ import FreeElsewhere from './FreeElsewhere'
 import { Frames, PreviewVideo, useFrames, usePreview } from './living'
 import { Ambient, Card, epCode, minutes, playHref, Row, Scores, TitleMark, useExtras, useTint } from './parts'
 import { tvRemote } from './tv'
+import { CollectionSheet } from './collections'
 
 // A movie's or a show's page: the banner with ratings and Play, then for a
 // show its seasons and episodes, then cast and "More like this".
@@ -19,6 +20,8 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   const [title, setTitle] = useState<WatchTitle | null>(null)
   const [error, setError] = useState('')
   const [inList, setInList] = useState(false)
+  // Add to a collection: its sheet open.
+  const [collecting, setCollecting] = useState(false)
   const [season, setSeason] = useState<number | null>(null)
   useDocumentTitle(title?.title ?? 'Watch')
   // The page takes the colour of the title's picture.
@@ -175,6 +178,9 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
             >
               <Icon name={inList ? 'check' : 'plus'} size={20} strokeWidth={2.5} />
             </button>
+            <button className="wx-btn wx-round" onClick={() => setCollecting(true)} title="Add to a collection" aria-label="Add to a collection">
+              <Icon name="layers" size={19} />
+            </button>
             {title.theaterNote && (
               <button
                 className={`wx-btn wx-round${reminding ? ' on' : ''}`}
@@ -258,6 +264,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
           </>
         )}
       </div>
+      {collecting && <CollectionSheet of={{ kind, tmdbId, title: title.title }} onClose={() => setCollecting(false)} />}
     </div>
   )
 }

@@ -497,6 +497,9 @@ data class Tile(
     val recap: String? = null,
     // In a Top 10 today (the server marks it, for the TOP 10 badge).
     val top10: Boolean = false,
+    // Continue Watching, a film Cue reminded this profile to finish: what's
+    // left ("40 min left"), tagged FINISH IT.
+    val finishNudge: String? = null,
 ) {
     val key get() = "$kind-$tmdbId-${season ?: 0}-${episode ?: 0}"
     // Being watched (Continue Watching, new episodes): its page offers Resume.
@@ -518,6 +521,7 @@ data class Tile(
             reminding = o.optBoolean("reminding"),
             recap = o.str("recap"),
             top10 = o.optBoolean("top10"),
+            finishNudge = o.str("finishNudge"),
         )
     }
 }

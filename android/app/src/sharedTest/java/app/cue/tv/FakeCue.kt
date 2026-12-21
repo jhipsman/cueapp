@@ -65,9 +65,12 @@ class FakeCue : Dispatcher() {
     private fun home() = JSONObject()
         .put("hero", card(0, "movie").put("logoUrl", ""))
         .put("rows", JSONArray()
-            .put(row("continue", "Continue watching", JSONArray().apply { started?.let { put(it) } }.put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))))
+            .put(row("continue", "Continue watching", JSONArray().apply { started?.let { put(it) } }.put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))
+                // A film Cue reminded you to finish.
+                .put(card(5, "movie").put("progress", 0.55).put("finishNudge", "48 min left"))))
             .put(row("trending-movies", "Trending movies", cards(10, 2, "movie")))
-            .put(row("trending-tv", "Trending shows", cards(10, 4, "tv"))))
+            .put(row("trending-tv", "Trending shows", cards(10, 4, "tv")))
+            .apply { collections.filter { it.optBoolean("onHome") }.forEach { c -> put(row("collection-" + c.optLong("id"), c.optString("name"), collectionItems(c.optLong("id")))) } })
         .put("top10", JSONArray().put(JSONObject().put("key", "netflix").put("name", "Netflix")
             .put("items", cards(10, 1)).put("movies", cards(10, 1, "movie")).put("shows", cards(10, 1, "tv"))))
 
@@ -180,6 +183,60 @@ class FakeCue : Dispatcher() {
             .put("connections", 1).put("canRecord", true)
     }
 
+    // This profile's own collections, kept while the test runs.
+    val collections: MutableList<JSONObject> = java.util.Collections.synchronizedList(mutableListOf(
+        JSONObject().put("id", 1).put("name", "Christmas films").put("onHome", true).put("pinned", false).put("count", 3).put("posters", JSONArray()),
+        JSONObject().put("id", 2).put("name", "Comedy films, newest").put("view", JSONObject().put("kind", "movie").put("genre", 35).put("sort", "newest"))
+            .put("onHome", true).put("pinned", false).put("count", 0).put("posters", JSONArray()),
+    ))
+    private val inCollection = java.util.Collections.synchronizedMap(mutableMapOf(1L to mutableSetOf(102, 103, 104)))
+    private fun collectionItems(id: Long) = if (id == 2L) cards(8, 6, "movie") else JSONArray().apply {
+        (inCollection[id] ?: emptySet()).sorted().forEach { put(card(it - 100, "movie")) }
+    }
+    private fun collectionsAnswer(kind: String?, tmdbId: Int) = JSONArray().apply {
+        collections.forEach { c ->
+            val set = inCollection[c.optLong("id")] ?: emptySet()
+            val posters = JSONArray().apply { if (base.isNotEmpty()) set.take(4).forEach { put("$base/art/poster/${(it - 100) % names.size}.png") } }
+            put(JSONObject(c.toString()).put("count", if (c.has("view")) 0 else set.size).put("posters", posters)
+                .apply { if (kind != null) put("has", tmdbId in set) })
+        }
+    }
+    private fun collectionsCall(request: RecordedRequest, path: String): MockResponse {
+        val parts = path.removePrefix("/api/watch/collections").trim('/').split("/").filter { it.isNotEmpty() }
+        val body = request.body.readUtf8().takeIf { it.isNotBlank() }?.let { JSONObject(it) } ?: JSONObject()
+        return when {
+            parts.isEmpty() && request.method == "GET" -> {
+                val q = request.requestUrl
+                ok(collectionsAnswer(q?.queryParameter("kind"), q?.queryParameter("tmdbId")?.toIntOrNull() ?: 0))
+            }
+            parts.isEmpty() -> {
+                val id = (collections.maxOfOrNull { it.optLong("id") } ?: 0) + 1
+                val c = JSONObject().put("id", id).put("name", body.optString("name").ifEmpty { "Comedy films, newest" }).put("onHome", true).put("pinned", false)
+                body.optJSONObject("view")?.let { c.put("view", it) }
+                collections.add(c)
+                inCollection[id] = body.optJSONObject("add")?.let { mutableSetOf(it.optInt("tmdbId")) } ?: mutableSetOf()
+                ok(JSONObject(c.toString()).put("count", inCollection[id]!!.size).put("posters", JSONArray()).put("has", body.has("add")))
+            }
+            parts.size == 1 && request.method == "GET" -> {
+                val c = collections.first { it.optLong("id") == parts[0].toLong() }
+                ok(JSONObject(c.toString()).put("items", collectionItems(parts[0].toLong())))
+            }
+            parts.size == 1 && request.method == "PUT" -> {
+                val c = collections.first { it.optLong("id") == parts[0].toLong() }
+                if (body.has("onHome")) c.put("onHome", body.optBoolean("onHome"))
+                if (body.has("pinned")) c.put("pinned", body.optBoolean("pinned"))
+                ok(c)
+            }
+            parts.size == 1 -> { collections.removeAll { it.optLong("id") == parts[0].toLong() }; MockResponse().setResponseCode(204) }
+            else -> {
+                val set = inCollection.getOrPut(parts[0].toLong()) { mutableSetOf() }
+                val id = parts[3].toInt()
+                if (request.method == "PUT") set.add(id) else set.remove(id)
+                ok(JSONObject().put("has", request.method == "PUT"))
+            }
+        }
+    }
+
     private fun ok(body: Any) = MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body.toString())
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -190,6 +247,7 @@ class FakeCue : Dispatcher() {
             path == "/api/auth/me" -> ok(JSONObject().put("username", "sam").put("role", "admin"))
             path == "/api/profiles" -> ok(JSONObject().put("profiles", JSONArray().put(JSONObject().put("id", 1).put("name", "Sam").put("avatar", "teal").put("main", true))))
             path == "/api/watch/home" -> ok(home())
+            path.startsWith("/api/watch/collections") -> collectionsCall(request, path)
             path.matches(Regex("/api/watch/tv/\\d+/season/\\d+")) -> ok(episodes())
             path.startsWith("/api/watch/notify/tv/") -> ok(JSONObject().put("notify", request.method == "PUT"))
             path.matches(Regex("/api/watch/(movie|tv)/\\d+")) -> {

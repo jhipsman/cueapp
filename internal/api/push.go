@@ -222,6 +222,10 @@ func (s *Server) pushRound(ctx context.Context) {
 	// Episodes asked about that play now go on Out now for every profile,
 	// phone alerts on or not (episode_alerts.go).
 	told := s.episodeAlertRound(ctx, time.Now())
+	// Films stopped part-way about a day ago (finish_nudge.go).
+	for pid := range s.finishRound(time.Now()) {
+		told[pid] = true
+	}
 	subs, err := s.WatchRepo.PushSubs()
 	if err != nil || len(subs) == 0 {
 		return
