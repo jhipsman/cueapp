@@ -221,7 +221,9 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             if !converted && start > 1 {
                 // Queue the seek before play. A late seek completion must never
                 // override Pause or bring a dismissed player back to life.
-                seek(p, to: start)
+                // Resuming: up to a few seconds early, at a keyframe, starts
+                // sooner than decoding up to the exact moment.
+                seek(p, to: start, early: 5)
             }
             if !paused { p.play() }
         } catch {
@@ -498,12 +500,12 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
         load()
     }
 
-    private func seek(_ p: AVPlayer, to seconds: Double) {
+    private func seek(_ p: AVPlayer, to seconds: Double, early: Double = 0) {
         seeking = true
         seekGeneration += 1
         let generation = seekGeneration
         p.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-               toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak p] completed in
+               toleranceBefore: CMTime(seconds: early, preferredTimescale: 600), toleranceAfter: .zero) { [weak self, weak p] completed in
             Task { @MainActor in
                 guard let self, let p, p === self.player, self.seekGeneration == generation else { return }
                 self.seeking = false
