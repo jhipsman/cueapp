@@ -1295,6 +1295,12 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         Text(it, fontSize = 14.sp, letterSpacing = (-0.1).sp, color = Color(0xE6FFFFFF), maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp,
                             modifier = Modifier.rise(170))
                     }
+                    // A show's next episode not out yet: when it's coming.
+                    t.nextEpisode?.let { n ->
+                        Gap(8.dp)
+                        Text("Next: ${epCode(n.season, n.episode) ?: ""}${n.title.takeIf { it.isNotBlank() && !it.matches(Regex("Episode \\d+")) }?.let { " · $it" } ?: ""} · ${n.coming ?: "Coming soon"}",
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LocalAccent.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     t.theaterNote?.let { note ->
                         Gap(8.dp)
                         Text("$note · usually a camera recording for now", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF5C518))
@@ -1356,6 +1362,16 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                             val next = !reminding
                             scope.launch { if (runCatching { api.setRemind(c.kind, c.tmdbId, next) }.isSuccess) { reminding = next; caption = if (next) "Reminding you when it streams" else "Remind me when it streams" } }
                         }
+                        // Notify me: told once the next episode can be watched here.
+                        t.nextEpisode?.let { n ->
+                            var notify by remember(t) { mutableStateOf(n.notify) }
+                            val code = epCode(n.season, n.episode) ?: "the next episode"
+                            fun label(on: Boolean) = if (on) "We'll tell you when $code is ready to watch" else "Notify me when $code is ready to watch"
+                            IconAction(label(notify), icon = app.cue.tv.R.drawable.ic_cue_bell, on = notify, onFocus = say) {
+                                val next = !notify
+                                scope.launch { if (runCatching { api.setEpisodeNotify(c.tmdbId, n.season, n.episode, next) }.isSuccess) { notify = next; caption = label(next) } }
+                            }
+                        }
                         IconAction(if (inList) "In My List" else "Add to My List",
                             icon = if (inList) app.cue.tv.R.drawable.ic_cue_check else app.cue.tv.R.drawable.ic_cue_add, on = inList, onFocus = say) {
                             scope.launch {
@@ -1402,16 +1418,29 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         }
                     }
                 }
-                item { Text("Hold OK on an episode to mark it watched", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp)) }
+                item { Text(if (episodes.any { !it.aired }) "Hold OK on an episode to mark it watched · OK on one not out yet: Notify me" else "Hold OK on an episode to mark it watched", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(start = Gutter + 2.dp)) }
                 item {
                     LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         items(episodes.distinctBy { "${it.season}-${it.episode}" }, key = { "${it.season}-${it.episode}" }) { e ->
                             // Held OK: marked watched, or not watched again.
+                            fun same(x: Episode) = x.season == e.season && x.episode == e.episode
                             EpisodeCard(e, onLongClick = {
+                                if (!e.aired) return@EpisodeCard
                                 val on = !e.finished
-                                episodes = episodes.map { x -> if (x.season == e.season && x.episode == e.episode) x.copy(finished = on, progress = if (on) 1.0 else null) else x }
+                                episodes = episodes.map { x -> if (same(x)) x.copy(finished = on, progress = if (on) 1.0 else null) else x }
                                 scope.launch { runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
-                            }) { playback.playTitle("tv", c.tmdbId, e.season, e.episode) }
+                            }) {
+                                if (e.aired) playback.playTitle("tv", c.tmdbId, e.season, e.episode)
+                                else {
+                                    // Not out yet: OK is Notify me (here at once, undone if Cue says no).
+                                    val on = !e.notify
+                                    episodes = episodes.map { x -> if (same(x)) x.copy(notify = on) else x }
+                                    scope.launch {
+                                        if (runCatching { api.setEpisodeNotify(c.tmdbId, e.season, e.episode, on) }.isFailure)
+                                            episodes = episodes.map { x -> if (same(x)) x.copy(notify = !on) else x }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1525,12 +1554,27 @@ fun EpisodeCard(e: Episode, onLongClick: (() -> Unit)? = null, onClick: () -> Un
                     Text("✓", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(accent).padding(horizontal = 6.dp))
                 }
+                if (!e.aired) {
+                    // Not out yet: dimmed, with its day, and a bell once Notify me is on.
+                    Box(Modifier.fillMaxSize().background(Color(0x8C000000)))
+                    Text((e.coming ?: "Coming soon").uppercase(), color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                        modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(4.dp)).background(accent).padding(horizontal = 6.dp, vertical = 2.dp))
+                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(if (e.notify) accent else Color(0x66000000)),
+                        contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.cue.tv.R.drawable.ic_cue_bell), contentDescription = null,
+                            modifier = Modifier.size(13.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (e.notify) Color.Black else Color.White))
+                    }
+                }
                 Sheen(focused)
             }
         }
         Text("${e.episode}. ${e.title}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
-        e.overview?.let { Text(it, fontSize = 10.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp) }
+        if (!e.aired) {
+            // Highlighted, it says what OK does.
+            Text(if (focused) (if (e.notify) "We'll tell you when it's ready · OK to stop" else "OK: notify me when it's ready") else if (e.notify) "We'll tell you when it's ready" else (e.coming ?: "Coming soon"),
+                fontSize = 10.sp, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else e.overview?.let { Text(it, fontSize = 10.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp) }
     }
 }
 

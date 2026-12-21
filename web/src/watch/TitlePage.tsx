@@ -141,6 +141,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
               <span>{kind === 'tv' ? 'Created by' : 'Directed by'}</span> {title.directors.slice(0, 2).join(', ')}
             </p>
           )}
+          {kind === 'tv' && title.nextEpisode && <NextUp key={`${tmdbId}-${title.nextEpisode.season}-${title.nextEpisode.episode}`} tmdbId={tmdbId} next={title.nextEpisode} />}
           {title.theaterNote && (
             <p className="wx-theaters" role="note">
               <Icon name="film" size={16} /> {title.theaterNote}. What's found now is usually a camera recording.
@@ -261,6 +262,29 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   )
 }
 
+// NextUp: a show's next episode not out yet, when it's coming, and Notify
+// me (told once it can actually be watched here, not just when it airs).
+function NextUp({ tmdbId, next }: { tmdbId: number; next: WatchEpisode }) {
+  const [on, setOn] = useState(!!next.notify)
+  const toggle = () => {
+    const v = !on
+    setOn(v)
+    api.setEpisodeNotify(tmdbId, next.season, next.episode, v).catch(() => setOn(!v))
+  }
+  return (
+    <p className="wx-next-up" role="note">
+      <Icon name="calendar" size={16} />
+      <span>
+        <b>{epCode(next.season, next.episode)}</b>
+        {next.title && !/^Episode \d+$/.test(next.title) ? ` · ${next.title}` : ''} · {next.coming ?? 'Coming soon'}
+      </span>
+      <button className={`wx-btn small${on ? ' on' : ''}`} onClick={toggle} aria-pressed={on}>
+        <Icon name={on ? 'check' : 'bell'} size={15} /> {on ? "We'll tell you" : 'Notify me'}
+      </button>
+    </p>
+  )
+}
+
 function Episodes({
   tmdbId,
   seasons,
@@ -296,6 +320,13 @@ function Episodes({
     void (async () => {
       for (const e of changing) await api.setEpisodeWatched(tmdbId, e.season, e.episode, e.runtime ?? undefined, on).catch(() => {})
     })()
+  }
+  // Notify me on an episode not out yet: here at once, then on the server.
+  function notify(e: WatchEpisode, on: boolean) {
+    const set = (v: boolean) =>
+      setLoaded((l) => l && { ...l, eps: l.eps.map((x) => (x.season === e.season && x.episode === e.episode ? { ...x, notify: v } : x)) })
+    set(on)
+    api.setEpisodeNotify(tmdbId, e.season, e.episode, on).catch(() => set(!on))
   }
   const aired = eps?.filter((e) => e.aired) ?? []
   const allWatched = aired.length > 0 && aired.every((e) => e.finished)
@@ -343,11 +374,22 @@ function Episodes({
             <div>
               <div className="wx-ep-head">
                 {e.title}
-                <span>{e.aired ? minutes(e.runtime) : e.airDate ? `Coming ${e.airDate}` : 'Coming soon'}</span>
+                <span className={e.aired ? undefined : 'wx-ep-coming'}>{e.aired ? minutes(e.runtime) : (e.coming ?? 'Coming soon')}</span>
               </div>
               {e.overview && <p>{e.overview}</p>}
             </div>
           </button>
+          {!e.aired && (
+            <button
+              className={`wx-ep-mark${e.notify ? ' on' : ''}`}
+              onClick={() => notify(e, !e.notify)}
+              aria-pressed={!!e.notify}
+              title={e.notify ? "Notifying you when it's ready to watch (click to stop)" : "Notify me when it's ready to watch"}
+              aria-label={e.notify ? `Stop notifying me about episode ${e.episode}` : `Notify me when episode ${e.episode} is ready to watch`}
+            >
+              <Icon name="bell" size={16} />
+            </button>
+          )}
           {e.aired && (
             <button
               className={`wx-ep-mark${e.finished ? ' on' : ''}`}

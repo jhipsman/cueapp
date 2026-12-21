@@ -541,6 +541,8 @@ export interface WatchTitle extends WatchCard {
   theaterNote?: string
   thumb?: 'up' | 'down' // this profile's thumb on it
   reminding?: boolean // this profile asked to be told when it's out
+  // A show's next episode announced and not out yet ("S3:E4 · Coming Friday").
+  nextEpisode?: WatchEpisode
   // The film series it's part of: its films in order, and the next one out.
   collection?: { id: number; name: string; parts: WatchCard[]; next?: WatchCard }
 }
@@ -556,6 +558,8 @@ export interface WatchEpisode {
   aired: boolean
   progress?: number
   finished?: boolean
+  coming?: string // not out yet: "Coming Friday", "Coming Jan 9", "Coming soon"
+  notify?: boolean // this profile asked to be told when it can be watched
 }
 
 // One-click play: the best release Premiumize can stream at once.
@@ -2718,6 +2722,11 @@ export const api = {
   // Tell this profile when a title is out to stream (or stop).
   setRemind: (kind: WatchKind, tmdbId: number, on: boolean) =>
     on ? put<{ reminding: boolean }>(`/watch/remind/${kind}/${tmdbId}`, {}) : del<{ reminding: boolean }>(`/watch/remind/${kind}/${tmdbId}`),
+  // Tell this profile when an episode can be watched here (or stop).
+  setEpisodeNotify: (tmdbId: number, season: number, episode: number, on: boolean) =>
+    on
+      ? put<{ notify: boolean }>(`/watch/notify/tv/${tmdbId}/${season}/${episode}`, {})
+      : del<{ notify: boolean }>(`/watch/notify/tv/${tmdbId}/${season}/${episode}`),
   // This profile's thumb on a title: up, down ("Not for me": off Home) or none.
   setThumb: (kind: WatchKind, tmdbId: number, thumb: '' | 'up' | 'down') => put<{ thumb: string }>(`/watch/thumb/${kind}/${tmdbId}`, { thumb }),
   addToWatchList: (kind: WatchKind, tmdbId: number) => put<null>(`/watch/list/${kind}/${tmdbId}`),

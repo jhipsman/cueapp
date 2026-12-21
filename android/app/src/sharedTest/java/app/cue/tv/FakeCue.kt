@@ -76,9 +76,13 @@ class FakeCue : Dispatcher() {
         .put("seasons", if (kind == "tv") JSONArray().put(JSONObject().put("number", 1).put("name", "Season 1")) else JSONArray())
         .put("more", cards(8, 3))
         .put("people", JSONArray().put(JSONObject().put("id", 500).put("name", "Ana Reyes").put("character", "Captain Rhee")))
+        .apply { if (kind == "tv") put("nextEpisode", JSONObject().put("season", 1).put("episode", 5).put("title", "The Long Night").put("aired", false).put("coming", "Coming Friday").put("notify", true)) }
 
     private fun episodes() = JSONArray().apply {
-        repeat(6) { put(JSONObject().put("season", 1).put("episode", it + 1).put("title", "Episode ${it + 1}").put("runtime", 48)) }
+        repeat(4) { put(JSONObject().put("season", 1).put("episode", it + 1).put("title", "Episode ${it + 1}").put("runtime", 48)) }
+        // Two not out yet: one with Notify me on.
+        put(JSONObject().put("season", 1).put("episode", 5).put("title", "The Long Night").put("aired", false).put("coming", "Coming Friday").put("notify", true))
+        put(JSONObject().put("season", 1).put("episode", 6).put("title", "Episode 6").put("aired", false).put("coming", "Coming Jan 9"))
     }
 
     // Shaped like the server's catalog: plain names, a country and topic
@@ -187,6 +191,7 @@ class FakeCue : Dispatcher() {
             path == "/api/profiles" -> ok(JSONObject().put("profiles", JSONArray().put(JSONObject().put("id", 1).put("name", "Sam").put("avatar", "teal").put("main", true))))
             path == "/api/watch/home" -> ok(home())
             path.matches(Regex("/api/watch/tv/\\d+/season/\\d+")) -> ok(episodes())
+            path.startsWith("/api/watch/notify/tv/") -> ok(JSONObject().put("notify", request.method == "PUT"))
             path.matches(Regex("/api/watch/(movie|tv)/\\d+")) -> {
                 val (kind, id) = path.removePrefix("/api/watch/").split("/")
                 ok(title(kind, id.toInt()))

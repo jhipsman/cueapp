@@ -219,6 +219,9 @@ func (s *Server) StartPush() (stop func()) {
 
 // pushRound queues and sends what each profile with alerts on should hear.
 func (s *Server) pushRound(ctx context.Context) {
+	// Episodes asked about that play now go on Out now for every profile,
+	// phone alerts on or not (episode_alerts.go).
+	told := s.episodeAlertRound(ctx, time.Now())
 	subs, err := s.WatchRepo.PushSubs()
 	if err != nil || len(subs) == 0 {
 		return
@@ -232,7 +235,7 @@ func (s *Server) pushRound(ctx context.Context) {
 			return
 		}
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
-		if s.queueNews(rctx, pid) > 0 {
+		if s.queueNews(rctx, pid) > 0 || told[pid] {
 			s.wakeProfile(rctx, pid)
 		}
 		cancel()

@@ -36,6 +36,7 @@ class ScreensTest {
     val compose = createEmptyComposeRule()
 
     private lateinit var server: MockWebServer
+    private lateinit var fake: FakeCue
     private lateinit var scenario: ActivityScenario<HomeActivity>
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private var n = 0
@@ -43,7 +44,7 @@ class ScreensTest {
     @Before
     fun setUp() {
         server = MockWebServer()
-        val fake = FakeCue()
+        fake = FakeCue()
         server.dispatcher = fake
         server.start()
         fake.base = server.url("/").toString().trimEnd('/')
@@ -152,6 +153,34 @@ class ScreensTest {
         focusedOn("Browse")
         press(KeyEvent.KEYCODE_BACK)
         focusedOn("Home")
+    }
+
+    // A show's episodes not out yet: their day, and OK is Notify me (not Play).
+    @Test
+    fun episodesNotOutYetOfferNotifyMe() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // Continue watching's show
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Next: S01E05 · The Long Night · Coming Friday")
+        shot("title-next-episode")
+        // Down to the episodes, then along to episode 6.
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 2) // the seasons, then the episodes
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        see("COMING JAN 9")
+        see("OK: notify me when it's ready")
+        shot("episodes-not-out-yet")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("We'll tell you when it's ready · OK to stop")
+        val until = System.currentTimeMillis() + 5_000
+        while (fake.asked.none { it == "PUT /api/watch/notify/tv/101/1/6" } && System.currentTimeMillis() < until) {
+            Thread.sleep(50); compose.mainClock.advanceTimeBy(100)
+        }
+        if (fake.asked.none { it == "PUT /api/watch/notify/tv/101/1/6" }) throw AssertionError("Notify me not sent: ${fake.asked.filter { "notify" in it || "play" in it }}")
+        if (fake.asked.any { it.contains("/api/play/") && it.endsWith("/1/6") }) throw AssertionError("an episode not out yet was played")
+        shot("episode-notify-on")
     }
 
     @Test

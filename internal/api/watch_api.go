@@ -630,6 +630,11 @@ type watchEpisode struct {
 	Progress  float64 `json:"progress,omitempty"` // 0 to 1
 	Finished  bool    `json:"finished,omitempty"`
 	ShowTitle string  `json:"showTitle,omitempty"`
+	// Coming, for one not out yet, says when ("Coming Friday", "Coming Jan
+	// 9", "Coming soon"); Notify, that this profile asked to be told when it
+	// can be watched (episode_alerts.go).
+	Coming string `json:"coming,omitempty"`
+	Notify bool   `json:"notify,omitempty"`
 }
 
 // GET /api/watch/tv/{tmdbId}/season/{season}: the season's episodes, with
@@ -660,9 +665,15 @@ func (s *Server) handleWatchSeason(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := make([]watchEpisode, 0, len(eps))
+	notify := s.WatchRepo.ShowEpisodeAlerts(pid, tmdbID)
+	now := time.Now()
 	for _, e := range eps {
 		we := watchEpisode{Season: e.Season, Episode: e.Episode, Title: e.Name, Overview: e.Overview, AirDate: e.AirDate,
 			Runtime: e.Runtime, StillURL: metadata.StillURL(e.StillPath), Rating: metadata.RoundRating(e.VoteAverage), Aired: aired(e.AirDate)}
+		if !we.Aired {
+			we.Coming = comingLabel(e.AirDate, now)
+		}
+		we.Notify = notify[[2]int{e.Season, e.Episode}]
 		if p, ok := progress[[2]int{e.Season, e.Episode}]; ok {
 			we.Progress, we.Finished = p.Fraction(), p.Finished()
 		}
@@ -730,6 +741,9 @@ type watchTitle struct {
 	Thumb string `json:"thumb,omitempty"`
 	// Reminding: this profile asked to be told when it's out.
 	Reminding bool `json:"reminding,omitempty"`
+	// NextEpisode, for a show, is the next episode announced and not out
+	// yet: its page says when it's coming, and offers Notify me.
+	NextEpisode *watchEpisode `json:"nextEpisode,omitempty"`
 	// Collection: the film series it's part of, its films in order, and
 	// the one after this (Next in the series, when it's out).
 	Collection *watchCollection `json:"collection,omitempty"`
@@ -861,6 +875,9 @@ func (s *Server) handleWatchShow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, t.Reminding = s.marksOf(pid).Has(watch.KindTV, tmdbID, watch.MarkRemind)
+	if !t.Soon {
+		t.NextEpisode = s.nextUp(d, pid, time.Now())
+	}
 
 	var wg sync.WaitGroup
 	wg.Add(3)
@@ -1007,8 +1024,11 @@ func (s *Server) handlePutWatchProgress(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "Couldn't save where you are.")
 		return
 	}
-	// Watching it answers the reminder.
+	// Watching it answers the reminder (and an episode's Notify me).
 	_ = s.WatchRepo.SetMark(pid, req.Kind, req.TMDBID, watch.MarkRemind, false)
+	if req.Kind == watch.KindTV {
+		_ = s.WatchRepo.SetEpisodeAlert(watch.EpisodeAlert{ProfileID: pid, TMDBID: req.TMDBID, Season: req.Season, Episode: req.Episode}, false)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

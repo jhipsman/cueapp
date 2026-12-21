@@ -28,6 +28,7 @@ struct TitleView: View {
     @State private var thumb = ""
     @State private var reminding = false
     @State private var updatingReminder = false
+    @State private var nextNotify = false
     @State private var caption = ""
 
     var body: some View {
@@ -112,6 +113,11 @@ struct TitleView: View {
                     .frame(width: 1100, alignment: .leading)
                     .padding(.top, 20)
             }
+            if let n = t.nextEpisode {
+                // A show's next episode not out yet: when it's coming.
+                Text(nextLine(n)).font(.system(size: 22, weight: .semibold)).foregroundStyle(cue.accentColor)
+                    .lineLimit(1).padding(.top, 16)
+            }
             if let note = t.notOut ?? t.theaterNote, !note.isEmpty {
                 Text(note).font(.system(size: 22, weight: .semibold)).foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.09))
                     .padding(.top, 16)
@@ -148,6 +154,16 @@ struct TitleView: View {
                         if (try? await cue.setInList(t.kind, t.tmdbId, on)) != nil { inList = on }
                     }
                 }
+                if let n = t.nextEpisode {
+                    // Notify Me: told once the next episode can be watched here.
+                    round(nextNotify ? "We’ll tell you when S\(n.season):E\(n.episode) is ready to watch" : "Notify me when S\(n.season):E\(n.episode) is ready to watch",
+                          nextNotify ? "bell.fill" : "bell", on: nextNotify) {
+                        let on = !nextNotify
+                        Task { [session = cue.sessionID] in
+                            if await cue.setEpisodeNotify(t.tmdbId, n.season, n.episode, on, session: session) { nextNotify = on }
+                        }
+                    }
+                }
                 thumbButton(t, "up")
                 thumbButton(t, "down")
             }
@@ -157,6 +173,24 @@ struct TitleView: View {
                 .frame(height: 28).padding(.top, 14).padding(.leading, 8)
         }
         .padding(.leading, Look.gutter + 4)
+    }
+
+    private func nextLine(_ n: WatchEpisode) -> String {
+        var line = "Next: S\(n.season):E\(n.episode)"
+        if !n.title.isEmpty, n.title.range(of: #"^Episode \d+$"#, options: .regularExpression) == nil { line += " · \(n.title)" }
+        return line + " · " + (n.coming ?? "Coming soon")
+    }
+
+    // Notify Me on an episode not out yet: here at once, undone if Cue says no.
+    private func toggleNotify(_ t: WatchTitle, _ e: WatchEpisode) {
+        let on = e.notify != true
+        func set(_ v: Bool) {
+            if let i = episodes.firstIndex(where: { $0.id == e.id }) { episodes[i].notify = v }
+        }
+        set(on)
+        Task { [session = cue.sessionID] in
+            if !(await cue.setEpisodeNotify(t.tmdbId, e.season, e.episode, on, session: session)) { set(!on) }
+        }
     }
 
     private func changeReminder(_ t: WatchTitle, on: Bool) {
@@ -240,7 +274,8 @@ struct TitleView: View {
             LazyHStack(alignment: .top, spacing: 32) {
                 ForEach(episodes) { e in
                     EpisodeCard(episode: e) {
-                        guard current(selection), e.season == selection.number, e.aired != false else { return }
+                        guard current(selection), e.season == selection.number else { return }
+                        if e.aired == false { toggleNotify(t, e); return }
                         cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: e.season, episode: e.episode,
                                                   title: t.title, subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: -1)
                     }
@@ -248,9 +283,8 @@ struct TitleView: View {
                         Button(e.finished == true ? "Mark as Not Watched" : "Mark as Watched") {
                             mark([e], e.finished != true, for: selection)
                         }
-                        .disabled(savingEpisodes)
+                        .disabled(savingEpisodes || e.aired == false)
                     }
-                    .disabled(e.aired == false)
                 }
             }
             .padding(.horizontal, Look.gutter)
@@ -298,6 +332,7 @@ struct TitleView: View {
             inList = t.inList ?? false
             thumb = t.thumb ?? ""
             reminding = t.reminding ?? false
+            nextNotify = t.nextEpisode?.notify ?? false
             if kind == "tv" {
                 if let season, t.seasons?.contains(where: { $0.number == season.number }) == true {
                     self.season = SeasonSelection(number: season.number, sessionID: session)
@@ -419,7 +454,14 @@ struct EpisodeCard: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
                 if e.aired == false {
-                    Chip(text: "COMING SOON").padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // Not out yet: dimmed, with its day, and a bell once Notify Me is on.
+                    Color.black.opacity(0.5)
+                    Chip(text: (e.coming ?? "Coming soon").uppercased()).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Image(systemName: e.notify == true ? "bell.circle.fill" : "bell.circle")
+                        .font(.system(size: 34))
+                        .foregroundStyle(e.notify == true ? Color.black : Color.white, e.notify == true ? cue.accentColor : Color.black.opacity(0.4))
+                        .padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             }
             .frame(width: 448, height: 252)
@@ -428,7 +470,8 @@ struct EpisodeCard: View {
         .buttonStyle(CaptionedCardStyle(scale: 1.08, caption: caption))
         .accessibilityIdentifier("episode.\(e.season).\(e.episode)")
         .accessibilityLabel(Text("Season \(e.season), episode \(e.episode), \(e.title)"))
-        .accessibilityValue(e.aired == false ? "Coming soon" : e.finished == true ? "Watched" : "")
+        .accessibilityValue(e.aired == false ? (e.coming ?? "Coming soon") + (e.notify == true ? ", notifying you" : "") : e.finished == true ? "Watched" : "")
+        .accessibilityHint(e.aired == false ? (e.notify == true ? "Stops the notification" : "Notifies you when it's ready to watch") : "")
         .focused($focused)
     }
 
@@ -437,12 +480,19 @@ struct EpisodeCard: View {
             Text("\(episode.episode). \(episode.title)")
                 .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                 .opacity(focused ? 1 : 0.8)
-            HStack(spacing: 12) {
-                if let r = episode.runtime, r > 0 { Text(runtimeText(r)).lineLimit(1).fixedSize() }
-                if let o = episode.overview { Text(o).lineLimit(2) }
+            if episode.aired == false {
+                // Highlighted, it says what Select does.
+                Text(focused ? (episode.notify == true ? "We’ll tell you when it’s ready · Select to stop" : "Select: notify me when it’s ready")
+                     : episode.notify == true ? "We’ll tell you when it’s ready" : (episode.coming ?? "Coming soon"))
+                    .foregroundStyle(cue.accentColor).font(.system(size: 19, weight: .semibold)).lineLimit(1)
+            } else {
+                HStack(spacing: 12) {
+                    if let r = episode.runtime, r > 0 { Text(runtimeText(r)).lineLimit(1).fixedSize() }
+                    if let o = episode.overview { Text(o).lineLimit(2) }
+                }
+                .foregroundStyle(Look.dim)
+                .font(.system(size: 19))
             }
-            .foregroundStyle(Look.dim)
-            .font(.system(size: 19))
         }
         .padding(.top, 20)
         .offset(y: focused && !still ? 10 : 0)

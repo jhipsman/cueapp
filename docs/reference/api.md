@@ -767,6 +767,8 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watch/list/{kind}/{tmdbId}` | signed in | PUT /api/watch/list/{kind}/{tmdbId} |
 | GET | `/api/watch/logo/{kind}/{tmdbId}` | signed in | GET /api/watch/logo/{kind}/{tmdbId}: a title's logo artwork, for the TV apps' banner as the highlight moves along a row. |
 | GET | `/api/watch/movie/{tmdbId}` | signed in | GET /api/watch/movie/{tmdbId} |
+| DELETE | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
+| PUT | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
 | GET | `/api/watch/person/{id}` | signed in | GET /api/watch/person/{id} |
 | GET | `/api/watch/preview-file/{name}` | signed in | GET /api/watch/preview-file/{name}: a made clip. |
 | GET | `/api/watch/preview/{kind}/{tmdbId}` | signed in | GET /api/watch/preview/{kind}/{tmdbId}?season=&episode=[&ready=1]: the clip's address when it's made ({"url"}); otherwise it's started and the answer is {"pe... |
@@ -801,4 +803,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-466 routes.
+468 routes.

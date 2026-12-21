@@ -186,6 +186,8 @@ var memberRoutes = []string{
 	"GET /api/reports/news",
 	"PUT /api/watch/remind/{kind}/{tmdbId}",
 	"DELETE /api/watch/remind/{kind}/{tmdbId}",
+	"PUT /api/watch/notify/tv/{tmdbId}/{season}/{episode}",
+	"DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}",
 	"GET /api/parties",
 	"POST /api/party",
 	"GET /api/party/{code}",

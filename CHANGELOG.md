@@ -8,6 +8,9 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## [Unreleased]
 
+### Added
+- **Episode release dates and alerts.** Episodes that aren't out yet say when they're coming ("Coming Friday", "Coming Jan 9"), and a show's page names its next episode. Notify me (the bell on the web, OK on the episode on Fire TV, Select on Apple TV) tells you once the episode can actually be watched on Cue, not just when it airs: Cue looks for it every hour from its air date, gets it ready in Premiumize when needed, then puts it on Home's Out now row with a phone alert where those are on. Watching it clears the alert. If nothing turns up within two weeks, Cue says so and stops looking.
+
 ### Changed
 - **Fire TV Live TV.** The lists (Favorites, Recent, For you, Tonight, your lists, the topics, Hidden, the country) run down the left of the guide, each with its colour and channel count, instead of a row of tabs. A new Recent list holds the last dozen channels you watched. The picture, language, guide and order filters, and the full guide on the web, move into a Filters panel. Each channel shows its logo, or coloured initials, and a thin edge in its topic's colour. The highlight lights one row, and a soft glow in the channel's colour follows it.
 - **Apple TV Live TV.** Matches Fire TV: the lists (Favorites, a new Recent, All channels, the groups, Hidden) run down the left with their colours and counts, with Multiview and the Planner after them. Channels without a logo show coloured initials, and a soft glow in the highlighted channel's colour lights the page.
@@ -21,6 +24,7 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 - **Apple TV tour and sign-in.** Buttons that aren't highlighted show their labels again.
 - **Web title page.** A show you haven't started says Play, not "Play S0:E0".
 - **Web on a phone.** The search box shrinks to fit, so the profile button stays on screen.
+- **Fire TV episodes not out yet.** They're marked with their day and no longer try to play when selected.
 - **Fire TV guide.** Each Live TV guide row reads out as one line, with the channel and its shows. It updates when the full guide arrives, so screen readers no longer hear only what the channel list said was on.
 - **Apple TV Browse.** Opening a service keeps your place in each title row as you scroll. Empty sections no longer leave a heading behind. Film series names stay with the selected poster.
 - **Apple TV title details.** Episode and cast captions stay with their buttons as you scroll. Switching seasons reserves space for the episodes so the rows below stay put.
