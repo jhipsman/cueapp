@@ -6,6 +6,7 @@ package watch
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -129,6 +130,28 @@ func (r *Repo) GetProgress(profileID int64, kind string, tmdbID, season, episode
 func (r *Repo) ShowProgress(profileID int64, tmdbID int) ([]Progress, error) {
 	return r.query(`SELECT `+progressCols+` FROM watch_progress WHERE profile_id = ? AND kind = ? AND tmdb_id = ?
 		ORDER BY updated_at DESC`, profileID, KindTV, tmdbID)
+}
+
+// MovieProgress is profileID's progress in each of the films ids that it
+// has started or watched (a film series' parts).
+func (r *Repo) MovieProgress(profileID int64, ids []int) map[int]Progress {
+	out := map[int]Progress{}
+	if len(ids) == 0 {
+		return out
+	}
+	q := `SELECT ` + progressCols + ` FROM watch_progress WHERE profile_id = ? AND kind = ? AND tmdb_id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	args := []any{profileID, KindMovie}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	ps, err := r.query(q, args...)
+	if err != nil {
+		return out
+	}
+	for _, p := range ps {
+		out[p.TMDBID] = p
+	}
+	return out
 }
 
 // Recent is the latest progress per title for profileID, newest first: for a

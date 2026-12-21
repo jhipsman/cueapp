@@ -411,6 +411,8 @@ export interface WatchCard {
   outNow?: boolean // on "Out now": a title this profile asked about came out
   recap?: string // Continue Watching, away a while: what happened last time
   top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
+  part?: number // in a film series' films: its place in the series
+  watched?: boolean // in a film series' films: this profile has seen it
 }
 // The trailer feed (GET /api/watch/trailers): mixes to flip through, each
 // title with its official YouTube trailer.
@@ -482,6 +484,16 @@ export interface WatchPersonPage extends WatchPerson {
   birthplace?: string
   knownFor?: string
   credits: WatchCard[] // what else they're in (role in episodeTitle), most popular first
+  roles: WatchCard[] // everything, newest first, what's not out yet (soon) on top
+  // What they won and were nominated for, from Wikidata.
+  awards?: { summary?: string; wins: WatchAward[]; nominations: WatchAward[] }
+}
+export interface WatchAward {
+  name: string
+  year?: number
+  work?: string
+  won: boolean
+  major?: string // "Oscar", "Golden Globe", "Emmy", "BAFTA", "SAG Award"
 }
 // A streaming service's top 10 right now.
 // Browse's front page: the streaming services, the collections in season
@@ -558,7 +570,20 @@ export interface WatchTitle extends WatchCard {
   // A show's next episode announced and not out yet ("S3:E4 · Coming Friday").
   nextEpisode?: WatchEpisode
   // The film series it's part of: its films in order, and the next one out.
-  collection?: { id: number; name: string; parts: WatchCard[]; next?: WatchCard }
+  // The film series it's in: "Part 2 of 5 · 3 watched" (label), and the film
+  // to watch next in it with its button's words ("Continue with Part 3").
+  collection?: {
+    id: number
+    name: string
+    parts: WatchCard[]
+    next?: WatchCard
+    part?: number
+    count?: number
+    watched: number
+    label?: string
+    continue?: WatchCard
+    continueLabel?: string
+  }
 }
 export interface WatchEpisode {
   season: number
@@ -2700,6 +2725,8 @@ export const api = {
   // This week: the next episodes of shows this profile follows, by day.
   thisWeek: () => get<WeekEpisode[]>('/watch/this-week'),
   watchPerson: (id: number) => get<WatchPersonPage>(`/watch/person/${id}`),
+  // Which of a person's titles are in Cue already (library or your services): "movie-603".
+  watchPersonInCue: (id: number) => get<{ keys: string[] }>(`/watch/person/${id}/in-cue`),
   // Ask Cue: whether it's set up, and a turn of the conversation.
   askStatus: () => get<{ ready: boolean }>('/watch/ask'),
   ask: (messages: { role: 'user' | 'assistant'; text: string }[]) =>

@@ -57,6 +57,10 @@ type Client struct {
 	details detailLoads
 	// logos caches the logo artwork found for each title (see Logo).
 	logos pageCache
+	// wikidataBase is where people's awards come from (awards.go); awards
+	// caches them.
+	wikidataBase string
+	awards       pageCache
 
 	// now is the clock "upcoming" lists count from; nil means time.Now.
 	now func() time.Time
