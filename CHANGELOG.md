@@ -10,9 +10,12 @@ under [Unreleased]. How releases are cut: [docs/RELEASING.md](docs/RELEASING.md)
 
 ### Changed
 - **Fire TV Live TV.** The lists (Favorites, Recent, For you, Tonight, your lists, the topics, Hidden, the country) run down the left of the guide, each with its colour and channel count, instead of a row of tabs. A new Recent list holds the last dozen channels you watched. The picture, language, guide and order filters, and the full guide on the web, move into a Filters panel. Each channel shows its logo, or coloured initials, and a thin edge in its topic's colour. The highlight lights one row, and a soft glow in the channel's colour follows it.
+- **Apple TV Live TV.** Matches Fire TV: the lists (Favorites, a new Recent, All channels, the groups, Hidden) run down the left with their colours and counts, with Multiview and the Planner after them. Channels without a logo show coloured initials, and a soft glow in the highlighted channel's colour lights the page.
 - **Fire TV Home.** The page tiles (Live TV, Movies, Shows, My List, Multiview, Planner) each have their own colour.
 
 ### Fixed
+- **Fire TV Live TV smoothness.** The channel list, the guide, the games and the picks are read off the main thread, the guide for the rows on screen comes first, and moving the highlight redraws only the top of the page, so opening Live TV and moving through it stutter less.
+- **Fire TV sign-in.** The highlight starts on Sign in instead of the username box, so the keyboard no longer opens by itself over the phone sign-in code.
 - **Fire TV Home.** The first tile no longer sits half under the side menu when Live TV loads.
 - **Fire TV channel logos.** A channel without a logo shows its initials on a coloured tile ("N24" for News 24, not "NEW"), as on the web.
 - **Apple TV tour and sign-in.** Buttons that aren't highlighted show their labels again.

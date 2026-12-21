@@ -175,7 +175,8 @@ final class RemoteTests: XCTestCase {
         defer { app.terminate() }
         let remote = XCUIRemote.shared
         enterGuide()
-        remote.press(.down)
+        // From the lists on the left, right goes into the guide.
+        remote.press(.right)
         expectFocus("live.channel.1")
         remote.press(.down)
         expectFocus("live.channel.3")
@@ -202,8 +203,9 @@ final class RemoteTests: XCTestCase {
         defer { app.terminate() }
         let remote = XCUIRemote.shared
         enterGuide()
-        // Pass All and the fixture's five categories to reach Multiview.
-        for _ in 0..<7 { remote.press(.right) }
+        // Down the lists (Favorites, Recent when there is one, All and the
+        // fixture's categories) to Multiview after them.
+        for _ in 0..<14 where !app.buttons["live.multiview"].hasFocus { remote.press(.down) }
         expectFocus("live.multiview")
         remote.press(.select)
         let first = app.buttons["multiview.tile.0"], second = app.buttons["multiview.tile.1"]
