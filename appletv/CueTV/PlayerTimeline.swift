@@ -1,7 +1,7 @@
 import Foundation
 
 enum PlaybackControl: Hashable {
-    case play, rewind, forward, timeline, start, episodes, tracks, speed, next, version, skip
+    case play, rewind, forward, timeline, start, episodes, tracks, speed, more, next, version, skip
 
     // Use the same set for layout and remote traversal. Duration, version
     // count and the next episode can arrive at different times.
@@ -12,6 +12,8 @@ enum PlaybackControl: Hashable {
         controls += [.tracks, .speed]
         if versions { controls.append(.version) }
         if series && next { controls.append(.next) }
+        // Last, so the buttons before it keep their places on the remote.
+        controls.append(.more)
         return controls
     }
 }
@@ -76,10 +78,12 @@ struct PlayerTimeline {
 
     // Match the server's four-minute ceiling for episode credits. A
     // guessed end time must never trigger a transition or mark a title done.
+    // Credits the household marked by hand are taken as marked.
     func credits(_ skips: Skips?, episode: Bool = true) -> Double? {
         guard duration > 0 else { return nil }
+        let marked = skips?.creditsMarked == true
         func valid(_ start: Double) -> Bool {
-            start > duration / 2 && start < duration && (!episode || duration - start <= 240)
+            start > duration / 2 && start < duration && (!episode || marked || duration - start <= 240)
         }
         if let start = skips?.creditsStart, valid(start) { return start }
         if let tail = skips?.creditsFromEnd, valid(duration - tail) { return duration - tail }
@@ -120,4 +124,61 @@ struct NextCountdown {
         }
         lastTick = running ? time : nil
     }
+}
+
+// A picture adjusted by hand, for a film or show with odd black bars or a
+// squashed picture: its width and height as shares of the screen's, and
+// how far it's moved from the middle (shares of the screen). Kept per
+// title on this Apple TV, as Fire TV keeps it per title or channel.
+struct PictureAdjust: Equatable {
+    var sx: Double, sy: Double, tx: Double, ty: Double
+    static let whole = PictureAdjust(sx: 1, sy: 1, tx: 0, ty: 0)
+    static let range = 0.5...2.5
+
+    // One press of an arrow, sizing or moving: right is wider (or further
+    // right), up is taller (or higher).
+    func nudge(dx: Double, dy: Double, moving: Bool, step: Double = 0.02) -> PictureAdjust {
+        var n = self
+        if moving { n.tx += dx * step; n.ty -= dy * step } else { n.sx += dx * step; n.sy += dy * step }
+        return n.clamped
+    }
+
+    var clamped: PictureAdjust {
+        PictureAdjust(sx: min(max(sx, Self.range.lowerBound), Self.range.upperBound),
+                      sy: min(max(sy, Self.range.lowerBound), Self.range.upperBound),
+                      tx: min(max(tx, -0.5), 0.5), ty: min(max(ty, -0.5), 0.5))
+    }
+
+    var text: String { "\(sx),\(sy),\(tx),\(ty)" }
+
+    init(sx: Double, sy: Double, tx: Double, ty: Double) {
+        self.sx = sx; self.sy = sy; self.tx = tx; self.ty = ty
+    }
+
+    init?(text: String?) {
+        let f = (text ?? "").split(separator: ",").compactMap { Double($0) }
+        guard f.count == 4, f.allSatisfy(\.isFinite) else { return nil }
+        self = PictureAdjust(sx: f[0], sy: f[1], tx: f[2], ty: f[3]).clamped
+    }
+
+    // Where a picture of aspect video (width over height) sits now on a
+    // screen of aspect screen, by fit: the place to start adjusting from.
+    static func fitted(video: Double, screen: Double, fit: String) -> PictureAdjust {
+        guard video > 0, screen > 0, video.isFinite, screen.isFinite else { return .whole }
+        let wider = video > screen
+        switch fit {
+        case "stretch": return .whole
+        case "zoom": return (wider ? PictureAdjust(sx: video / screen, sy: 1, tx: 0, ty: 0)
+                                   : PictureAdjust(sx: 1, sy: screen / video, tx: 0, ty: 0)).clamped
+        default: return (wider ? PictureAdjust(sx: 1, sy: screen / video, tx: 0, ty: 0)
+                               : PictureAdjust(sx: video / screen, sy: 1, tx: 0, ty: 0)).clamped
+        }
+    }
+}
+
+// Marking the intro by hand: waiting for Select where it starts, then
+// where it ends.
+enum IntroMarking: Equatable {
+    case start
+    case end(from: Double)
 }

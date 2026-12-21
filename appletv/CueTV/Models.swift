@@ -461,8 +461,13 @@ struct Segment: Decodable {
 
 // Where a title's intro, recap and credits are (seconds), when known.
 struct Skips: Decodable {
-    let intro: Segment?
-    let recap: Segment?
-    let creditsStart: Double?
-    let creditsFromEnd: Double?
+    var intro: Segment?
+    var recap: Segment?
+    var creditsStart: Double?
+    var creditsFromEnd: Double?
+    // Marked by the household on purpose (More › Mark the Intro, Credits
+    // Start Here): offered to forget, and marked credits are taken as they
+    // are, however long.
+    var introMarked: Bool?
+    var creditsMarked: Bool?
 }

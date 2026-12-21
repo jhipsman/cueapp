@@ -35,7 +35,22 @@ type skipsAnswer struct {
 	CreditsStart   float64          `json:"creditsStart,omitempty"`
 	CreditsFromEnd float64          `json:"creditsFromEnd,omitempty"`
 	Source         string           `json:"source,omitempty"` // "theintrodb", "learned" or both
+	// The viewer marked these on purpose (Mark the intro / Credits start
+	// here): the TV offers to forget them, and takes marked credits as
+	// they are, however long.
+	IntroMarked   bool `json:"introMarked,omitempty"`
+	CreditsMarked bool `json:"creditsMarked,omitempty"`
 }
+
+// Marking by hand: how far in an intro can start (after a long cold open),
+// how long it can be, and how long marked credits can be (with a scene
+// after them, say).
+const (
+	maxMarkedIntroStart = 1200
+	minMarkedIntro      = 5
+	maxMarkedIntro      = 300
+	maxMarkedCredits    = 900
+)
 
 // GET /api/watch/skips/{kind}/{tmdbId}?season=&episode=&duration=
 func (s *Server) handleWatchSkips(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +72,17 @@ func (s *Server) handleWatchSkips(w http.ResponseWriter, r *http.Request) {
 	// same files, where TheIntroDB's times may be for another cut.
 	if kind == watch.KindTV {
 		if m, ok, err := s.WatchRepo.SkipMarkFor(kind, tmdbID, season, "intro"); err == nil && ok {
-			out.Intro = &introdb.Segment{Start: learnedIntroStart(m.Start, m.End), End: m.End}
+			start := learnedIntroStart(m.Start, m.End)
+			if m.Marked {
+				start = m.Start // where they said it starts
+			}
+			out.Intro = &introdb.Segment{Start: start, End: m.End}
+			out.IntroMarked = m.Marked
 			out.Source = "learned"
 		}
 	}
-	if m, ok, err := s.WatchRepo.SkipMarkFor(kind, tmdbID, season, "credits"); err == nil && ok && (kind != watch.KindTV || m.End <= maxEpisodeCredits) {
+	if m, ok, err := s.WatchRepo.SkipMarkFor(kind, tmdbID, season, "credits"); err == nil && ok && (m.Marked || kind != watch.KindTV || m.End <= maxEpisodeCredits) {
+		out.CreditsMarked = m.Marked
 		if duration > 0 {
 			out.CreditsStart = duration - m.End
 		} else {
@@ -104,9 +125,12 @@ func (s *Server) handleWatchSkips(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// POST /api/watch/skips/learn {"kind","tmdbId","season","segment","start","end","duration"}:
+// POST /api/watch/skips/learn {"kind","tmdbId","season","segment","start","end","duration","marked"}:
 // the household skipped an intro (start to end) or the credits (pressed
-// Next at start, of duration). Implausible ones are ignored.
+// Next at start, of duration). Implausible ones are ignored. With marked,
+// the viewer marked it on purpose (OK at the intro's start and end, or
+// Credits start here): it replaces what was there, and a later jump never
+// replaces it.
 func (s *Server) handleLearnSkip(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.watchProfile(w, r); !ok {
 		return
@@ -119,6 +143,7 @@ func (s *Server) handleLearnSkip(w http.ResponseWriter, r *http.Request) {
 		Start    float64 `json:"start"`
 		End      float64 `json:"end"`
 		Duration float64 `json:"duration"`
+		Marked   bool    `json:"marked"`
 	}
 	if err := decodeJSON(r, &req); err != nil || (req.Kind != watch.KindMovie && req.Kind != watch.KindTV) || req.TMDBID <= 0 {
 		writeError(w, http.StatusBadRequest, "That request couldn't be read.")
@@ -129,12 +154,21 @@ func (s *Server) handleLearnSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch {
+	case req.Marked && req.Segment == "intro" && req.Kind == watch.KindTV && req.Start >= 0 && req.Start < maxMarkedIntroStart &&
+		req.End-req.Start >= minMarkedIntro && req.End-req.Start <= maxMarkedIntro:
+		err = s.WatchRepo.MarkSkip(req.Kind, req.TMDBID, req.Season, "intro", req.Start, req.End)
+	case req.Marked && req.Segment == "credits" && req.Duration > 0 && req.Start >= req.Duration/2 &&
+		req.Duration-req.Start >= minMarkedIntro && req.Duration-req.Start <= maxMarkedCredits:
+		err = s.WatchRepo.MarkSkip(req.Kind, req.TMDBID, req.Season, "credits", 0, req.Duration-req.Start)
+	case req.Marked:
+		writeError(w, http.StatusBadRequest, "That doesn't look like an intro or credits.")
+		return
 	case req.Segment == "intro" && req.Kind == watch.KindTV && req.Start >= 0 && req.Start < 480 && req.End-req.Start >= 15 && req.End-req.Start <= 200:
 		// A jump over the intro starts wherever the viewer was when they
 		// jumped, often part-way through it. The same intro learned again
 		// keeps the earliest start seen, so Skip intro creeps back to where
 		// the intro really begins.
-		if m, ok, err := s.WatchRepo.SkipMarkFor(req.Kind, req.TMDBID, req.Season, "intro"); err == nil && ok && math.Abs(m.End-req.End) <= 8 {
+		if m, ok, err := s.WatchRepo.SkipMarkFor(req.Kind, req.TMDBID, req.Season, "intro"); err == nil && ok && !m.Marked && math.Abs(m.End-req.End) <= 8 {
 			req.Start = math.Min(req.Start, m.Start)
 		}
 		err = s.WatchRepo.SetSkipMark(req.Kind, req.TMDBID, req.Season, "intro", req.Start, req.End)
@@ -147,6 +181,30 @@ func (s *Server) handleLearnSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't save that.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/watch/skips/forget {"kind","tmdbId","segment"}: drop what Cue
+// knows of a show's (or movie's) intro or credits, marked or learned, in
+// every season, so Skip intro goes back to TheIntroDB's times (or none).
+func (s *Server) handleForgetSkip(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.watchProfile(w, r); !ok {
+		return
+	}
+	var req struct {
+		Kind    string `json:"kind"`
+		TMDBID  int    `json:"tmdbId"`
+		Segment string `json:"segment"`
+	}
+	if err := decodeJSON(r, &req); err != nil || (req.Kind != watch.KindMovie && req.Kind != watch.KindTV) || req.TMDBID <= 0 ||
+		(req.Segment != "intro" && req.Segment != "credits") {
+		writeError(w, http.StatusBadRequest, "That request couldn't be read.")
+		return
+	}
+	if err := s.WatchRepo.ForgetSkipMarks(req.Kind, req.TMDBID, req.Segment); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't forget that.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

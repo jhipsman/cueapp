@@ -788,7 +788,8 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/watch/remote/{code}` | signed in | GET /api/watch/remote/{code}: the words sent so far ({"q":"","seq":0} before any). |
 | PUT | `/api/watch/remote/{code}` | signed in | PUT /api/watch/remote/{code} {"q"}: the phone's words for the TV. |
 | GET | `/api/watch/search` | signed in | GET /api/watch/search?q=...: movies and shows, best match first: titles named like it, and what it means (a person, a genre or decade or service, a topic; se... |
-| POST | `/api/watch/skips/learn` | signed in | POST /api/watch/skips/learn {"kind","tmdbId","season","segment","start","end","duration"}: the household skipped an intro (start to end) or the credits (pres... |
+| POST | `/api/watch/skips/forget` | signed in | POST /api/watch/skips/forget {"kind","tmdbId","segment"}: drop what Cue knows of a show's (or movie's) intro or credits, marked or learned, in every season, ... |
+| POST | `/api/watch/skips/learn` | signed in | POST /api/watch/skips/learn {"kind","tmdbId","season","segment","start","end","duration","marked"}: the household skipped an intro (start to end) or the cred... |
 | GET | `/api/watch/skips/{kind}/{tmdbId}` | signed in | GET /api/watch/skips/{kind}/{tmdbId}?season=&episode=&duration= |
 | GET | `/api/watch/subtitles/{kind}/{tmdbId}` | signed in | GET /api/watch/subtitles/{kind}/{tmdbId}?season=&episode=&release=&choice= is where the player gets the subtitle: {"url", "label", "choices"}. |
 | GET | `/api/watch/this-week` | signed in | GET /api/watch/this-week |
@@ -810,4 +811,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-475 routes.
+476 routes.

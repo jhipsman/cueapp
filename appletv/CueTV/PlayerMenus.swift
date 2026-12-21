@@ -5,6 +5,7 @@ enum PlayerPanel: String {
     case episodes = "Episodes"
     case tracks = "Audio & Subtitles"
     case speed = "Playback Speed"
+    case more = "More"
 }
 
 func speedLabel(_ speed: Float) -> String { String(format: "%g×", speed) }
@@ -42,6 +43,8 @@ struct PlayerMenus: View {
                 if let item = player.currentItem {
                     TrackMenu(item: item, playback: playback)
                 }
+            case .more:
+                MoreMenu(playback: playback, done: done)
             case .speed:
                 HStack(spacing: 12) {
                     ForEach(Self.rates, id: \.self) { speed in
@@ -75,7 +78,7 @@ struct PlayerMenus: View {
             }
         }
         .padding(60)
-        .frame(maxWidth: panel == .speed ? 1170 : 1620)
+        .frame(maxWidth: panel == .speed || panel == .more ? 1170 : 1620)
         .background(.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 24))
         .focusScope(menuScope)
     }
@@ -216,6 +219,82 @@ private struct SubtitleStyleColumn: View {
     }
 
     private func choice(_ label: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(label).lineLimit(1)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
+        .buttonStyle(ChoiceStyle(selected: selected, accent: .white))
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// More: marking the intro and the credits by hand (when Cue doesn't know
+// them, or has them wrong), and the picture's fit or a size and place set
+// by hand for titles with odd black bars.
+@MainActor
+private struct MoreMenu: View {
+    @ObservedObject var playback: Playback
+    let done: () -> Void
+    @State private var note = ""
+
+    private static let fits = [("fit", "Fit"), ("zoom", "Zoom"), ("stretch", "Stretch")]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 60) {
+            if playback.canMark {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Intro & credits").font(.system(size: 30, weight: .bold)).padding(.bottom, 6)
+                    if playback.request.kind == "tv" {
+                        choice(playback.skips?.introMarked == true ? "Mark the Intro Again" : "Mark the Intro",
+                               id: "player.markIntro") {
+                            playback.startMarking()
+                        }
+                    }
+                    choice("Credits Start Here", id: "player.markCredits") {
+                        note = playback.markCreditsHere()
+                    }
+                    if playback.request.kind == "tv", playback.skips?.introMarked == true {
+                        choice("Forget Marked Intro", id: "player.forgetIntro") {
+                            playback.forgetMarked("intro")
+                            note = "Marked intro forgotten."
+                        }
+                    }
+                    if playback.skips?.creditsMarked == true {
+                        choice("Forget Marked Credits", id: "player.forgetCredits") {
+                            playback.forgetMarked("credits")
+                            note = "Marked credits forgotten."
+                        }
+                    }
+                    if !note.isEmpty {
+                        Text(note).font(.system(size: 22)).foregroundStyle(.white.opacity(0.75))
+                            .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    }
+                }
+                .focusSection()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Picture").font(.system(size: 30, weight: .bold)).padding(.bottom, 6)
+                ForEach(Self.fits, id: \.0) { pair in
+                    choice(pair.1, selected: playback.adjust == nil && playback.fit == pair.0, id: "player.fit." + pair.0) {
+                        playback.setFit(pair.0)
+                    }
+                }
+                choice(playback.adjust == nil ? "Adjust by Hand" : "Adjusted by Hand", selected: playback.adjust != nil,
+                       id: "player.adjust") {
+                    playback.startAdjusting()
+                }
+            }
+            .focusSection()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func choice(_ label: String, selected: Bool = false, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
                 Text(label).lineLimit(1)
