@@ -185,6 +185,7 @@ Using Live TV:
 - **Recent** at the top of the groups has the channels you watched last on that device.
 - **Catch-up.** Channels your provider keeps (catch-up or timeshift; many keep a few days) have their past shows marked ⟲ in the guide: pick one to watch it from its start. **Earlier** and **Later** above the guide move it back and on; a show on now has **From the start**. On the TV app it plays in the app's player, where you can skip through it.
 - **Reminders.** Pick a show that hasn't started and its details show with **Remind me** (or use the clock button on a Coming up result in search). When it starts, a card pops up wherever Cue is open on that profile, with **Watch**. Reminders are per profile and follow you across devices.
+- **On Fire TV and Google TV**, the lists run down the left of the guide (Favorites, **Recent**, For you, Tonight, your lists, the topics, Hidden, the country), each with its colour and count; right goes into the guide, left comes back to the list you picked. **Filters** over the guide holds the picture, language, guide-only and A to Z filters, and the full guide on the web. Hold OK on a channel for its options.
 - **On the TV app**, the channel plays in the app's own player, straight from your provider. Up and down on the remote, or its channel buttons, change channel.
 - **In a browser or on a phone**, the channel plays through Cue, which lets a Cue on HTTPS play a provider's plain-http stream. It uses your server's bandwidth while you watch.
 
