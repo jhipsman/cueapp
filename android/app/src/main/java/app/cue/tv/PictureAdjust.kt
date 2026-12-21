@@ -1,5 +1,7 @@
 package app.cue.tv
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 
 // A picture adjusted by hand, for a channel (or a film) with odd black bars
@@ -34,6 +36,7 @@ data class PictureAdjust(val sx: Float, val sy: Float, val tx: Float, val ty: Fl
         // fitted: where a picture of aspect (width over height) sits now in a
         // player of the given aspect, in a Media3 resize mode: the place to
         // start adjusting from.
+        @OptIn(UnstableApi::class)
         fun fitted(video: Float, player: Float, mode: Int): PictureAdjust {
             if (video <= 0f || player <= 0f || video.isNaN() || player.isNaN()) return PictureAdjust(1f, 1f, 0f, 0f)
             val wider = video > player

@@ -1,10 +1,13 @@
 package app.cue.tv
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(UnstableApi::class)
 class PictureAdjustTest {
     private fun near(want: PictureAdjust, got: PictureAdjust) {
         assertEquals(want.sx, got.sx, 0.001f)
