@@ -42,15 +42,6 @@ struct TrailerItem: Decodable, Hashable, Identifiable, Sendable {
 private struct TrailerMixes: Decodable, Sendable { let mixes: [TrailerMix] }
 private struct TrailerFeedData: Decodable, Sendable { let items: [TrailerItem] }
 
-extension Color {
-    // "#RRGGBB", as the server gives the mixes' colours.
-    init(hex: String) {
-        var v: UInt64 = 0
-        Scanner(string: hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&v)
-        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
-    }
-}
-
 @MainActor
 struct TrailersView: View {
     @EnvironmentObject var cue: Cue
@@ -96,7 +87,7 @@ struct TrailersView: View {
                     Text((thisMix?.title ?? "Trailers").uppercased())
                         .font(.system(size: 22, weight: .bold)).tracking(2)
                         .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(LinearGradient(colors: [Color(hex: thisMix?.from ?? "#333333"), Color(hex: thisMix?.to ?? "#000000")],
+                        .background(LinearGradient(colors: [Color(hex: thisMix?.from ?? "") ?? Color(white: 0.2), Color(hex: thisMix?.to ?? "") ?? .black],
                                                    startPoint: .leading, endPoint: .trailing))
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     if !items.isEmpty {
