@@ -184,6 +184,33 @@ class ScreensTest {
         shot("film-series-row")
     }
 
+    // A cast member's page: awards, every role by year, and the In Cue filter.
+    @Test
+    fun actorPage() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // Continue watching's show
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Add to My List")
+        compose.mainClock.advanceTimeBy(800)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the seasons, the episodes, the cast (Ana Reyes)
+        compose.mainClock.advanceTimeBy(400)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Won 1 BAFTA")
+        see("In Cue · 3")
+        shot("actor-page")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4) // awards, known for, coming, 2024
+        see("Captain Rhee")
+        shot("actor-roles")
+        press(KeyEvent.KEYCODE_DPAD_UP, 6)
+        focusedOn("In Cue · 3")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("2021")
+        shot("actor-in-cue")
+    }
+
     // A show's episodes not out yet: their day, and OK is Notify me (not Play).
     @Test
     fun episodesNotOutYetOfferNotifyMe() {

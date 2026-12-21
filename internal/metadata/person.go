@@ -23,6 +23,10 @@ type Person struct {
 		Cast []PersonCredit `json:"cast"`
 		Crew []PersonCredit `json:"crew"`
 	} `json:"combined_credits"`
+	ExternalIDs struct {
+		IMDbID     string `json:"imdb_id"`
+		WikidataID string `json:"wikidata_id"` // "Q38111": where their awards are listed
+	} `json:"external_ids"`
 }
 
 // PersonCredit is a film or show a person was in (a movie or show's fields,
@@ -72,7 +76,7 @@ func (c *Client) GetPerson(ctx context.Context, id int) (*Person, error) {
 		return v.(*Person), nil
 	}
 	var p Person
-	if err := c.get(ctx, fmt.Sprintf("/person/%d", id), url.Values{"append_to_response": {"combined_credits"}, "language": {"en-US"}}, &p); err != nil {
+	if err := c.get(ctx, fmt.Sprintf("/person/%d", id), url.Values{"append_to_response": {"combined_credits,external_ids"}, "language": {"en-US"}}, &p); err != nil {
 		return nil, err
 	}
 	c.pages.put(key, &p)

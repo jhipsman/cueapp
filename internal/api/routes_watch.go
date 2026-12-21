@@ -55,6 +55,7 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	play.HandleFunc("GET /api/watch/this-week", s.handleThisWeek)
 	play.HandleFunc("GET /api/watch/genre", s.handleWatchGenre)
 	play.HandleFunc("GET /api/watch/person/{id}", s.handleWatchPerson)
+	play.HandleFunc("GET /api/watch/person/{id}/in-cue", s.handleWatchPersonInCue)
 	play.HandleFunc("GET /api/watch/top", s.handleWatchTop)
 	play.HandleFunc("GET /api/watch/ask", s.handleAskStatus)
 	play.HandleFunc("POST /api/watch/ask", s.handleAsk)

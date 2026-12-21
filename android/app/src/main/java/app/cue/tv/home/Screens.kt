@@ -725,10 +725,12 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     // A title opened from a title (More Like This) goes on top of it, so
     // Back returns to the one before (a few deep at most).
     if (t != null) CompositionLocalProvider(LocalPageActive provides (open.lastOrNull()?.key == t.key)) {
-        TitleScreen(api, playback, t, titleMemory) { c ->
+        val push: (Tile) -> Unit = { c ->
             open.add(c)
             if (open.size > 8) open.removeAt(0)
         }
+        if (t.kind == "person") PersonScreen(api, t, titleMemory, push)
+        else TitleScreen(api, playback, t, titleMemory, push)
     }
     else Box(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && (it.key == androidx.compose.ui.input.key.Key.Search || it.key == androidx.compose.ui.input.key.Key.VoiceAssist)) {
@@ -1471,24 +1473,13 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                     }
                 }
             }
-            // The cast: picking someone shows what else they're in, just below.
+            // The cast: picking someone opens their page (awards, every role).
             if (t.people.isNotEmpty()) {
                 item {
-                    var picked by remember(t) { mutableStateOf<CastPerson?>(null) }
-                    var withThem by remember(t) { mutableStateOf<List<Tile>>(emptyList()) }
-                    LaunchedEffect(picked?.id) {
-                        val p = picked ?: return@LaunchedEffect
-                        withThem = emptyList()
-                        withThem = runCatching { api.personCredits(p.id) }.getOrDefault(emptyList()).filter { it.key != c.key }
-                    }
                     Column {
                         Text("Cast", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, top = 6.dp))
                         LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(t.people.distinctBy { it.id }, key = { it.id }) { p -> PersonCard(p, selected = picked?.id == p.id) { picked = p } }
-                        }
-                        val p = picked
-                        if (p != null && withThem.isNotEmpty()) {
-                            CardRow(Shelf("person-${p.id}", "More with ${p.name}", withThem.take(24)), memory) { m -> openTitle(m) }
+                            items(t.people.distinctBy { it.id }, key = { it.id }) { p -> PersonCard(p, selected = false) { openTitle(personTile(p)) } }
                         }
                     }
                 }

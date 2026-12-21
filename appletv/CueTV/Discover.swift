@@ -81,6 +81,8 @@ struct ComingSoonView: View {
     @State private var items: [WatchCard]?
     @State private var problem = ""
     @State private var retry = 0
+    @State private var inCue: Set<String>? // nil while Cue checks
+    @State private var onlyInCue = false
 
     var body: some View {
         ScrollView(.vertical) {
@@ -164,7 +166,25 @@ struct PersonPage: Decodable {
     let birthplace: String?
     let knownFor: String?
     let credits: [WatchCard]?
+    let roles: [WatchCard]?   // everything, newest first (episodeTitle: their part)
+    let awards: PersonAwards?
 }
+
+// What they won and were nominated for ("Won 2 Oscars · 14 wins · 40 nominations").
+struct PersonAwards: Decodable {
+    let summary: String?
+    let wins: [PersonAward]
+    let nominations: [PersonAward]
+}
+
+struct PersonAward: Decodable, Hashable {
+    let name: String
+    let year: Int?
+    let work: String?
+    let won: Bool
+}
+
+private struct InCueKeys: Decodable { let keys: [String] }
 
 @MainActor
 struct PersonView: View {
@@ -173,6 +193,8 @@ struct PersonView: View {
     @State private var page: PersonPage?
     @State private var problem = ""
     @State private var retry = 0
+    @State private var inCue: Set<String>? // nil while Cue checks
+    @State private var onlyInCue = false
 
     var body: some View {
         ScrollView(.vertical) {
@@ -189,6 +211,10 @@ struct PersonView: View {
                         Text(page?.name ?? person.name).font(.system(size: 64, weight: .bold))
                             .accessibilityIdentifier("person.heading")
                         Text(facts).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                        if let a = page?.awards?.summary, !a.isEmpty {
+                            Label(a, systemImage: "trophy.fill").font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.09))
+                        }
                         if let b = page?.biography, !b.isEmpty {
                             Text(b).font(.system(size: 22)).foregroundStyle(.white.opacity(0.85))
                                 .lineLimit(6).lineSpacing(6)
@@ -199,12 +225,24 @@ struct PersonView: View {
                 }
                 .padding(.leading, Look.gutter)
                 .padding(.top, 40)
-                if let credits = page?.credits, !credits.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Known For").font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
-                        PosterGrid(items: credits)
+                if let page {
+                    filter(page)
+                    if !onlyInCue, let a = page.awards, !(a.wins.isEmpty && a.nominations.isEmpty) {
+                        awardsRow(Array((a.wins + a.nominations).prefix(40)))
                     }
-                } else if page == nil {
+                    if !onlyInCue, let credits = page.credits, !credits.isEmpty {
+                        CardRow(title: "Known For", items: Array(credits.prefix(18)))
+                    }
+                    // Every role, newest first, a row a year (what's coming on top).
+                    let roles = shownRoles(page)
+                    if roles.isEmpty {
+                        Text(onlyInCue ? "None of their films or shows are in Cue yet." : "No roles listed.")
+                            .foregroundStyle(Look.dim).padding(.leading, Look.gutter + 4)
+                    }
+                    ForEach(byYear(roles), id: \.0) { year, list in
+                        CardRow(title: year, items: list)
+                    }
+                } else {
                     CatalogStatus(problem: problem) { retry += 1 }.padding(.leading, Look.gutter)
                 }
             }
@@ -216,6 +254,68 @@ struct PersonView: View {
             problem = ""
             do { page = try await cue.get("/api/watch/person/\(person.id)") }
             catch { if !Task.isCancelled { problem = error.localizedDescription } }
+            let keys: InCueKeys? = try? await cue.get("/api/watch/person/\(person.id)/in-cue")
+            if !Task.isCancelled { inCue = Set(keys?.keys ?? []) }
+        }
+    }
+
+    private func key(_ c: WatchCard) -> String { "\(c.kind)-\(c.tmdbId)" }
+
+    private func shownRoles(_ page: PersonPage) -> [WatchCard] {
+        let all = page.roles ?? []
+        guard onlyInCue, let set = inCue else { return all }
+        return all.filter { set.contains(key($0)) }
+    }
+
+    // [("Coming", ...), ("2024", ...), ...] in the order the roles came.
+    private func byYear(_ roles: [WatchCard]) -> [(String, [WatchCard])] {
+        var out: [(String, [WatchCard])] = []
+        for c in roles {
+            let y = c.soon == true ? "Coming" : c.year.map(String.init) ?? "Coming"
+            if let i = out.firstIndex(where: { $0.0 == y }) { out[i].1.append(c) } else { out.append((y, [c])) }
+        }
+        return out
+    }
+
+    // Every role, or only what's in Cue already (in the library or on your services).
+    private func filter(_ page: PersonPage) -> some View {
+        let n = inCue.map { set in (page.roles ?? []).filter { set.contains(key($0)) }.count }
+        return HStack(spacing: 8) {
+            Button("Every Role") { onlyInCue = false }
+                .buttonStyle(ChoiceStyle(selected: !onlyInCue, accent: cue.accentColor))
+            Button(n.map { "In Cue · \($0)" } ?? "In Cue · checking…") { if n != nil { onlyInCue = true } }
+                .buttonStyle(ChoiceStyle(selected: onlyInCue, accent: cue.accentColor))
+                .accessibilityIdentifier("person.inCue")
+        }
+        .padding(.leading, Look.gutter - 8)
+        .focusSection()
+    }
+
+    private func awardsRow(_ awards: [PersonAward]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Awards").font(.system(size: 28, weight: .semibold)).padding(.leading, Look.gutter + 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 32) {
+                    ForEach(awards, id: \.self) { a in
+                        Button {} label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text((a.won ? "WON" : "NOMINATED") + (a.year.map { " · \($0)" } ?? ""))
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(a.won ? Color(red: 0.96, green: 0.77, blue: 0.09) : Look.dim)
+                                Text(a.name).font(.system(size: 22, weight: .semibold)).lineLimit(2)
+                                if let w = a.work, !w.isEmpty { Text(w).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1) }
+                            }
+                            .frame(width: 420, height: 150, alignment: .topLeading)
+                            .padding(24)
+                        }
+                        .buttonStyle(.card)
+                    }
+                }
+                .padding(.horizontal, Look.gutter)
+                .padding(.vertical, 24)
+            }
+            .scrollClipDisabled()
+            .focusSection()
         }
     }
 
