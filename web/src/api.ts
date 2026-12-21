@@ -2628,8 +2628,12 @@ export const api = {
   prepareStatus: (kind: WatchKind, tmdbId: number, season = 0, episode = 0) =>
     get<PrepareStatus>(`/play/prepare/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}`),
   // prefetchPlay looks a stream up ahead of time, so Play starts at once.
-  prefetchPlay: (kind: WatchKind, tmdbId: number, season = 0, episode = 0) =>
-    get<null>(`/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?prefetch=1`).catch(() => null),
+  // ready (a title's page): the version's link is opened ahead too, for this
+  // kind of player (web: a browser, as playTMDB's web), so Play answers at once.
+  prefetchPlay: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, ready = false, web = false) =>
+    get<null>(
+      `/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?prefetch=${ready ? 'answer' : '1'}${ready && web ? `&client=web${safari() ? '&safari=1' : ''}` : ''}`,
+    ).catch(() => null),
   watchHome: (onSnapshot?: (home: WatchHome) => void, signal?: AbortSignal) =>
     request<WatchHome>(onSnapshot ? '/watch/home?progressive=1' : '/watch/home', { signal }, onSnapshot),
   watchSearch: (q: string) => get<WatchCard[]>(`/watch/search?q=${encodeURIComponent(q)}`),

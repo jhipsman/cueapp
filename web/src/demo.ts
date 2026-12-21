@@ -484,7 +484,7 @@ export function demoFetch(real: typeof window.fetch) {
       // A stream for a made-up title: there's none (no frames on hover, and
       // the player says so), and nothing is asked of the server.
       case p.startsWith('/api/play/tmdb/'):
-        return u.searchParams.get('prefetch') === '1'
+        return u.searchParams.get('prefetch')
           ? json(null)
           : json({ title: 'Demo title', url: '', fileName: '', sizeBytes: 0, release: 'Demo mode: made-up titles don’t play', quality: '', option: 1, options: 0 })
       case p.startsWith('/api/watch/') || p.startsWith('/api/live/') || p === '/api/settings/streaming/setup': {
