@@ -30,6 +30,8 @@ struct PageNavigation {
         }
     }
     var pending: Page? { phase == .waiting ? page : nil }
+    // For the remote tests' failure messages (debug builds).
+    var debugPhase: String { "\(phase)" }
     var entry: UUID? {
         switch phase {
         case .startingHome(let id), .entered(let id): return id
