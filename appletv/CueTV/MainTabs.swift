@@ -38,6 +38,16 @@ struct MainTabs: View {
                 // A pinned game's score (Sports), over every page.
                 PinnedScoreView()
                 sideMenu
+                #if DEBUG
+                // Why the menu answers the remote or not, for the remote
+                // tests' failure messages. Never focusable, nearly invisible.
+                Text("phase \(pages.debugPhase), menu \(menu.map { $0.name } ?? "none"), page \(page.name), enabled \(enabled), active \(active)")
+                    .font(.system(size: 2))
+                    .opacity(0.02)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("debug.menu")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                #endif
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: menu != nil ? 0.26 : 0.18), value: menu != nil)
             .animation(nil, value: page)
