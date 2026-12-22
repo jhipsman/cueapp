@@ -4,6 +4,41 @@ import SwiftUI
 // My List, each streaming service's page, collections across services,
 // the big film series in order, and the genres.
 
+// What /api/watch/browse and its pages answer (the Apple TV app keeps
+// its own copy in CollectionsView.swift, which isn't shared).
+struct BrowseHomeData: Decodable {
+    struct Service: Decodable, Hashable, Identifiable {
+        let key: String
+        let name: String
+        let logo: String?
+        var id: String { key }
+    }
+    struct Collection: Decodable, Hashable, Identifiable {
+        let key: String
+        let title: String
+        let blurb: String
+        var id: String { key }
+    }
+    struct Franchise: Decodable, Hashable, Identifiable {
+        let id: Int
+        let name: String
+        let poster: String?
+    }
+    let services: [Service]
+    let collections: [Collection]
+    let franchises: [Franchise]
+}
+
+struct BrowseServiceData: Decodable {
+    let name: String
+    let logo: String?
+    let rows: [WatchRow]
+}
+
+struct BrowseListData: Decodable {
+    let items: [WatchCard]
+}
+
 @MainActor
 struct BrowseTab: View {
     @EnvironmentObject var cue: Cue
