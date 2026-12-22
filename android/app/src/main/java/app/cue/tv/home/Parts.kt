@@ -227,6 +227,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                     Chip("★ " + String.format(java.util.Locale.US, "%.1f", it), Modifier.align(Alignment.TopEnd).padding(7.dp))
                 }
                 if (card.inTheaters) Chip("IN THEATERS", Modifier.align(Alignment.TopStart).padding(7.dp), bg = Color(0xFFF5C518), fg = Color.Black)
+                if (card.finishNudge != null) Chip("FINISH IT", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
                 if (card.outNow) Chip("OUT NOW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
                 if (card.soon) Chip(card.outDate?.let { "Streaming ${shortDay(it)}" } ?: "COMING SOON", Modifier.align(Alignment.TopStart).padding(7.dp),
                     bg = Color(0xE6FFFFFF), fg = Color.Black)
@@ -240,7 +241,7 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
         Text(card.title, fontSize = if (wide) 13.sp else 12.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp, start = 2.dp).then(under))
         // A person's roles: their part under the name.
-        if (wide || role) card.episodeTitle?.let {
+        if (wide || role) (card.finishNudge ?: card.episodeTitle)?.let {
             Text(it, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 1.dp).then(under))
         }
     }

@@ -44,7 +44,8 @@ export default function Home({ only }: { only?: WatchKind }) {
     hero = rows.flatMap((r) => r.items).find((c) => c.backdropUrl && c.overview && !c.quiet && c.progress === undefined && !c.episode)
   }
   // The Top 10 goes after Continue Watching and new episodes.
-  const topAt = Math.max(0, rows.filter((r) => r.key === 'continue' || r.key === 'new-episodes' || r.key === 'out-now').length - 1)
+  // (Collections pinned to the top can come before them.)
+  const topAt = Math.max(0, rows.findLastIndex((r) => r.key === 'continue' || r.key === 'new-episodes' || r.key === 'out-now'))
 
   return (
     <HomeLayout key={only ?? 'home'} tv={tv} hero={hero}>
