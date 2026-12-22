@@ -141,8 +141,10 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             if self.resumeAt == nil {
                 // The version is asked for while the resume point is looked
                 // up (the server keeps its answer), not after it.
-                let request = self.request, option = self.option
-                Task { _ = try? await cue.playAnswer(request, option: option) }
+                if self.option == 1 {
+                    cue.lookAhead(kind: self.request.kind, tmdbId: self.request.tmdbId,
+                                  season: self.request.season, episode: self.request.episode)
+                }
                 let start = await Playback.resume(self.request, cue: cue)
                 guard !Task.isCancelled else { return }
                 self.resumeAt = start
