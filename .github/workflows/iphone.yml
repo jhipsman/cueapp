@@ -1,0 +1,99 @@
+# Checks that Cue's iPhone app (ios/) compiles, then photographs its main
+# screens in the iPhone simulator against the Apple TV app's stand-in server
+# (tools/appletv/fake_cue.py). The iPhone app shares its server code with
+# the Apple TV app, so changes to those shared files run this too. Nothing
+# is signed or uploaded here; TestFlight uploads are a separate workflow.
+name: iPhone app
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - "appletv/CueTV/Cue.swift"
+      - "appletv/CueTV/Models.swift"
+      - "appletv/CueTV/HomeStream.swift"
+      - "appletv/CueTV/Theme.swift"
+      - "appletv/CueTV/LivePlaybackSupport.swift"
+      - "appletv/CueTV/ArtworkStore.swift"
+      - "tools/appletv/fake_cue.py"
+      - ".github/workflows/iphone.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: iphone-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          xcodebuild -version
+
+      - name: Create a disposable iPhone simulator
+        run: |
+          runtime=$(xcrun simctl list runtimes iOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
+          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]; print(d[-1]["identifier"])')
+          echo "runtime $runtime, device $device"
+          udid=$(xcrun simctl create shots "$device" "$runtime")
+          echo "CUE_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+
+      - name: Build Cue for the iPhone simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/CuePhone.xcodeproj -scheme CuePhone -configuration Debug \
+            -destination "platform=iOS Simulator,id=$CUE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/phone" \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+            grep -E "error:|warning: .*(will be an error|unreachable)" build.log | sort -u | head -80
+            tail -30 build.log
+            exit 1
+          }
+          grep -c "warning:" build.log || true
+          tail -3 build.log
+
+      - name: Photograph the screens
+        run: |
+          python3 tools/appletv/fake_cue.py 8899 > /tmp/fake-cue.log 2>&1 &
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8899/api/profiles > /dev/null
+          app="$RUNNER_TEMP/phone/Build/Products/Debug-iphonesimulator/Cue.app"
+          udid="$CUE_SIMULATOR"
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$udid" "$app"
+          mkdir -p shots
+          for shot in home title search live list you; do
+            xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
+            xcrun simctl launch "$udid" me.cuetv.phone.dev -server http://127.0.0.1:8899 \
+              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
+            sleep 8
+            xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
+          done
+          # Signed out: the sign-in screen.
+          xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
+          xcrun simctl launch "$udid" me.cuetv.phone.dev -server "" > /dev/null
+          sleep 5
+          xcrun simctl io "$udid" screenshot "shots/signin.png" > /dev/null
+          shasum shots/*.png
+          echo "Requests the stand-in server didn't know:"
+          grep -i "404\|unknown" /tmp/fake-cue.log | sort | uniq -c | head -40 || true
+
+      - name: Upload screenshots
+        if: "!cancelled()"
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: iphone-shots
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 14

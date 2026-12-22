@@ -60,7 +60,13 @@ final class Cue: ObservableObject {
     }
     private(set) var profileToken: String
 
+    // The iPhone app shares this file; Cue answers both the same way (HLS
+    // for live channels).
+    #if os(iOS)
+    static let userAgent = "CueAppleTV/1 CueiPhone/1"
+    #else
     static let userAgent = "CueAppleTV/1"
+    #endif
     private let defaults = UserDefaults.standard
     private let replies = ReplyDecoder()
 
@@ -622,7 +628,7 @@ final class Cue: ObservableObject {
 
 struct Empty: Decodable {}
 struct Problem: Decodable { let error: String }
-struct Me: Decodable { let username: String?; let twoStep: Bool? }
+struct Me: Decodable { let username: String?; let twoStep: Bool?; var ticket: String? = nil }
 struct Picked: Decodable {
     let token: String
     let profile: Profile
