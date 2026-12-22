@@ -1037,7 +1037,7 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                     item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, keepPlace = true, onClick = onCard) }
                     // Big tiles under the first row: back to the last channel,
                     // and Live TV, Movies, Shows, My List.
-                    if (only == null && playback != null && i == 0) item(key = "tiles") { QuickTiles(api, playback, memory, onFocus = { spot.value = null }) }
+                    if (only == null && playback != null && i == 0) item(key = "tiles") { QuickTiles(api, playback, memory, onFocus = { spot.value = null }, openTitle = onCard) }
                     if (only == null && i == topAt && h.top10.isNotEmpty()) item(key = "top10") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 }
             }

@@ -314,6 +314,13 @@ class FakeCue : Dispatcher() {
                 .put("tonight", JSONArray().put(JSONObject().put("channel", JSONObject().put("id", "c5"))
                     .put("show", JSONObject().put("title", "Night Harbor").put("start", iso(2.0)).put("stop", iso(4.0))))))
             path == "/api/live/planner" -> ok(planner())
+            path == "/api/watch/trailers" -> ok(JSONObject().put("mixes", JSONArray()
+                .put(JSONObject().put("key", "for-you").put("title", "For you").put("from", "#E50914").put("to", "#7A0BC0"))
+                .put(JSONObject().put("key", "comedy").put("title", "Comedy").put("from", "#F7B733").put("to", "#FC4A1A"))
+                .put(JSONObject().put("key", "documentary").put("title", "Documentary").put("from", "#11998E").put("to", "#38EF7D"))))
+            path.startsWith("/api/watch/trailers/") -> ok(JSONObject().put("items", cards(8, 3).also { a ->
+                for (i in 0 until a.length()) a.getJSONObject(i).put("trailer", "yt$i").put("inList", i == 1)
+            }))
             path == "/api/live/guide" -> ok(guide(request.requestUrl?.queryParameter("ids").orEmpty().split(",")))
             path == "/api/parties" -> ok(JSONArray())
             path.startsWith("/api/live/") -> ok(JSONArray())
