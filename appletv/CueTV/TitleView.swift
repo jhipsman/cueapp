@@ -30,6 +30,8 @@ struct TitleView: View {
     @State private var updatingReminder = false
     @State private var nextNotify = false
     @State private var caption = ""
+    // Add to a Collection: its sheet open.
+    @State private var collecting = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -170,6 +172,10 @@ struct TitleView: View {
                         if (try? await cue.setInList(t.kind, t.tmdbId, on)) != nil { inList = on }
                     }
                 }
+                round("Add to a collection", "square.stack", on: false) { collecting = true }
+                    .sheet(isPresented: $collecting) {
+                        CollectionPicker(kind: t.kind, tmdbId: t.tmdbId, title: t.title).environmentObject(cue)
+                    }
                 if let n = t.nextEpisode {
                     // Notify Me: told once the next episode can be watched here.
                     round(nextNotify ? "We’ll tell you when S\(n.season):E\(n.episode) is ready to watch" : "Notify me when S\(n.season):E\(n.episode) is ready to watch",
