@@ -524,6 +524,7 @@ struct MoreSheet: View {
             Item(icon: "warning", title: "Reports", hint: "Problems reported and the answers") { nav.go(.reports) },
         ]
         if family.several { out.append(Item(icon: "users", title: "Switch profile") { cue.switchProfile() }) }
+        if family.owner { out.append(Item(icon: "user", title: "Manage profiles") { nav.go(.manage) }) }
         out.append(Item(icon: "sliders", title: "Settings") { nav.go(.settings) })
         return out
     }
@@ -586,6 +587,7 @@ private struct ProfileMenu: View {
             Color.white.opacity(0.1).frame(height: 1).padding(.bottom, 4)
             if family.several { item("Switch profile") { cue.switchProfile() } }
             item("Settings") { nav.go(.settings) }
+            if family.owner { item("Manage profiles") { nav.go(.manage) } }
             item("Reports") { nav.go(.reports) }
             item("Sign out") { Task { await cue.signOut() } }
         }

@@ -58,7 +58,7 @@ struct SearchPage: View {
         .padding(.bottom, 26)
         if let picks {
             let items = ofKind(picks.items)
-            if !items.isEmpty { Shelf(row: WatchRow(key: "search-recommended", title: picks.title, items: items)).padding(.bottom, 20) }
+            if !items.isEmpty { Shelf(row: WatchRow(key: "search-recommended", title: picks.title, items: items), titleSize: 20).padding(.bottom, 20) }
         }
         GenreTiles(kind: kind)
     }
@@ -98,7 +98,7 @@ struct SearchPage: View {
                 PosterGrid(cards: rows[0].items, row: "search")
             } else {
                 LazyVStack(alignment: .leading, spacing: 24) {
-                    ForEach(rows) { Shelf(row: $0) }
+                    ForEach(rows) { Shelf(row: $0, titleSize: 20) }
                 }
             }
             hits("Coming up on Live TV", shows.filter { !$0.onNow }).padding(.top, 24)
