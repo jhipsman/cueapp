@@ -57,10 +57,15 @@ can't be sent to external testers or the App Store.
 9. **On the Apple TV**, install **TestFlight** from the App Store, signed in
    with the same Apple Account (or redeem the code from the invite email).
    Cue appears there: Install.
+10. **On your iPhone**: in GitHub, **Actions** › **iPhone to TestFlight** ›
+    **Run workflow**. Install **TestFlight** from the App Store on the
+    iPhone, signed in with the same Apple Account, and install Cue from it.
+    The iPhone build uses the same app record, key and secrets, so steps 1 to
+    6 aren't repeated.
 
 ## Keeping a build fresh
 
-Internal builds expire 90 days after upload. The workflow runs by itself on
+Internal builds expire 90 days after upload. Each workflow (Apple TV and iPhone) runs by itself on
 the 1st of every month, so a new build lands in TestFlight about every 30
 days and the TestFlight app updates it. Run it by hand (step 7) any time you
 want the latest Cue sooner.

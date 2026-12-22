@@ -1,0 +1,65 @@
+# Signs the full Cue iPhone app and uploads it to TestFlight for internal
+# testers (Johnny). Set-up steps: docs/testflight.md.
+# Internal TestFlight builds expire after 90 days, so this also runs on the
+# 1st of every month to keep a fresh one on the iPhone. Run it by hand from
+# Actions > "iPhone to TestFlight" > Run workflow for a new build sooner.
+name: iPhone to TestFlight
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 14 1 * *"
+
+# Never cancel a run part-way through an upload.
+concurrency:
+  group: testflight-iphone
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Checked on Linux first, so a missing secret costs no macOS runner.
+  secrets:
+    if: github.repository == 'jhipsman/cueapp'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the Apple secrets are set
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. See docs/testflight.md."
+            exit 1
+          fi
+          case "$ASC_KEY_P8" in
+            *"BEGIN PRIVATE KEY"*) ;;
+            *) echo "::error::ASC_KEY_P8 should be the whole text of the AuthKey .p8 file, BEGIN and END lines included."; exit 1 ;;
+          esac
+
+  upload:
+    needs: secrets
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: brew install xcodegen && (cd ios && xcodegen generate)
+
+      - name: Archive, sign and upload to TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: tools/apple/testflight.sh ios/CuePhone.xcodeproj CuePhone iphoneos
