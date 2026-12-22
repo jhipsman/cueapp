@@ -35,6 +35,7 @@
 		E994171892B0F6093CEEC2C3 /* Screensaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50FC7DBDF2DF1B4201AD7B2 /* Screensaver.swift */; };
 		27B29D044E9DB6EF6D44FF59 /* Tour.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76FFADFF9477824F12748E1 /* Tour.swift */; };
 		A4562E58E86464E7BC8900B2 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF13B7DB4C53C372D65122EA /* Planner.swift */; };
+		7A1C0FFEE07A11E550000B1A /* Trailers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0FFEE07A11E550000F1A /* Trailers.swift */; };
 		32721210B360865821444C4E /* Multiview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99C152ABDDB2780F2F64C66 /* Multiview.swift */; };
 		EB7A95815C36CDAD301201C9 /* LiveReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */; };
 		4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F3466745F0C96006460FA2 /* VODPlayer.swift */; };
@@ -90,6 +91,7 @@
 		F50FC7DBDF2DF1B4201AD7B2 /* Screensaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screensaver.swift; sourceTree = "<group>"; };
 		A76FFADFF9477824F12748E1 /* Tour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tour.swift; sourceTree = "<group>"; };
 		EF13B7DB4C53C372D65122EA /* Planner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
+		7A1C0FFEE07A11E550000F1A /* Trailers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trailers.swift; sourceTree = "<group>"; };
 		A99C152ABDDB2780F2F64C66 /* Multiview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Multiview.swift; sourceTree = "<group>"; };
 		DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveReminders.swift; sourceTree = "<group>"; };
 		75F3466745F0C96006460FA2 /* VODPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VODPlayer.swift; sourceTree = "<group>"; };
@@ -159,6 +161,7 @@
 				5D1ED53F3986EE3BB8301096 /* TitleView.swift */,
 				75F3466745F0C96006460FA2 /* VODPlayer.swift */,
 				EF13B7DB4C53C372D65122EA /* Planner.swift */,
+				7A1C0FFEE07A11E550000F1A /* Trailers.swift */,
 				A99C152ABDDB2780F2F64C66 /* Multiview.swift */,
 				DD4AFEE441CDEF47CD1FBD52 /* LiveReminders.swift */,
 				A76FFADFF9477824F12748E1 /* Tour.swift */,
@@ -292,6 +295,7 @@
 				EFC863CE6EF5499F85314356 /* PlayerScreen.swift in Sources */,
 				4E075FA8E33B179A7B9F3901 /* VODPlayer.swift in Sources */,
 				A4562E58E86464E7BC8900B2 /* Planner.swift in Sources */,
+				7A1C0FFEE07A11E550000B1A /* Trailers.swift in Sources */,
 				32721210B360865821444C4E /* Multiview.swift in Sources */,
 				EB7A95815C36CDAD301201C9 /* LiveReminders.swift in Sources */,
 				27B29D044E9DB6EF6D44FF59 /* Tour.swift in Sources */,

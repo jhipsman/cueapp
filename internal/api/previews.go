@@ -34,17 +34,17 @@ import (
 
 const (
 	previewSeconds    = 12
-	previewMaxFiles   = 400
-	previewMaxBytes   = 1500 << 20
+	previewMaxFiles   = 600
+	previewMaxBytes   = 2500 << 20
 	previewRetry      = 30 * time.Minute // after a failed try, how long before another
-	previewMaxQueued  = 12               // clips waiting their turn
+	previewMaxQueued  = 24               // clips waiting their turn (the trailer feed asks for several at once)
 	previewTonightMax = 300              // titles on one account's list for the night
 	previewForgotten  = 75 * time.Second // a clip nobody has asked about for this long isn't wanted any more
 )
 
 var (
 	previewName  = regexp.MustCompile(`^(movie-\d+|tv-\d+-\d+-\d+)\.mp4$`)
-	previewWake  = make(chan struct{}, 1) // a new clip is waiting
+	previewWake  = make(chan struct{}, 2) // a new clip is waiting (room to wake both workers)
 	previewOnce  sync.Once
 	previewState = struct {
 		sync.Mutex
@@ -340,7 +340,9 @@ func (s *Server) startPreview(r *http.Request, want previewWant, ahead bool) {
 	previewState.Unlock()
 	previewOnce.Do(func() {
 		go s.dropOldPreviews()
-		go s.previewWorker()
+		for range previewWorkers() {
+			go s.previewWorker()
+		}
 	})
 	select {
 	case previewWake <- struct{}{}:
@@ -389,6 +391,16 @@ func nextPreview() *previewJob {
 	return j
 }
 
+// previewWorkers is how many clips are made at once: one, or two on a
+// server with four cores or more, so the trailer feed's next clips keep up
+// with someone flipping.
+func previewWorkers() int {
+	if runtime.NumCPU() >= 4 {
+		return 2
+	}
+	return 1
+}
+
 // previewWorker makes clips one at a time (it's ffmpeg work), for as long
 // as Cue runs, checking back every few seconds while ahead-of-time ones
 // wait for a quiet server.
@@ -409,8 +421,11 @@ func (s *Server) previewWorker() {
 		}
 		key := j.want.key()
 		ctx, cancel := context.WithTimeout(j.ctx, 4*time.Minute)
-		err := s.makePreview(ctx, j.header, j.want)
+		began := time.Now()
+		var found time.Duration
+		err := s.makePreview(context.WithValue(ctx, clipFoundAt{}, &found), j.header, j.want)
 		cancel()
+		noteClipTime(key, j.ahead, found, time.Since(began), err)
 		previewState.Lock()
 		delete(previewState.making, key)
 		delete(previewState.asked, key)
@@ -468,7 +483,11 @@ func (s *Server) makePreview(ctx context.Context, header http.Header, want previ
 			_ = os.RemoveAll(filepath.Join(s.cfg.ConfigDir, "cache", old))
 		}
 	})
+	began := time.Now()
 	link, err := s.previewSource(ctx, header, want)
+	if p, ok := ctx.Value(clipFoundAt{}).(*time.Duration); ok {
+		*p = time.Since(began)
+	}
 	if err != nil {
 		return err
 	}

@@ -171,6 +171,8 @@ var memberRoutes = []string{
 	"GET /api/watch/extras/{kind}/{tmdbId}",
 	"GET /api/watch/year",
 	"GET /api/watch/preview/{kind}/{tmdbId}",
+	"GET /api/watch/trailers",
+	"GET /api/watch/trailers/{mix}",
 	"DELETE /api/watch/history",
 	"DELETE /api/watch/continue/{kind}/{tmdbId}",
 	"PUT /api/watch/thumb/{kind}/{tmdbId}",

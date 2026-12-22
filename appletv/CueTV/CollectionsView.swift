@@ -56,6 +56,7 @@ struct CollectionsView: View {
     @State private var problem = ""
     @State private var retry = 0
     @State private var loading = false
+    @State private var trailers = false
     // This profile's own collections (fresh whenever Home changes).
     @State private var mine: [UserCollection] = []
 
@@ -79,6 +80,12 @@ struct CollectionsView: View {
                             }
                             .buttonStyle(LiftStyle(scale: 1.06))
                             .accessibilityIdentifier("browse.list")
+                            Button { trailers = true } label: {
+                                DiscoverTile(title: "Trailers", blurb: "Flip through by mix: Comedy, Documentary and more.", icon: "play.rectangle.on.rectangle",
+                                             colors: [Color(red: 0.90, green: 0.04, blue: 0.08), Color(red: 0.35, green: 0.04, blue: 0.43)])
+                            }
+                            .buttonStyle(LiftStyle(scale: 1.06))
+                            .accessibilityIdentifier("browse.trailers")
                         }
                         shelf("Your collections", visible: !mine.isEmpty) {
                             ForEach(mine) { c in
@@ -140,6 +147,9 @@ struct CollectionsView: View {
             } else {
                 LoadingMark().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+        .fullScreenCover(isPresented: $trailers) {
+            TrailersView(open: { nav.path.append($0) }).environmentObject(cue)
         }
         .navigationDestination(for: BrowseTarget.self) { t in
             switch t {

@@ -415,6 +415,20 @@ export interface WatchCard {
   part?: number // in a film series' films: its place in the series
   watched?: boolean // in a film series' films: this profile has seen it
 }
+// The trailer feed (GET /api/watch/trailers): mixes to flip through, each
+// title with its official YouTube trailer.
+export interface TrailerMix {
+  key: string
+  title: string
+  from: string
+  to: string
+}
+export interface TrailerItem extends WatchCard {
+  trailer?: string
+  clip?: string
+  pending?: boolean
+  inList?: boolean
+}
 
 // A saved Library view: films or shows of a genre (0: all), sorted, films
 // maybe under 90 minutes. A collection with one fills itself.
@@ -2748,6 +2762,8 @@ export const api = {
   // A Top 10 for any service, country, genre or decade.
   // Browse: services, collections, film series (/watch/browse).
   browse: () => get<BrowseHome>('/watch/browse'),
+  trailerMixes: () => get<{ mixes: TrailerMix[] }>('/watch/trailers'),
+  trailerFeed: (mix: string) => get<{ items: TrailerItem[] }>(`/watch/trailers/${encodeURIComponent(mix)}`),
   browseService: (key: string) => get<{ key: string; name: string; logo?: string; rows: { key: string; title: string; items: WatchCard[] }[] }>(`/watch/browse/service/${encodeURIComponent(key)}`),
   browseCollection: (key: string) => get<{ key: string; title: string; blurb: string; items: WatchCard[] }>(`/watch/browse/collection/${encodeURIComponent(key)}`),
   browseFranchise: (id: number) => get<{ id: number; name: string; overview: string; poster?: string; backdrop?: string; items: WatchCard[] }>(`/watch/browse/franchise/${id}`),

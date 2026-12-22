@@ -36,6 +36,11 @@ export default function BrowsePage() {
           <b>Top 10</b>
           <span>By service, genre, decade and country</span>
         </Link>
+        <Link to="/watch/trailers" className="wx-browse-quick-tile trailers">
+          <Icon name="play" size={22} />
+          <b>Trailers</b>
+          <span>Flip through trailers by mix</span>
+        </Link>
         <Link to="/watch/list" className="wx-browse-quick-tile mine">
           <Icon name="bookmark" size={22} />
           <b>My List</b>

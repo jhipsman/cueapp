@@ -93,6 +93,7 @@ class PlayerActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var finished = false
     private var live = false
+    private var resumeSeek = false // the first seek, to where it was left, goes to a keyframe
     private var catchup = false // a past show from the provider's recordings: seekable, nothing saved
     // Other addresses for the same thing, tried in turn if one won't start
     // (providers serve catch-up in different ways).
@@ -489,7 +490,13 @@ class PlayerActivity : Activity() {
 
         listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) startClock("ready")
+                if (state == Player.STATE_READY) {
+                    startClock("ready")
+                    if (resumeSeek) {
+                        resumeSeek = false
+                        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+                    }
+                }
                 if (state == Player.STATE_READY && !skipsAsked && !live && !catchup) {
                     skipsAsked = true
                     fetchSkips()
@@ -650,7 +657,16 @@ class PlayerActivity : Activity() {
         } else {
             player.setMediaItem(mediaItem(info.optString("subtitleUrl")))
             val start = (info.optDouble("startSec", 0.0) * 1000).toLong()
-            if (start > 0 && !live) player.seekTo(start)
+            if (start > 0 && !live) {
+                // Resuming: start at the keyframe just before the saved spot
+                // instead of decoding (and fetching) every frame from that
+                // keyframe up to the exact moment, which in a 4K file is
+                // seconds of picture thrown away before the first one shows.
+                // Back to exact seeks once it's playing (the 10-second skips).
+                player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.PREVIOUS_SYNC)
+                resumeSeek = true
+                player.seekTo(start)
+            }
             player.prepare()
             player.playWhenReady = !stopped
         }

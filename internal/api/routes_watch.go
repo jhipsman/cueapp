@@ -40,6 +40,9 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	play.HandleFunc("GET /api/watch/year", s.handleWatchYear)
 	play.HandleFunc("GET /api/watch/preview/{kind}/{tmdbId}", s.handleWatchPreview)
 	play.HandleFunc("GET /api/watch/preview-file/{name}", s.handleWatchPreviewFile)
+	// The trailer feed: mixes of clips to flip through (trailers.go).
+	play.HandleFunc("GET /api/watch/trailers", s.handleTrailerMixes)
+	play.HandleFunc("GET /api/watch/trailers/{mix}", s.handleTrailerFeed)
 	play.HandleFunc("GET /api/watch/remote/{code}", s.handleGetRemoteSearch)
 	play.HandleFunc("PUT /api/watch/remote/{code}", s.handlePutRemoteSearch)
 	play.HandleFunc("GET /api/watch/skips/{kind}/{tmdbId}", s.handleWatchSkips)
