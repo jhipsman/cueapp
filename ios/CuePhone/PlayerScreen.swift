@@ -367,13 +367,13 @@ private struct Scrubber: View {
         let at = scrub ?? playback.position
         VStack(spacing: 6) {
             GeometryReader { g in
-                let fraction = total > 0 ? min(max(at / total, 0), 1) : 0
+                let fraction = CGFloat(total > 0 ? min(max(at / total, 0), 1) : 0)
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25)).frame(height: scrub == nil ? 4 : 8)
                     Capsule().fill(Color.cueWhite).frame(width: g.size.width * fraction, height: scrub == nil ? 4 : 8)
                     if let credits = playback.timeline.credits(playback.skips), total > 0 {
                         Rectangle().fill(.white.opacity(0.5)).frame(width: 2, height: 8)
-                            .offset(x: g.size.width * credits / total)
+                            .offset(x: g.size.width * CGFloat(credits / total))
                     }
                     Circle().fill(Color.cueWhite)
                         .frame(width: scrub == nil ? 14 : 22, height: scrub == nil ? 14 : 22)
@@ -395,7 +395,7 @@ private struct Scrubber: View {
                         .onChanged { v in
                             guard total > 0 else { return }
                             if scrub == nil { touched() }
-                            scrub = min(max(v.location.x / g.size.width, 0), 1) * total
+                            scrub = min(max(Double(v.location.x / g.size.width), 0), 1) * total
                         }
                         .onEnded { _ in
                             if let s = scrub { playback.seek(to: s) }

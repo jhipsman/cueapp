@@ -273,7 +273,7 @@ struct TopTenPage: View {
                                     Poster(card: card, width: 72)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(card.title).font(CueType.display(16, 650)).foregroundStyle(Color.cueText).lineLimit(2)
-                                        Text([card.year.map(String.init), card.kind == "tv" ? "Series" : "Film"].compactMap { $0 }.joined(separator: " · "))
+                                        Text([card.year.map { String($0) }, card.kind == "tv" ? "Series" : "Film"].compactMap { $0 }.joined(separator: " · "))
                                             .font(CueType.body(13)).foregroundStyle(Color.cueDim)
                                     }
                                     Spacer(minLength: 0)
