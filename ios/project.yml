@@ -1,7 +1,7 @@
 # The Cue iPhone app. XcodeGen makes CuePhone.xcodeproj from this file
 # (brew install xcodegen; xcodegen generate), so no project file is kept
-# in git. The app shows Cue's web app (web/) from your server; only the Cue
-# mark is shared with the Apple TV app (appletv/CueTV).
+# in git. Server talk, data, the theme and artwork loading are the Apple
+# TV app's own files (appletv/CueTV), shared rather than copied.
 name: CuePhone
 options:
   bundleIdPrefix: me.cuetv
@@ -19,10 +19,20 @@ targets:
     platform: iOS
     sources:
       - path: CuePhone
-        excludes:
-          - page.js
-      - path: CuePhone/page.js
-        buildPhase: resources
+      - path: ../appletv/CueTV/Cue.swift
+        group: Shared
+      - path: ../appletv/CueTV/Models.swift
+        group: Shared
+      - path: ../appletv/CueTV/HomeStream.swift
+        group: Shared
+      - path: ../appletv/CueTV/Theme.swift
+        group: Shared
+      - path: ../appletv/CueTV/LivePlaybackSupport.swift
+        group: Shared
+      - path: ../appletv/CueTV/ArtworkStore.swift
+        group: Shared
+      - path: ../appletv/CueTV/PlayerTimeline.swift
+        group: Shared
       - path: ../appletv/CueTV/CueMarkShape.swift
         group: Shared
     settings:

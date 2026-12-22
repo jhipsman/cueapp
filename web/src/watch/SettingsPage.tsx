@@ -1,4 +1,3 @@
-import { phoneApp } from '../phoneApp'
 import { liteChoice, liteOn, setLite } from '../lite'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -497,7 +496,7 @@ function AlertsSection() {
         <Note ok={false}>On an iPhone or iPad, alerts work in Cue added to your Home Screen: in Safari, press Share, then Add to Home Screen, and open Cue from there.</Note>
       )}
       {state === 'blocked' && <Note ok={false}>This browser is set to block Cue's alerts. Allow notifications for this site in its settings, then come back.</Note>}
-      {state === 'unsupported' && <Note ok={false}>{phoneApp() ? "Cue's iPhone app can't show alerts yet." : "This browser can't show alerts from a website."}</Note>}
+      {state === 'unsupported' && <Note ok={false}>This browser can't show alerts from a website.</Note>}
       {state === 'on' && (
         <Row title="Send a test" text="An alert to every device with alerts on for this profile, to see that they arrive.">
           <button

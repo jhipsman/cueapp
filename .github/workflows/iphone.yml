@@ -1,14 +1,23 @@
 # Checks that Cue's iPhone app (ios/) compiles, then photographs its main
-# screens in the iPhone simulator, showing this branch's web app from a
-# stand-in server (tools/apple/fake_web.py) with demo titles. Nothing is signed or uploaded here; TestFlight uploads are a separate workflow.
+# screens in the iPhone simulator against the Apple TV app's stand-in server
+# (tools/appletv/fake_cue.py). The iPhone app shares its server code with
+# the Apple TV app, so changes to those shared files run this too. Nothing
+# is signed or uploaded here; TestFlight uploads are a separate workflow.
 name: iPhone app
 
 on:
   push:
     paths:
       - "ios/**"
+      - "appletv/CueTV/Cue.swift"
+      - "appletv/CueTV/Models.swift"
+      - "appletv/CueTV/HomeStream.swift"
+      - "appletv/CueTV/Theme.swift"
+      - "appletv/CueTV/LivePlaybackSupport.swift"
+      - "appletv/CueTV/ArtworkStore.swift"
+      - "appletv/CueTV/PlayerTimeline.swift"
       - "appletv/CueTV/CueMarkShape.swift"
-      - "tools/apple/fake_web.py"
+      - "tools/appletv/fake_cue.py"
       - ".github/workflows/iphone.yml"
   workflow_dispatch:
 
@@ -56,12 +65,9 @@ jobs:
           grep -c "warning:" build.log || true
           tail -3 build.log
 
-      - name: Build the web app
-        run: cd web && npm ci --no-audit --no-fund && npm run build | tail -3
-
       - name: Photograph the screens
         run: |
-          python3 tools/apple/fake_web.py 8899 > /tmp/fake-cue.log 2>&1 &
+          python3 tools/appletv/fake_cue.py 8899 > /tmp/fake-cue.log 2>&1 &
           curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:8899/api/profiles > /dev/null
           app="$RUNNER_TEMP/phone/Build/Products/Debug-iphonesimulator/Cue.app"
@@ -70,29 +76,18 @@ jobs:
           xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$udid" "$app"
           mkdir -p shots
-          open_page() { # name, address, seconds to wait
+          for shot in home movies title show search genre browse live guide settings ask player; do
             xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
-            xcrun simctl launch "$udid" me.cuetv.phone.dev -server "$server" -page "$2" > /dev/null
-            sleep "$3"
-            xcrun simctl io "$udid" screenshot "shots/$1.png" > /dev/null
-          }
-          server=http://127.0.0.1:8899
-          open_page warm-up /watch 25 # the first page in a new simulator is slow
-          rm shots/warm-up.png
-          open_page home /watch 9
-          open_page movies /watch/movies 9
-          open_page title /watch/movie/9001 9
-          open_page show /watch/tv/9101 9
-          open_page search /watch/search 9
-          open_page browse /watch/browse 9
-          open_page live /watch/live 9
-          open_page settings /watch/settings 9
-          open_page ask /watch/ask 9
-          open_page player /watch/play/movie/9001 6
-          server=http://127.0.0.1:1
-          open_page unreachable /watch 6
-          server=
-          open_page server / 5
+            xcrun simctl launch "$udid" me.cuetv.phone.dev -server http://127.0.0.1:8899 \
+              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
+            sleep 8
+            xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
+          done
+          # Signed out: the sign-in screen.
+          xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
+          xcrun simctl launch "$udid" me.cuetv.phone.dev -server "" > /dev/null
+          sleep 5
+          xcrun simctl io "$udid" screenshot "shots/signin.png" > /dev/null
           shasum shots/*.png
           echo "Requests the stand-in server didn't know:"
           grep -i "404\|unknown" /tmp/fake-cue.log | sort | uniq -c | head -40 || true

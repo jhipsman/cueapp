@@ -1,5 +1,4 @@
 import { api } from '../api'
-import { phoneApp } from '../phoneApp'
 
 // Phone alerts on this device: the browser's push subscription (with Cue's
 // key), kept by Cue for the profile. The worker is push-sw.js, under a scope
@@ -21,7 +20,7 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
 
 export async function alertsState(): Promise<AlertsState> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-    return iosBrowserTab() && !phoneApp() ? 'needs-home-screen' : 'unsupported'
+    return iosBrowserTab() ? 'needs-home-screen' : 'unsupported'
   }
   if (Notification.permission === 'denied') return 'blocked'
   const reg = await registration()
