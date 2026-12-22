@@ -45,12 +45,7 @@ struct PhoneSignIn: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.circle")
-                        .font(.system(size: 34, weight: .light))
-                    Text("cue")
-                        .font(.system(size: 34, weight: .semibold, design: .rounded))
-                }
+                CueLockup(size: 36)
                 .padding(.top, 48)
                 .padding(.bottom, 12)
 
@@ -64,7 +59,7 @@ struct PhoneSignIn: View {
 
                 if !problem.isEmpty {
                     Text(problem)
-                        .font(.subheadline)
+                        .font(CueType.body(15))
                         .foregroundStyle(.red.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -83,9 +78,9 @@ struct PhoneSignIn: View {
 
     private var serverForm: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your Cue server").font(.title2.bold())
+            Text("Your Cue server").font(CueType.display(24, 700))
             Text("The address you use for Cue in a browser, like cuetv.me or 192.168.1.20.")
-                .font(.subheadline)
+                .font(CueType.body(15))
                 .foregroundStyle(Color.cueDim)
             field("Server address", text: $address, focus: .server)
                 .keyboardType(.URL)
@@ -103,7 +98,7 @@ struct PhoneSignIn: View {
 
     private var accountForm: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Sign in").font(.title2.bold())
+            Text("Sign in").font(CueType.display(24, 700))
             Button {
                 problem = ""
                 editingServer = true
@@ -111,9 +106,9 @@ struct PhoneSignIn: View {
                 HStack(spacing: 6) {
                     Image(systemName: "server.rack")
                     Text(cue.server.replacingOccurrences(of: "https://", with: ""))
-                    Text("Change").foregroundStyle(cue.accentColor)
+                    Text("Change").foregroundStyle(Color.cueText).underline()
                 }
-                .font(.subheadline)
+                .font(CueType.body(15))
                 .foregroundStyle(Color.cueDim)
             }
             field("Username", text: $username, focus: .username)
@@ -137,9 +132,9 @@ struct PhoneSignIn: View {
 
     private var codeForm: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Enter your code").font(.title2.bold())
+            Text("Enter your code").font(CueType.display(24, 700))
             Text("Open your authenticator app, or use one of your backup codes.")
-                .font(.subheadline)
+                .font(CueType.body(15))
                 .foregroundStyle(Color.cueDim)
             field("Code", text: $code, focus: .code)
                 .keyboardType(.asciiCapable)
@@ -227,7 +222,7 @@ struct PhoneProfiles: View {
     var body: some View {
         VStack(spacing: 28) {
             Text("Who’s watching?")
-                .font(.title.bold())
+                .font(CueType.display(28, 700))
             if !problem.isEmpty && profiles.isEmpty {
                 LoadProblem(message: problem) { Task { await load() } }
             } else if profiles.isEmpty {
@@ -245,8 +240,8 @@ struct PhoneProfiles: View {
                                     Text(p.name).lineLimit(1)
                                     if p.hasPin { Image(systemName: "lock.fill").font(.caption2) }
                                 }
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Color.cueWhite)
+                                .font(CueType.body(15, 500))
+                                .foregroundStyle(Color.cueText)
                             }
                         }
                         .buttonStyle(PressStyle())
@@ -254,11 +249,11 @@ struct PhoneProfiles: View {
                 }
                 .padding(.horizontal, 28)
                 if !problem.isEmpty {
-                    Text(problem).font(.subheadline).foregroundStyle(.red.opacity(0.9))
+                    Text(problem).font(CueType.body(15)).foregroundStyle(.red.opacity(0.9))
                 }
             }
             Button("Sign Out") { Task { await cue.signOut() } }
-                .font(.subheadline)
+                .font(CueType.body(15))
                 .foregroundStyle(Color.cueDim)
         }
         .padding(.vertical, 40)

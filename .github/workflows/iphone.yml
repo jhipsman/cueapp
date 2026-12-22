@@ -15,6 +15,8 @@ on:
       - "appletv/CueTV/Theme.swift"
       - "appletv/CueTV/LivePlaybackSupport.swift"
       - "appletv/CueTV/ArtworkStore.swift"
+      - "appletv/CueTV/PlayerTimeline.swift"
+      - "appletv/CueTV/CueMarkShape.swift"
       - "tools/appletv/fake_cue.py"
       - ".github/workflows/iphone.yml"
   workflow_dispatch:
@@ -74,7 +76,7 @@ jobs:
           xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$udid" "$app"
           mkdir -p shots
-          for shot in home title search live list you; do
+          for shot in home movies title show search genre browse live guide settings ask player; do
             xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.phone.dev -server http://127.0.0.1:8899 \
               -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
