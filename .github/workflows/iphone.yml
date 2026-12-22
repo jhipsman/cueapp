@@ -98,3 +98,25 @@ jobs:
           path: shots/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The screenshots as the one commit of the iphone-shots branch, replaced
+  # each run, where a cloud review session can fetch them.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'jhipsman/cueapp'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone-shots
+          path: shots
+      - name: Publish on the iphone-shots branch
+        run: |
+          cd shots
+          echo "iPhone screenshots for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}" > README.md
+          git init -q -b iphone-shots
+          git -c user.name="Cue iPhone shots" -c user.email="actions@users.noreply.github.com" add -A
+          git -c user.name="Cue iPhone shots" -c user.email="actions@users.noreply.github.com" commit -q -m "iPhone shots for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" iphone-shots
