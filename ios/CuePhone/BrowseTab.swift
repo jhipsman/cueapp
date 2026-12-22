@@ -1,11 +1,11 @@
 import SwiftUI
 
-// Browse, as on Cue's phone website and Apple TV: Top 10, Coming Soon and
-// My List, each streaming service's page, collections across services,
-// the big film series in order, and the genres.
+// Browse, as in the web app: Coming soon, Top 10 and My List, each
+// streaming service's page, Cue's collections and the big film series, and
+// the pages they open.
 
-// What /api/watch/browse and its pages answer (the Apple TV app keeps
-// its own copy in CollectionsView.swift, which isn't shared).
+// What /api/watch/browse and its pages answer (the Apple TV app keeps its
+// own copy in CollectionsView.swift, which isn't shared).
 struct BrowseHomeData: Decodable {
     struct Service: Decodable, Hashable, Identifiable {
         let key: String
@@ -42,105 +42,30 @@ struct BrowseListData: Decodable {
 @MainActor
 struct BrowseTab: View {
     @EnvironmentObject var cue: Cue
-    let go: (PhoneRoute) -> Void
+    @EnvironmentObject var nav: PhoneNav
     @State private var data: BrowseHomeData?
     @State private var problem = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                Text("Browse")
-                    .font(CueType.display(30, 700))
-                    .padding(.horizontal, 16)
-                HStack(spacing: 10) {
-                    tile("Top 10", "list.number", [0xF97316, 0xEF4444]) { go(.topTen) }
-                    tile("Coming Soon", "calendar", [0x8B5CF6, 0x3B82F6]) { go(.comingSoon) }
-                    tile("My List", "bookmark.fill", [0x10B981, 0x0EA5E9]) { go(.myList) }
-                }
-                .padding(.horizontal, 16)
-                if let d = data {
-                    if !d.services.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle(text: "Your services")
-                            ScrollView(.horizontal) {
-                                HStack(spacing: 10) {
-                                    ForEach(d.services) { s in
-                                        Button { go(.service(key: s.key, name: s.name)) } label: { ServiceTile(service: s) }
-                                            .buttonStyle(PressStyle())
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                            }
-                            .scrollIndicators(.hidden)
-                        }
-                    }
-                    if !d.collections.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle(text: "Collections")
-                            VStack(spacing: 8) {
-                                ForEach(d.collections) { c in
-                                    Button {
-                                        go(.list(title: c.title, blurb: c.blurb, path: "/api/watch/browse/collection/\(c.key)"))
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(c.title).font(CueType.display(16, 650)).foregroundStyle(Color.cueText)
-                                                Text(c.blurb).font(CueType.body(13)).foregroundStyle(Color.cueDim).lineLimit(2)
-                                            }
-                                            Spacer(minLength: 0)
-                                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.cueDim)
-                                        }
-                                        .multilineTextAlignment(.leading)
-                                        .padding(14)
-                                        .background(Color.cuePanel.opacity(0.8), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
-                                    }
-                                    .buttonStyle(PressStyle())
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                    }
-                    if !d.franchises.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle(text: "Film series")
-                            ScrollView(.horizontal) {
-                                LazyHStack(spacing: 10) {
-                                    ForEach(d.franchises) { f in
-                                        Button {
-                                            go(.list(title: f.name, blurb: "In the order they came out.", path: "/api/watch/browse/franchise/\(f.id)"))
-                                        } label: {
-                                            VStack(alignment: .leading, spacing: 6) {
-                                                ZStack {
-                                                    Color.cuePanel
-                                                    Text(f.name).font(CueType.display(13, 600)).foregroundStyle(Color.cueDim).padding(8)
-                                                    Art(source: f.poster, edge: 170)
-                                                }
-                                                .frame(width: 116, height: 174)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                                Text(f.name).font(CueType.body(12, 600)).foregroundStyle(Color.cueText).lineLimit(1)
-                                            }
-                                            .frame(width: 116)
-                                        }
-                                        .buttonStyle(PressStyle())
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                            }
-                            .scrollIndicators(.hidden)
-                        }
-                    }
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await load() } }
-                }
-                GenreTiles(title: "Genres")
+        CuePage {
+            PageTitle(text: "Browse").padding(.horizontal, 16)
+            VStack(spacing: 12) {
+                tile("Coming soon", "New films and episodes on the way", "calendar", 0x3E63DD, 0x1B2A6B) { nav.go(.comingSoon(kind: "all")) }
+                tile("Top 10", "By service, genre, decade and country", "star", 0xD6409F, 0x5E1A47) { nav.go(.top(service: "", kind: "all", decade: 0)) }
+                tile("My List", "Everything you’ve saved", "bookmark", 0x52525B, 0x1C1C1F) { nav.go(.myList) }
             }
-            .padding(.top, 4)
-            .tabBarRoom()
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            if let d = data {
+                if !d.services.isEmpty { services(d.services) }
+                if !d.collections.isEmpty { collections(d.collections) }
+                if !d.franchises.isEmpty { series(d.franchises) }
+            } else if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; Task { await load() } }
+            } else {
+                Skeleton().frame(height: 160).padding(16)
+            }
         }
-        .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .top, spacing: 0) { PhoneHeader(go: go) }
-        .background(AmbientBackdrop(tint: nil))
         .task { if data == nil { await load() } }
         .refreshable { await load() }
     }
@@ -151,56 +76,102 @@ struct BrowseTab: View {
         catch { if data == nil { problem = error.localizedDescription } }
     }
 
-    private func tile(_ title: String, _ symbol: String, _ colours: [UInt32], action: @escaping () -> Void) -> some View {
+    private func tile(_ title: String, _ hint: String, _ icon: String, _ from: UInt32, _ to: UInt32, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
-                Text(title).font(CueType.display(14, 650)).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 14) {
+                CueIcon(icon, size: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(CueType.body(16.8, 700))
+                    Text(hint).font(CueType.body(12.8)).foregroundStyle(Color.white.opacity(0.8))
+                }
+                Spacer(minLength: 0)
             }
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-            .padding(12)
-            .background(LinearGradient(colors: colours.map { Color(rgb: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 18)
+            .frame(height: 76)
+            .background(LinearGradient.corner(from, to), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressStyle())
     }
-}
 
-private struct ServiceTile: View {
-    let service: BrowseHomeData.Service
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.cuePanel)
-            Text(service.name)
-                .font(CueType.display(14, 650))
-                .foregroundStyle(Color.cueText)
-                .multilineTextAlignment(.center)
-                .padding(8)
-            if let logo = service.logo, !logo.isEmpty {
-                Art(source: logo, edge: 120, card: false, fit: true).padding(18)
+    private func services(_ list: [BrowseHomeData.Service]) -> some View {
+        section("Streaming services") {
+            ScrollView(.horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(list) { s in
+                        NavigationLink(value: PhoneRoute.service(key: s.key, name: s.name)) {
+                            ServiceTile(key: s.key, name: s.name, logo: s.logo)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
             }
+            .scrollIndicators(.hidden)
         }
-        .frame(width: 132, height: 76)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
     }
-}
 
-// A page's own big heading, under the back button.
-struct PageHeading: View {
-    let title: String
-    var blurb = ""
+    private static let looks: [String: (UInt32, UInt32)] = [
+        "acclaimed": (0xC9A227, 0x3D2F06), "family": (0x30A46C, 0x0D3320), "short": (0x0091FF, 0x062A4D),
+        "gems": (0x8E4EC6, 0x2A1240), "holiday": (0xB3261E, 0x3B0D0A), "halloween": (0xE86A1A, 0x3A1606),
+    ]
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(CueType.display(30, 700))
-            if !blurb.isEmpty {
-                Text(blurb).font(CueType.body(14)).foregroundStyle(Color.cueDim)
+    private func collections(_ list: [BrowseHomeData.Collection]) -> some View {
+        section("Collections") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
+                ForEach(list) { c in
+                    let look = Self.looks[c.key] ?? (0x52525B, 0x1C1C1F)
+                    NavigationLink(value: PhoneRoute.list(title: c.title, blurb: c.blurb, path: "/api/watch/browse/collection/\(c.key)")) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(c.title).font(CueType.body(16.8, 700))
+                            Text(c.blurb).font(CueType.body(12.48)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(3)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity, minHeight: 120, alignment: .bottomLeading)
+                        .background(LinearGradient.corner(look.0, look.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(PressStyle())
+                }
             }
+            .padding(.horizontal, 16)
         }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func series(_ list: [BrowseHomeData.Franchise]) -> some View {
+        section("Film series") {
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(list) { f in
+                        NavigationLink(value: PhoneRoute.list(title: f.name, blurb: "In the order they came out.", path: "/api/watch/browse/franchise/\(f.id)")) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ZStack {
+                                    Color.cuePanel
+                                    Art(source: f.poster, edge: 198)
+                                }
+                                .frame(width: 132, height: 198)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Text(f.name).font(CueType.body(12.48, 600)).foregroundStyle(Color.white.opacity(0.75)).lineLimit(1)
+                            }
+                            .frame(width: 132, alignment: .leading)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: title, size: 18.4).padding(.horizontal, 16)
+            content()
+        }
+        .padding(.top, 28)
     }
 }
 
@@ -214,21 +185,27 @@ struct ServicePage: View {
     @State private var problem = ""
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
-                PageHeading(title: name)
-                if let d = data {
-                    ForEach(d.rows.filter { !$0.items.isEmpty }) { Shelf(row: $0) }
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await load() } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
+        CuePage(back: "Browse") {
+            HStack(spacing: 12) {
+                if let logo = data?.logo, !logo.isEmpty {
+                    Art(source: logo, edge: 52, card: false)
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
+                PageTitle(text: data?.name ?? name, size: 24)
             }
-            .tabBarRoom()
+            .padding(.horizontal, 16)
+            .padding(.bottom, 20)
+            if let d = data {
+                LazyVStack(alignment: .leading, spacing: 28) {
+                    ForEach(d.rows.filter { !$0.items.isEmpty }) { Shelf(row: $0) }
+                }
+            } else if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; Task { await load() } }
+            } else {
+                GridSkeleton()
+            }
         }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("")
         .task { if data == nil { await load() } }
     }
 
@@ -236,6 +213,21 @@ struct ServicePage: View {
         do { data = try await cue.get("/api/watch/browse/service/\(key)") }
         catch is CancellationError {}
         catch { problem = error.localizedDescription }
+    }
+}
+
+struct GridSkeleton: View {
+    var body: some View {
+        let w = (ScreenSize.width - 42) / 2
+        VStack(spacing: 14) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 10) {
+                    Skeleton().frame(width: w, height: w * 1.5)
+                    Skeleton().frame(width: w, height: w * 1.5)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
     }
 }
 
@@ -250,21 +242,21 @@ struct ListPage: View {
     @State private var problem = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeading(title: title, blurb: blurb)
-                if let cards {
-                    PosterGrid(cards: cards)
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await load() } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
-                }
+        CuePage(back: "Browse") {
+            VStack(alignment: .leading, spacing: 8) {
+                PageTitle(text: title, size: 24)
+                if !blurb.isEmpty { DimText(blurb) }
             }
-            .tabBarRoom()
+            .padding(.horizontal, 16)
+            .padding(.bottom, 18)
+            if let cards {
+                PosterGrid(cards: cards)
+            } else if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; Task { await load() } }
+            } else {
+                GridSkeleton()
+            }
         }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("")
         .task { if cards == nil { await load() } }
     }
 
@@ -277,328 +269,399 @@ struct ListPage: View {
     }
 }
 
-// Top 10 now, for films and shows together or apart.
+// The Top 10 page: on any service, in any country, of a genre or decade,
+// with the big numbers.
 @MainActor
 struct TopTenPage: View {
     @EnvironmentObject var cue: Cue
-    @State private var kind = "all"
+    @State private var service: String
+    @State private var kind: String
+    @State private var decade: String
+    @State private var genre = ""
+    @State private var country = Locale.current.region?.identifier ?? "US"
     @State private var page: TopPage?
+    @State private var shown = ""
     @State private var problem = ""
 
+    init(service: String, kind: String, decade: Int) {
+        _service = State(initialValue: service)
+        _kind = State(initialValue: kind)
+        _decade = State(initialValue: decade == 0 ? "" : String(decade))
+    }
+
+    private var path: String {
+        "/api/watch/top?kind=\(kind)&service=\(cue.query(service))&country=\(cue.query(country))&genre=\(cue.query(genre))"
+            + (decade.isEmpty ? "" : "&decade=\(decade)")
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeading(title: "Top 10", blurb: page?.title ?? "")
-                Picker("Show", selection: $kind) {
-                    Text("All").tag("all")
-                    Text("Movies").tag("movie")
-                    Text("Shows").tag("tv")
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                if let page {
-                    LazyVStack(spacing: 14) {
-                        ForEach(Array(page.items.enumerated()), id: \.element.id) { i, card in
-                            CardLink(card: card) {
-                                HStack(spacing: 14) {
-                                    Text("\(i + 1)")
-                                        .font(CueType.display(40, 800))
-                                        .foregroundStyle(Color.cueText.opacity(0.9))
-                                        .frame(width: 52)
-                                    Poster(card: card, width: 72)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(card.title).font(CueType.display(16, 650)).foregroundStyle(Color.cueText).lineLimit(2)
-                                        Text([card.year.map { String($0) }, card.kind == "tv" ? "Series" : "Film"].compactMap { $0 }.joined(separator: " · "))
-                                            .font(CueType.body(13)).foregroundStyle(Color.cueDim)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .multilineTextAlignment(.leading)
-                            }
-                            .buttonStyle(PressStyle())
-                            .contextMenu { CardMenu(card: card, row: "top") }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await load() } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
-                }
+        CuePage(back: "Back") {
+            VStack(alignment: .leading, spacing: 14) {
+                PageTitle(text: page?.title ?? "Top 10", size: 30.4)
+                Pills(options: kindPills, value: $kind)
             }
-            .tabBarRoom()
+            .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ServiceTab(name: "Everywhere", on: service.isEmpty) { service = "" }
+                    ForEach(page?.services ?? []) { s in
+                        ServiceTab(name: s.name, logo: s.logo, on: service == s.key) { service = s.key }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.top, 12)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    PickPill(options: [("", "Any genre")] + (page?.genres ?? []).map { ($0, $0) }, value: $genre)
+                    PickPill(options: [("", "Right now")] + stride(from: 2020, through: 1950, by: -10).map { (String($0), "The \($0)s") }, value: $decade)
+                    PickPill(options: countries, value: $country)
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.top, 12)
+            .padding(.bottom, 22)
+            if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; Task { await load() } }
+            } else if let page, shown == path {
+                if page.items.isEmpty {
+                    DimText("Nothing found for that. Try another service or genre.").padding(.horizontal, 16)
+                } else {
+                    numbers(page.items)
+                }
+            } else {
+                GridSkeleton()
+            }
         }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("")
-        .task(id: kind) { await load() }
+        .task(id: path) { await load() }
+    }
+
+    private var countries: [(String, String)] {
+        let all = page?.countries ?? ["US": "United States"]
+        var list = all.map { ($0.key, $0.value) }.sorted { $0.1 < $1.1 }
+        if !list.contains(where: { $0.0 == country }) { list.insert((country, country), at: 0) }
+        return list
+    }
+
+    private func numbers(_ items: [WatchCard]) -> some View {
+        let cell = (ScreenSize.width - 42) / 2
+        return LazyVGrid(columns: [GridItem(.fixed(cell), spacing: 10, alignment: .topLeading), GridItem(.fixed(cell), alignment: .topLeading)], spacing: 20) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, card in
+                RankedCard(card: card, rank: i + 1, width: cell - 58, numbers: 58)
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     private func load() async {
-        do { page = try await cue.top(kind) }
-        catch is CancellationError {}
-        catch { problem = error.localizedDescription }
+        let wanted = path
+        do {
+            let d: TopPage = try await cue.get(wanted)
+            guard wanted == path else { return }
+            page = d
+            shown = wanted
+            problem = ""
+        } catch is CancellationError {
+        } catch { problem = error.localizedDescription }
     }
 }
 
-// What's coming to stream soon, with Remind Me on each title's page.
+// Coming soon: new episodes of your shows by day, and films on their way
+// with Remind me.
 @MainActor
 struct ComingSoonPage: View {
     @EnvironmentObject var cue: Cue
+    @State private var kind: String
     @State private var cards: [WatchCard]?
+    @State private var week: [WeekEpisode] = []
     @State private var problem = ""
 
+    init(kind: String) { _kind = State(initialValue: kind) }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeading(title: "Coming Soon", blurb: "Tap one to be reminded when it’s out.")
-                if let cards {
-                    LazyVStack(spacing: 14) {
-                        ForEach(cards) { card in
-                            CardLink(card: card) {
-                                HStack(alignment: .top, spacing: 14) {
-                                    ZStack {
-                                        Color.cuePanel
-                                        Art(source: card.backdropUrl ?? card.posterUrl, edge: 200)
-                                    }
-                                    .frame(width: 150, height: 84)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        if let d = Self.day(card.outDate) {
-                                            Text(d.uppercased()).font(CueType.body(11, 700)).foregroundStyle(Color.orange)
-                                        }
-                                        Text(card.title).font(CueType.display(15, 650)).foregroundStyle(Color.cueText).lineLimit(2)
-                                        if let o = card.overview {
-                                            Text(o).font(CueType.body(12)).foregroundStyle(Color.cueDim).lineLimit(2)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .multilineTextAlignment(.leading)
-                            }
-                            .buttonStyle(PressStyle())
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await load() } }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
+        CuePage(back: "Back") {
+            VStack(alignment: .leading, spacing: 14) {
+                PageTitle(text: "Coming soon")
+                Pills(options: kindPills, value: $kind)
+                DimText(kind == "tv" ? "New episodes of the shows you watch, by day."
+                    : "On their way. Press Remind me and Cue tells you the day you can watch.")
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 22)
+            if kind != "movie" {
+                if !week.isEmpty {
+                    episodes
+                } else if kind == "tv" {
+                    DimText("No new episodes of your shows in the next two weeks.").padding(.horizontal, 16)
                 }
             }
-            .tabBarRoom()
+            if kind != "tv" { films }
         }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("")
         .task { if cards == nil { await load() } }
     }
 
+    private var days: [(String, [WeekEpisode])] {
+        var out: [(String, [WeekEpisode])] = []
+        for e in week {
+            if out.last?.0 == e.airDate { out[out.count - 1].1.append(e) } else { out.append((e.airDate, [e])) }
+        }
+        return out
+    }
+
+    private var episodes: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "New episodes coming")
+            ForEach(days, id: \.0) { day, list in
+                Text(CueDates.heading(day).uppercased())
+                    .font(CueType.display(13.6, 600))
+                    .tracking(1.09)
+                    .foregroundStyle(Color.cueAccent)
+                    .padding(.top, 4)
+                ForEach(list) { e in
+                    NavigationLink(value: PhoneRoute(e.card)) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Color.cuePanel
+                                Art(source: e.card.backdropUrl ?? e.card.posterUrl, edge: 120)
+                            }
+                            .frame(width: 112, height: 63)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(e.card.title).font(CueType.body(16, 700)).foregroundStyle(Color.cueText)
+                                Text(e.card.episodeLine).font(CueType.body(13.3)).foregroundStyle(Color.white.opacity(0.6))
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(8)
+                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 30)
+    }
+
+    @ViewBuilder
+    private var films: some View {
+        if let cards {
+            let list = cards.filter { kind == "all" || $0.kind == kind }
+            if list.isEmpty {
+                DimText("Nothing announced right now.").padding(.horizontal, 16)
+            } else {
+                if !week.isEmpty, kind != "movie" {
+                    SectionTitle(text: "Films on their way", size: 20.8).padding(.horizontal, 16).padding(.bottom, 14)
+                }
+                LazyVStack(alignment: .leading, spacing: 34) {
+                    ForEach(list) { film($0) }
+                }
+                .padding(.horizontal, 16)
+            }
+        } else if !problem.isEmpty {
+            LoadProblem(message: problem) { problem = ""; Task { await load() } }
+        } else {
+            Skeleton().frame(height: 260).padding(.horizontal, 16)
+        }
+    }
+
+    private func film(_ card: WatchCard) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 0) {
+                if let (month, day) = CueDates.block(card.outDate) {
+                    Text(month).font(CueType.body(13, 700)).foregroundStyle(Color.cueDim)
+                    Text(day).font(CueType.body(24, 900))
+                } else {
+                    Text("SOON").font(CueType.body(13, 700)).foregroundStyle(Color.cueDim)
+                }
+            }
+            .frame(width: 44)
+            VStack(alignment: .leading, spacing: 10) {
+                NavigationLink(value: PhoneRoute(card)) {
+                    ZStack {
+                        Color.cuePanel
+                        Art(source: card.backdropUrl ?? card.posterUrl, edge: 320, card: false)
+                    }
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(card.title)
+                SectionTitle(text: card.title, size: 24)
+                HStack(spacing: 10) {
+                    let on = card.reminding == true
+                    Button { remind(card, !on) } label: { IconLabel(on ? "Reminding you" : "Remind me", on ? "check" : "clock") }
+                        .buttonStyle(PhonePill(primary: !on, compact: true))
+                    NavigationLink(value: PhoneRoute(card)) { IconLabel("Info", "info") }
+                        .buttonStyle(PhonePill(compact: true))
+                }
+                Text(CueDates.short(card.outDate).map { "Streaming \($0)" } ?? "Streaming date not announced yet")
+                    .font(CueType.body(16, 600))
+                if let o = card.overview, !o.isEmpty { DimText(o) }
+            }
+        }
+    }
+
+    private func remind(_ card: WatchCard, _ on: Bool) {
+        mark(card, on)
+        Task {
+            if !(await cue.setRemind(card.kind, card.tmdbId, on, session: cue.sessionID)) { mark(card, !on) }
+        }
+    }
+
+    private func mark(_ card: WatchCard, _ on: Bool) {
+        if let i = cards?.firstIndex(where: { $0.id == card.id }) { cards?[i].reminding = on }
+    }
+
     private func load() async {
+        async let coming: [WeekEpisode]? = try? cue.get("/api/watch/this-week")
         do { cards = try await cue.comingSoon() }
         catch is CancellationError {}
         catch { problem = error.localizedDescription }
-    }
-
-    static func day(_ s: String?) -> String? {
-        guard let s, s.count >= 10 else { return nil }
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: String(s.prefix(10))) else { return nil }
-        let out = DateFormatter()
-        out.dateFormat = "EEE d MMM"
-        return out.string(from: d)
+        week = await coming ?? []
     }
 }
 
-// My List, from Home's rows, so it's the same list everywhere.
+// ---- My List and your own collections ----
+
+struct OwnCollection: Decodable, Identifiable {
+    struct Saved: Decodable {}
+    let id: Int
+    let name: String
+    let onHome: Bool
+    let pinned: Bool
+    let count: Int?
+    let view: Saved?     // a saved Library view, which fills itself
+    let has: Bool?       // asked about a title: it's in this one
+    let items: [WatchCard]?
+}
+
 @MainActor
 struct MyListPage: View {
     @EnvironmentObject var cue: Cue
 
-    var body: some View {
-        MyListBody(catalog: cue.catalog)
-    }
+    var body: some View { MyListBody(catalog: cue.catalog) }
 }
 
 @MainActor
 private struct MyListBody: View {
     @EnvironmentObject var cue: Cue
     @ObservedObject var catalog: HomeCatalog
+    @State private var collections: [OwnCollection] = []
+    @State private var open = 0
 
     var body: some View {
-        let rows = catalog.home?.visibleRows(only: nil) ?? []
-        let list = rows.first { $0.key == "my-list" }?.items ?? []
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeading(title: "My List")
-                if !list.isEmpty {
-                    PosterGrid(cards: list)
-                } else if catalog.home == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 160)
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "bookmark").font(.system(size: 36)).foregroundStyle(Color.cueDim)
-                        Text("Nothing on your list yet").font(CueType.display(18, 650))
-                        Text("Tap + on any film or show to keep it here.")
-                            .font(CueType.body(14))
-                            .foregroundStyle(Color.cueDim)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 80)
-                }
+        CuePage(back: "Back") {
+            PageTitle(text: "My List", size: 24).padding(.horizontal, 16).padding(.bottom, 16)
+            if !collections.isEmpty {
+                Pills(options: [(0, "My List")] + collections.map { ($0.id, $0.name) }, value: $open)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 18)
             }
-            .tabBarRoom()
-        }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("")
-        .refreshable {
-            cue.homeChanges += 1
-            catalog.refresh(cue)
+            if let c = collections.first(where: { $0.id == open }) {
+                CollectionPanel(collection: c, onChange: { new in
+                    if let i = collections.firstIndex(where: { $0.id == new.id }) { collections[i] = new }
+                }, onGone: {
+                    collections.removeAll { $0.id == c.id }
+                    open = 0
+                })
+                .id(c.id)
+            } else if let home = catalog.home {
+                let list = home.rows.first { $0.key == "my-list" }?.items ?? []
+                if list.isEmpty {
+                    DimText("Nothing saved yet. Open a title and press + My List.").padding(.horizontal, 16)
+                } else {
+                    PosterGrid(cards: list, row: "my-list")
+                }
+                if collections.isEmpty {
+                    DimText("Make your own collections, like Christmas films, with the collection button on a title’s page. Each one can be a row on Home.")
+                        .padding(16)
+                }
+            } else {
+                GridSkeleton()
+            }
         }
         .onAppear { catalog.refresh(cue) }
+        .onChange(of: cue.homeChanges) { _, _ in catalog.refresh(cue) }
+        .task { if let c: [OwnCollection] = try? await cue.get("/api/watch/collections") { collections = c } }
     }
 }
 
-// ---- Ask Cue ----
-
-// Say what you're in the mood for; Cue answers with a few picks.
 @MainActor
-struct AskPage: View {
+private struct CollectionPanel: View {
     @EnvironmentObject var cue: Cue
-    @State private var turns: [(String, String)] = []
-    @State private var answers: [AskAnswer] = []
-    @State private var text = ""
-    @State private var thinking = false
-    @State private var ready: Bool?
-    @FocusState private var typing: Bool
-
-    private let starters = ["Something funny under two hours", "A gripping thriller", "A feel-good film for the family", "A show to binge this weekend"]
+    let collection: OwnCollection
+    let onChange: (OwnCollection) -> Void
+    let onGone: () -> Void
+    @State private var items: [WatchCard]?
+    @State private var problem = ""
+    @State private var naming = false
+    @State private var name = ""
+    @State private var deleting = false
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Circle().fill(LinearGradient(colors: [Color(rgb: 0xA898FF), Color(rgb: 0x6A4FD8)],
-                                                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
-                        Text("Ask Cue").font(CueType.display(30, 700))
+        VStack(alignment: .leading, spacing: 14) {
+            DimText(collection.view != nil ? "A saved Library view: it fills itself." : "Add titles with the collection button on their page.")
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    Button(collection.onHome ? "On Home" : "Show on Home") { change(["onHome": !collection.onHome]) }
+                        .buttonStyle(PhonePill(primary: collection.onHome, compact: true))
+                    Button(collection.pinned ? "Pinned to the top" : "Pin to the top of Home") {
+                        change(collection.pinned ? ["pinned": false] : ["pinned": true, "onHome": true])
                     }
-                    .padding(.horizontal, 16)
-                    if ready == false {
-                        Text("Ask Cue isn’t set up on this server yet. It can be turned on in Cue’s settings on the web.")
-                            .font(CueType.body(15))
-                            .foregroundStyle(Color.cueDim)
-                            .padding(.horizontal, 16)
-                    } else if answers.isEmpty && !thinking {
-                        Text("Tell Cue what you’re in the mood for.")
-                            .font(CueType.body(15))
-                            .foregroundStyle(Color.cueDim)
-                            .padding(.horizontal, 16)
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(starters, id: \.self) { s in
-                                Button { send(s) } label: {
-                                    Text(s)
-                                        .font(CueType.body(14, 500))
-                                        .padding(.horizontal, 14)
-                                        .frame(height: 38)
-                                        .background(Color.white.opacity(0.09), in: Capsule())
-                                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.1)))
-                                }
-                                .buttonStyle(PressStyle())
-                                .foregroundStyle(Color.cueText)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    ForEach(Array(answers.enumerated()), id: \.offset) { i, a in
-                        VStack(alignment: .leading, spacing: 12) {
-                            if i * 2 < turns.count {
-                                Text(turns[i * 2].1)
-                                    .font(CueType.body(15, 500))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                    .padding(.horizontal, 16)
-                            }
-                            Text(a.reply)
-                                .font(CueType.body(15))
-                                .padding(.horizontal, 16)
-                            if !a.cards.isEmpty {
-                                Shelf(row: WatchRow(key: "ask-\(i)", title: a.heading ?? "", items: a.cards))
-                            }
-                        }
-                        .id(i)
-                    }
-                    if thinking {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("Thinking…").font(CueType.body(14)).foregroundStyle(Color.cueDim)
-                        }
-                        .padding(.horizontal, 16)
-                        .id("thinking")
-                    }
+                    .buttonStyle(PhonePill(primary: collection.pinned, compact: true))
+                    Button("Rename") { name = collection.name; naming = true }.buttonStyle(PhonePill(compact: true))
+                    Button("Delete") { deleting = true }.buttonStyle(PhonePill(compact: true))
                 }
-                .padding(.bottom, 20)
+                .padding(.horizontal, 16)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: answers.count) { _, n in withAnimation { proxy.scrollTo(n - 1, anchor: .top) } }
+            .scrollIndicators(.hidden)
+            if !problem.isEmpty { LoadProblem(message: problem) { problem = ""; Task { await load() } } }
+            if let items {
+                if items.isEmpty { DimText("Nothing in it yet.").padding(.horizontal, 16) }
+                PosterGrid(cards: items)
+            } else if problem.isEmpty {
+                GridSkeleton()
+            }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 10) {
-                TextField("", text: $text, prompt: Text("Ask for anything…").foregroundColor(.cueDim), axis: .vertical)
-                    .font(CueType.body(16))
-                    .lineLimit(1...4)
-                    .focused($typing)
-                    .submitLabel(.send)
-                    .onSubmit { send(text) }
-                Button { send(text) } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.cueInk)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color.cueWhite))
+        .task { await load() }
+        .alert("Rename this collection", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Save") { change(["name": String(name.prefix(40))]) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete “\(collection.name)”? The films and shows in it stay in Cue.", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    do {
+                        let _: Empty? = try await cue.send("DELETE", "/api/watch/collections/\(collection.id)", body: nil)
+                        cue.homeChanges += 1
+                        onGone()
+                    } catch { cue.say(error.localizedDescription) }
                 }
-                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || thinking)
-                .accessibilityLabel("Send")
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 6)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
-            .padding(.horizontal, 14)
-            .padding(.bottom, 92)
-            .disabled(ready == false)
         }
-        .background(AmbientBackdrop(tint: Color(rgb: 0x6A4FD8).opacity(0.7)))
-        .cuePage("")
-        .task { if ready == nil { ready = await cue.askReady() } }
     }
 
-    private func send(_ said: String) {
-        let s = said.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty, !thinking else { return }
-        text = ""
-        turns.append(("user", s))
-        thinking = true
+    private func load() async {
+        do {
+            let c: OwnCollection = try await cue.get("/api/watch/collections/\(collection.id)")
+            items = c.items ?? []
+        } catch is CancellationError {
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func change(_ body: [String: Any]) {
         Task {
-            defer { thinking = false }
             do {
-                let a = try await cue.ask(turns)
-                turns.append(("assistant", a.reply))
-                answers.append(a)
-                if let p = a.play {
-                    cue.playing = PlayRequest(kind: p.kind, tmdbId: p.tmdbId, season: 1, episode: 1,
-                                              title: a.cards.first { $0.tmdbId == p.tmdbId }?.title ?? "", subtitle: "", start: -1)
-                }
-            } catch {
-                turns.removeLast()
-                cue.say("Cue couldn’t answer just now. Try again.")
-            }
+                let c: OwnCollection = try await cue.send("PUT", "/api/watch/collections/\(collection.id)", body: body)
+                cue.homeChanges += 1
+                onChange(c)
+            } catch { cue.say(error.localizedDescription) }
         }
     }
 }

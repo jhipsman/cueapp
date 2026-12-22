@@ -1,208 +1,309 @@
 import SwiftUI
 
-// Search like Netflix: before typing, picks for you and the coloured genre
-// tiles; while typing, Cue's result rows (top hits, people, More Like
-// This). Opened from the search field in the header.
+// Search, as in the web app: the box is in the header. Before typing,
+// picks for you and the coloured genre tiles; while typing, what's on Live
+// TV and every film, show and person that matches. And a genre's page,
+// which goes on as you scroll.
+
+struct LiveHits: Decodable {
+    struct Hit: Decodable, Identifiable {
+        let channel: Channel
+        let show: Programme?
+        let onNow: Bool
+        var id: String { "\(channel.id)-\(show?.start ?? "")" }
+    }
+    let hits: [Hit]?
+}
 
 @MainActor
 struct SearchPage: View {
     @EnvironmentObject var cue: Cue
-    @State private var text = ""
+    @EnvironmentObject var search: SearchText
+    @EnvironmentObject var family: Household
     @State private var answer: SearchAnswer?
-    @State private var suggested: SearchAnswer?
-    @State private var searching = false
+    @State private var answered = ""
+    @State private var picks: WatchRow?
+    @State private var live: [LiveHits.Hit] = []
+    @State private var follows: [String] = []
+    @State private var kind = "all"
     @State private var problem = ""
     @State private var attempt = 0
-    @FocusState private var typing: Bool
+
+    private var query: String { search.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
-                let q = text.trimmingCharacters(in: .whitespaces)
-                if q.isEmpty {
-                    if let s = suggested {
-                        ForEach(s.sections) { Shelf(row: $0) }
-                    }
-                    GenreTiles()
-                } else if let a = answer {
-                    if let dym = a.didYouMean, !dym.isEmpty {
-                        Button { text = dym } label: {
-                            Text("Did you mean ") + Text(dym).bold().foregroundColor(.cueText) + Text("?")
-                        }
-                        .font(CueType.body(15))
-                        .foregroundStyle(Color.cueDim)
-                        .padding(.horizontal, 16)
-                    }
-                    if a.sections.allSatisfy({ $0.items.isEmpty }) {
-                        Text("Nothing found for “\(q)”.")
-                            .font(CueType.body(15))
-                            .foregroundStyle(Color.cueDim)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 60)
-                    }
-                    ForEach(a.sections.filter { !$0.items.isEmpty }) { row in
-                        if row.key == "titles" {
-                            VStack(alignment: .leading, spacing: 10) {
-                                SectionTitle(text: row.title.isEmpty ? "Top results" : row.title)
-                                PosterGrid(cards: row.items)
-                            }
-                        } else {
-                            Shelf(row: row.title.isEmpty ? WatchRow(key: row.key, title: row.key == "person" ? "People" : "", items: row.items) : row)
-                        }
-                    }
-                } else if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; attempt += 1 }
-                }
-                if searching && answer == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                }
-            }
-            .padding(.vertical, 12)
-            .tabBarRoom()
+        CuePage {
+            if query.isEmpty { opening } else { results }
         }
-        .scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge: .top, spacing: 0) { field }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage("Search")
-        .task { await loadSuggestions() }
-        .task(id: "\(attempt)|\(text)") { await search() }
-        .onAppear { if UserDefaults.standard.string(forKey: "shot") != "search" { typing = true } }
+        .task {
+            guard picks == nil else { return }
+            picks = try? await cue.searchRows("").sections.first { $0.key == "recommended" }
+        }
+        .task(id: "\(attempt)|\(query)") { await look() }
+        .task(id: family.liveTV) {
+            if family.liveTV, let f: [String] = try? await cue.get("/api/live/follows") { follows = f }
+        }
     }
 
-    // Cue's own search field: rounded, dark, with a clear button.
-    private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Color.cueDim)
-            TextField("", text: $text, prompt: Text("Films, shows, people").foregroundColor(.cueDim))
-                .font(CueType.body(16))
-                .focused($typing)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .submitLabel(.search)
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.cueDim)
-                }
-                .accessibilityLabel("Clear")
-            }
+    // ---- Before typing ----
+
+    @ViewBuilder
+    private var opening: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PageTitle(text: "Search")
+            Pills(options: kindPills, value: $kind)
+            DimText("Type a title, an actor or a channel above, or start from a genre.")
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
-        .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(typing ? 0.35 : 0.14)))
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, 26)
+        if let picks {
+            let items = ofKind(picks.items)
+            if !items.isEmpty { Shelf(row: WatchRow(key: "search-recommended", title: picks.title, items: items)).padding(.bottom, 20) }
+        }
+        GenreTiles(kind: kind)
     }
 
-    private func loadSuggestions() async {
-        guard suggested == nil else { return }
-        suggested = try? await cue.searchRows("")
+    // ---- What was found ----
+
+    @ViewBuilder
+    private var results: some View {
+        let sections = (answer?.sections ?? []).filter { !$0.items.isEmpty }
+        let found = unique(sections.flatMap(\.items))
+        let rows = sections.map { WatchRow(key: $0.key, title: $0.title, items: ofKind($0.items)) }.filter { !$0.items.isEmpty }
+        let shows = live.filter { $0.show != nil }
+        let following = follows.contains { $0.lowercased() == query.lowercased() }
+        VStack(alignment: .leading, spacing: 0) {
+            if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; attempt += 1 }
+            }
+            if !found.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    let other = answer?.didYouMean ?? ""
+                    PageTitle(text: other.isEmpty ? "Results for “\(answered)”" : "Showing results for “\(other)”")
+                    Pills(options: kindPills, value: $kind,
+                          counts: ["all": found.count, "movie": found.filter { $0.kind == "movie" }.count, "tv": found.filter { $0.kind == "tv" }.count])
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 18)
+            }
+            if answer == nil, problem.isEmpty { GridSkeleton().padding(.top, 10) }
+            if answer != nil, rows.isEmpty, live.isEmpty {
+                DimText("Nothing found for “\(answered)”\(kind == "all" ? "" : kind == "movie" ? " in movies" : " in shows").").padding(.horizontal, 16)
+            }
+            if family.liveTV, !shows.isEmpty || following { followBox(following) }
+            if !follows.isEmpty { followed }
+            hits("On now", shows.filter(\.onNow))
+            if rows.count == 1 {
+                if !live.isEmpty { SectionTitle(text: "Movies and shows").padding(.horizontal, 16).padding(.bottom, 14) }
+                PosterGrid(cards: rows[0].items, row: "search")
+            } else {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    ForEach(rows) { Shelf(row: $0) }
+                }
+            }
+            hits("Coming up on Live TV", shows.filter { !$0.onNow }).padding(.top, 24)
+            hits("Channels", live.filter { $0.show == nil })
+        }
     }
 
-    private func search() async {
-        let q = text.trimmingCharacters(in: .whitespaces)
+    private func followBox(_ on: Bool) -> some View {
+        HStack(spacing: 12) {
+            CueIcon("clock", size: 18)
+            (on ? Text("Following ") + Text("“\(query)”").font(CueType.body(15, 700)) + Text(": you get a reminder whenever it’s on Live TV.")
+                : Text("Get a reminder whenever ") + Text("“\(query)”").font(CueType.body(15, 700)) + Text(" is on Live TV."))
+                .font(CueType.body(15))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(on ? "Unfollow" : "Follow") { follow(query, !on) }.buttonStyle(PhonePill(primary: !on, compact: true))
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+    }
+
+    private var followed: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                Text("Following:").font(CueType.body(13)).foregroundStyle(Color.cueDim)
+                ForEach(follows, id: \.self) { f in
+                    HStack(spacing: 2) {
+                        Button(f) { search.text = f }.font(CueType.body(13.6))
+                        Button { follow(f, false) } label: { CueIcon("x", size: 12).frame(width: 28, height: 32) }
+                            .accessibilityLabel("Stop following \(f)")
+                    }
+                    .foregroundStyle(Color.cueText)
+                    .padding(.leading, 12)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.bottom, 18)
+    }
+
+    @ViewBuilder
+    private func hits(_ title: String, _ list: [LiveHits.Hit]) -> some View {
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(text: title).padding(.bottom, 4)
+                ForEach(list) { hit($0) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 26)
+        }
+    }
+
+    private func hit(_ h: LiveHits.Hit) -> some View {
+        Button {
+            PlayerHost.shared.playLive(h.channel, cue: cue, list: live.map(\.channel))
+        } label: {
+            HStack(spacing: 14) {
+                ChannelLogo(channel: h.channel, width: 76, height: 48, radius: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    if h.onNow {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.cueLive).frame(width: 7, height: 7)
+                            Text("LIVE").font(CueType.body(11.2, 800)).tracking(0.6)
+                        }
+                    }
+                    Text(h.show?.title ?? h.channel.name).font(CueType.body(16, 700)).lineLimit(1)
+                    Text(h.show.map { "\(h.channel.name) · \(Self.when($0, h.onNow))" }
+                        ?? h.channel.now.map { "Now: \($0.title)" } ?? "Channel \(h.channel.num)")
+                        .font(CueType.body(13.3)).foregroundStyle(Color.cueDim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.cueText)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 80)
+            .padding(.vertical, 6)
+            .background(Color(rgb: 0x171719), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(h.onNow ? Color.cueAccent.opacity(0.35) : Color.white.opacity(0.07)))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    // "Ends 8:45 PM", "Today 7:30 PM", "Tomorrow 1:00 PM" or the weekday.
+    static func when(_ p: Programme, _ onNow: Bool) -> String {
+        if onNow { return p.stopDate.map { "Ends \(Programme.clock.string(from: $0))" } ?? "" }
+        guard let start = p.startDate else { return "" }
+        let time = Programme.clock.string(from: start)
+        if Calendar.current.isDateInToday(start) { return "Today \(time)" }
+        if Calendar.current.isDateInTomorrow(start) { return "Tomorrow \(time)" }
+        return "\(start.formatted(.dateTime.weekday(.wide))) \(time)"
+    }
+
+    private func ofKind(_ list: [WatchCard]) -> [WatchCard] { kind == "all" ? list : list.filter { $0.kind == kind } }
+
+    private func unique(_ list: [WatchCard]) -> [WatchCard] {
+        var seen = Set<String>()
+        return list.filter { seen.insert("\($0.kind)-\($0.tmdbId)").inserted }
+    }
+
+    private func look() async {
+        let q = query
         guard !q.isEmpty else {
             answer = nil
-            searching = false
+            live = []
+            problem = ""
             return
         }
         // Wait for a pause in typing, so each letter doesn't start a search.
         do { try await Task.sleep(for: .milliseconds(280)) } catch { return }
-        searching = true
-        problem = ""
+        async let onAir: LiveHits? = family.liveTV ? try? cue.get("/api/live/search?q=\(cue.query(q))") : nil
         do {
             let a = try await cue.searchRows(q)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.15)) { answer = a }
+            answer = a
+            answered = q
+            problem = ""
         } catch is CancellationError {
+            return
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription; answer = nil }
         }
-        if !Task.isCancelled { searching = false }
+        let found = await onAir?.hits ?? []
+        if !Task.isCancelled { live = found }
+    }
+
+    private func follow(_ phrase: String, _ on: Bool) {
+        Task {
+            do {
+                let _: Empty? = try await cue.send(on ? "PUT" : "DELETE", "/api/live/follows", body: ["phrase": phrase])
+                follows = try await cue.get("/api/live/follows")
+            } catch { cue.say(error.localizedDescription) }
+        }
     }
 }
 
-// The phone's coloured genre tiles (the same as on Fire TV and Apple TV).
+// ---- Genres ----
+
+// The genres Search offers, with their colours, as on the web (TMDB's ids).
 struct Genre: Hashable {
     let name: String
     let movie: Int?
     let tv: Int?
     let from: UInt32
     let to: UInt32
-    var symbol = "film"
 
     static let all: [Genre] = [
-        .init(name: "Action", movie: 28, tv: 10759, from: 0xFF512F, to: 0xDD2476, symbol: "flame"),
-        .init(name: "Comedy", movie: 35, tv: 35, from: 0xF7B733, to: 0xFC4A1A, symbol: "face.smiling"),
-        .init(name: "Drama", movie: 18, tv: 18, from: 0x614385, to: 0x516395, symbol: "theatermasks"),
-        .init(name: "Sci-Fi", movie: 878, tv: 10765, from: 0x00C6FF, to: 0x0072FF, symbol: "sparkles"),
-        .init(name: "Documentary", movie: 99, tv: 99, from: 0x11998E, to: 0x38EF7D, symbol: "globe.americas"),
-        .init(name: "Family", movie: 10751, tv: 10751, from: 0x56AB2F, to: 0xA8E063, symbol: "house"),
-        .init(name: "Animation", movie: 16, tv: 16, from: 0xEE9CA7, to: 0xC471ED, symbol: "paintpalette"),
-        .init(name: "Crime", movie: 80, tv: 80, from: 0x434343, to: 0x8E0E00, symbol: "magnifyingglass"),
-        .init(name: "Mystery", movie: 9648, tv: 9648, from: 0x141E30, to: 0x4B6CB7, symbol: "questionmark.circle"),
-        .init(name: "Thriller", movie: 53, tv: nil, from: 0x232526, to: 0xB31217, symbol: "bolt"),
-        .init(name: "Romance", movie: 10749, tv: nil, from: 0xFF758C, to: 0xFF7EB3, symbol: "heart"),
-        .init(name: "Reality", movie: nil, tv: 10764, from: 0xF857A6, to: 0xFF5858, symbol: "camera"),
-        .init(name: "Kids", movie: 10751, tv: 10762, from: 0x36D1DC, to: 0x5B86E5, symbol: "balloon"),
-        .init(name: "Fantasy", movie: 14, tv: 10765, from: 0x8E2DE2, to: 0x4A00E0, symbol: "wand.and.stars"),
-        .init(name: "History & War", movie: 10752, tv: 10768, from: 0x7F5A3C, to: 0xC0874F, symbol: "shield"),
-        .init(name: "Western", movie: 37, tv: 37, from: 0xC79081, to: 0xDFA579, symbol: "sun.dust"),
+        .init(name: "Action", movie: 28, tv: 10759, from: 0xFF512F, to: 0xDD2476),
+        .init(name: "Comedy", movie: 35, tv: 35, from: 0xF7B733, to: 0xFC4A1A),
+        .init(name: "Drama", movie: 18, tv: 18, from: 0x614385, to: 0x516395),
+        .init(name: "Sci-Fi", movie: 878, tv: 10765, from: 0x00C6FF, to: 0x0072FF),
+        .init(name: "Documentary", movie: 99, tv: 99, from: 0x11998E, to: 0x38EF7D),
+        .init(name: "Family", movie: 10751, tv: 10751, from: 0x56AB2F, to: 0xA8E063),
+        .init(name: "Animation", movie: 16, tv: 16, from: 0xEE9CA7, to: 0xC471ED),
+        .init(name: "Crime", movie: 80, tv: 80, from: 0x434343, to: 0x8E0E00),
+        .init(name: "Mystery", movie: 9648, tv: 9648, from: 0x141E30, to: 0x4B6CB7),
+        .init(name: "Thriller", movie: 53, tv: nil, from: 0x232526, to: 0xB31217),
+        .init(name: "Romance", movie: 10749, tv: nil, from: 0xFF758C, to: 0xFF7EB3),
+        .init(name: "Reality", movie: nil, tv: 10764, from: 0xF857A6, to: 0xFF5858),
+        .init(name: "Kids", movie: 10751, tv: 10762, from: 0x36D1DC, to: 0x5B86E5),
+        .init(name: "Fantasy", movie: 14, tv: 10765, from: 0x8E2DE2, to: 0x4A00E0),
+        .init(name: "History & War", movie: 10752, tv: 10768, from: 0x7F5A3C, to: 0xC0874F),
+        .init(name: "Western", movie: 37, tv: 37, from: 0xC79081, to: 0xDFA579),
     ]
-
-    var colours: [Color] { [Self.colour(from), Self.colour(to)] }
-
-    // Only its films, or only its shows (from the Movies and Shows tabs).
-    func only(_ kind: String) -> Genre {
-        Genre(name: name, movie: kind == "movie" ? movie : nil, tv: kind == "tv" ? tv : nil, from: from, to: to, symbol: symbol)
-    }
-
-    private static func colour(_ hex: UInt32) -> Color {
-        let r = Double((hex >> 16) & 0xFF) / 255
-        let g = Double((hex >> 8) & 0xFF) / 255
-        let b = Double(hex & 0xFF) / 255
-        return Color(red: r, green: g, blue: b)
-    }
 }
 
-// Two across, each with a big soft circle and its picture in the corner,
-// as on Cue's phone website.
+// Two across, each with a big soft circle in the corner.
 @MainActor
 struct GenreTiles: View {
-    var title = "Browse by genre"
+    var kind = "all"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: title)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(Genre.all, id: \.self) { g in
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "Browse by genre")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 9) {
+                ForEach(Genre.all.filter { kind == "all" || (kind == "movie" ? $0.movie : $0.tv) != nil }, id: \.self) { g in
                     NavigationLink(value: PhoneRoute.genre(g)) {
-                        ZStack(alignment: .bottomLeading) {
-                            LinearGradient(colors: g.colours, startPoint: .topLeading, endPoint: .bottomTrailing)
-                            Circle()
-                                .fill(Color.white.opacity(0.16))
-                                .frame(width: 92, height: 92)
-                                .offset(x: 30, y: -26)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            Image(systemName: g.symbol)
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .padding(12)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            Text(g.name)
-                                .font(CueType.display(16, 650))
-                                .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                                .padding(12)
-                        }
-                        .frame(height: 84)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        Text(g.name)
+                            .font(CueType.body(18.4, 800))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                            .frame(height: 99, alignment: .bottomLeading)
+                            .background {
+                                GeometryReader { box in
+                                    let d = box.size.width * 0.7
+                                    LinearGradient.corner(g.from, g.to)
+                                    Circle().fill(Color.white.opacity(0.14))
+                                        .frame(width: d, height: d)
+                                        .position(x: box.size.width * 1.22 - d / 2, y: d / 2 - box.size.height * 0.4)
+                                    LinearGradient(colors: [.clear, .black.opacity(0.25)], startPoint: .center, endPoint: .bottom)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(.horizontal, 16)
         }
+        .padding(.horizontal, 16)
     }
 }
 
@@ -212,70 +313,42 @@ struct GenreTiles: View {
 struct GenrePage: View {
     @EnvironmentObject var cue: Cue
     let genre: Genre
+    @State private var kind = "all"
     @State private var cards: [WatchCard] = []
     @State private var seen = Set<String>()
     @State private var page = 0
     @State private var done = false
     @State private var loading = false
     @State private var problem = ""
-    @State private var sort = ""
 
     var body: some View {
-        ScrollView {
+        CuePage(back: "Search") {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(genre.name).font(CueType.display(30, 700))
-                    Spacer()
-                    Menu {
-                        Picker("Sort", selection: $sort) {
-                            Text("Popular").tag("")
-                            Text("Newest").tag("newest")
-                            Text("Top rated").tag("rating")
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(sortName)
-                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                        }
-                        .font(CueType.body(14, 600))
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(Color.white.opacity(0.1), in: Capsule())
+                PageTitle(text: genre.name)
+                if genre.movie != nil, genre.tv != nil { Pills(options: kindPills, value: $kind) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 22)
+            PosterGrid(cards: cards, row: "genre")
+            if !problem.isEmpty {
+                LoadProblem(message: problem) { problem = ""; Task { await more() } }
+            } else if !done {
+                if cards.isEmpty {
+                    GridSkeleton()
+                } else {
+                    LazyVStack {
+                        Spinner(size: 28, line: 3)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                            .onAppear { Task { await more() } }
+                            .id("\(kind)-\(page)")
                     }
-                    .foregroundStyle(Color.cueText)
-                }
-                .padding(.horizontal, 16)
-                if !cards.isEmpty {
-                    PosterGrid(cards: cards)
-                }
-                if !problem.isEmpty {
-                    LoadProblem(message: problem) { problem = ""; Task { await more() } }
-                } else if !done {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, cards.isEmpty ? 160 : 24)
-                        .onAppear { Task { await more() } }
-                        .id(cards.count)
                 }
             }
-            .padding(.vertical, 8)
-            .tabBarRoom()
         }
-        .background(
-            AmbientBackdrop(tint: genre.colours[0].opacity(0.8))
-        )
-        .cuePage("")
-        .onChange(of: sort) { _, _ in
-            cards = []; seen = []; page = 0; done = false; problem = ""
-            Task { await more() }
-        }
-    }
-
-    private var sortName: String {
-        switch sort {
-        case "newest": return "Newest"
-        case "rating": return "Top rated"
-        default: return "Popular"
+        .task(id: kind) {
+            cards = []; seen = []; page = 0; done = false; problem = ""; loading = false
+            await more()
         }
     }
 
@@ -283,32 +356,31 @@ struct GenrePage: View {
     private func more() async {
         guard !loading, !done else { return }
         loading = true
-        defer { loading = false }
         let next = page + 1
-        let wanted = sort
-        async let films = list("movie", genre.movie, next)
-        async let shows = list("tv", genre.tv, next)
+        let wanted = kind
+        async let films = list("movie", kind == "tv" ? nil : genre.movie, next)
+        async let shows = list("tv", kind == "movie" ? nil : genre.tv, next)
         do {
             let (f, s) = try await (films, shows)
-            guard wanted == sort else { return }
-            var added = 0
+            guard wanted == kind else { return }
+            var added: [WatchCard] = []
             for i in 0..<max(f.count, s.count) {
                 for c in [i < f.count ? f[i] : nil, i < s.count ? s[i] : nil].compactMap({ $0 }) where seen.insert(c.id).inserted {
-                    cards.append(c)
-                    added += 1
+                    added.append(c)
                 }
             }
+            cards += added
             page = next
-            if added == 0 || next >= 20 { done = true }
+            if added.isEmpty || next >= 20 { done = true }
         } catch is CancellationError {
         } catch {
-            problem = error.localizedDescription
+            if wanted == kind { problem = error.localizedDescription }
         }
+        if wanted == kind { loading = false }
     }
 
     private func list(_ kind: String, _ id: Int?, _ page: Int) async throws -> [WatchCard] {
         guard let id else { return [] }
-        let order = sort.isEmpty ? "" : "&sort=\(sort)"
-        return try await cue.get("/api/watch/genre?kind=\(kind)&genre=\(id)&page=\(page)\(order)")
+        return try await cue.get("/api/watch/genre?kind=\(kind)&genre=\(id)&page=\(page)")
     }
 }

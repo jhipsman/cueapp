@@ -93,6 +93,22 @@ struct Channel: Decodable, Identifiable, Hashable {
     // Hidden by this profile (it waits under Hidden), and its place in Favorites (0: not set).
     var hidden: Bool? = nil
     var favPos: Int? = nil
+    // From Cue's channel catalog: where it's from, what it shows, its
+    // language, a copy of another channel, a heading in the provider's
+    // list, and its place in the usual order (0: the big networks).
+    var country: String? = nil
+    var topic: String? = nil
+    var language: String? = nil
+    var copyOf: String? = nil
+    var divider: Bool? = nil
+    var rank: Double? = nil
+}
+
+// One of a profile's own channel lists, in its own order.
+struct ChannelGroup: Decodable, Hashable {
+    let id: Int
+    let name: String
+    let items: [String]?
 }
 
 struct Category: Decodable, Hashable {
@@ -105,6 +121,14 @@ struct LiveChannels: Decodable {
     let categories: [Category]?
     let channels: [Channel]?
     let guideLoading: Bool?
+    struct Country: Decodable, Hashable { let code: String; let name: String }
+    struct Topic: Decodable, Hashable { let key: String; let name: String }
+    struct Language: Decodable, Hashable { let name: String }
+    var countries: [Country]? = nil
+    var homeCountry: String? = nil
+    var topics: [Topic]? = nil
+    var languages: [Language]? = nil
+    var lists: [ChannelGroup]? = nil
 
     var onNow: [Channel] {
         let visible = (channels ?? []).filter { $0.hidden != true && $0.now != nil }
@@ -152,10 +176,14 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     var finishNudge: String? = nil
     var part: Int? = nil       // in a film series' films: its place in the series
     var watched: Bool? = nil   // in a film series' films: seen already
+    var inTheaters: Bool? = nil // showing in theaters only
+    var outNow: Bool? = nil     // on Out now: one this profile asked about
+    var top10: Bool? = nil      // in a Top 10 today
+    var reminding: Bool? = nil  // this profile asked to be told when it's out
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate, quiet, finishNudge, part, watched
+        case soon, outDate, quiet, finishNudge, part, watched, inTheaters, outNow, top10, reminding
         case isNew = "new"
     }
 
@@ -237,10 +265,22 @@ struct ShelfHistory {
     }
 }
 
+// A service's Top 10 today: films and shows mixed, and each alone.
+struct TopList: Decodable, Identifiable {
+    let key: String
+    let name: String
+    let logo: String?
+    let items: [WatchCard]
+    let movies: [WatchCard]?
+    let shows: [WatchCard]?
+    var id: String { key }
+}
+
 struct WatchHome: Decodable {
     let hero: WatchCard?
     let rows: [WatchRow]
     let partial: Bool?
+    var top10: [TopList]? = nil // what's most watched on each service now
 
     // Each snapshot replaces the previous one. Keep IDs stable within a
     // strip, and allow the same movie to appear on different shelves.
@@ -263,7 +303,7 @@ struct WatchHome: Decodable {
             let kept = row.items.filter { $0.kind != kind || $0.tmdbId != id }
             return kept.isEmpty ? nil : WatchRow(key: row.key, title: row.title, items: kept)
         }
-        return WatchHome(hero: hero, rows: remaining, partial: partial)
+        return WatchHome(hero: hero, rows: remaining, partial: partial, top10: top10)
     }
 
     func featured(only: String?, in visible: [WatchRow]) -> WatchCard? {
@@ -360,6 +400,7 @@ struct WatchTitle: Decodable {
     let people: [Person]?    // the cast, with photos
     let nextEpisode: WatchEpisode? // a show's next episode not out yet: when, and Notify Me
     let collection: FilmSeries?    // the film series it's in
+    var networks: [String]? = nil  // the services or channels it's on
 }
 
 // A film's series: its films in order, where this one sits and how far the
@@ -384,8 +425,17 @@ struct Person: Decodable, Hashable, Identifiable {
 
 // Top 10: the list for the choices made.
 struct TopPage: Decodable {
+    struct Service: Decodable, Identifiable, Hashable {
+        let key: String
+        let name: String
+        let logo: String?
+        var id: String { key }
+    }
     let title: String
     let items: [WatchCard]
+    var services: [Service]? = nil
+    var genres: [String]? = nil
+    var countries: [String: String]? = nil
 }
 
 // Ask Cue's answer: what it says, a heading over the titles it picked, and
@@ -443,6 +493,7 @@ struct PlayAnswer: Decodable {
     let options: Int?
     let youtube: String?
     let convert: String?
+    var thumbs: String? = nil // a token for /api/thumb: frames for the time bar
 }
 
 struct ConvertInfo: Decodable {
