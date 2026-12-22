@@ -123,8 +123,13 @@ struct Genre: Hashable {
         .init(name: "Western", movie: 37, tv: 37, from: 0xC79081, to: 0xDFA579),
     ]
 
-    var colours: [Color] {
-        [from, to].map { Color(red: Double($0 >> 16 & 0xFF) / 255, green: Double($0 >> 8 & 0xFF) / 255, blue: Double($0 & 0xFF) / 255) }
+    var colours: [Color] { [Self.colour(from), Self.colour(to)] }
+
+    private static func colour(_ hex: UInt32) -> Color {
+        let r = Double((hex >> 16) & 0xFF) / 255
+        let g = Double((hex >> 8) & 0xFF) / 255
+        let b = Double(hex & 0xFF) / 255
+        return Color(red: r, green: g, blue: b)
     }
 }
 

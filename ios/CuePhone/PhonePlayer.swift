@@ -171,7 +171,7 @@ final class PhonePlayback: ObservableObject {
             lastSave = start
             watch(p, item: item)
             if !converted && start > 1 {
-                p.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                p.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
             }
             player = p
             status = ""
