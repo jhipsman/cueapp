@@ -57,7 +57,11 @@ final class RemoteTests: XCTestCase {
             let expected = label.map { " " + $0 } ?? ""
             let name = actual?.label ?? ""
             let reel = name.hasPrefix("Reel ") ? " \(name)" : ""
-            XCTFail("Expected \(id)\(expected) (\(state)), found \(actual?.identifier ?? "no button")\(reel) in \(app.state) [\(context)]", line: line)
+            // The app's own menu state (debug builds), to tell a slow
+            // simulator from a menu that stopped answering.
+            let debug = app.staticTexts["debug.menu"].firstMatch
+            let why = debug.exists ? " {\(debug.label)}" : ""
+            XCTFail("Expected \(id)\(expected) (\(state)), found \(actual?.identifier ?? "no button")\(reel) in \(app.state) [\(context)]\(why)", line: line)
         }
     }
 
