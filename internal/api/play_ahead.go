@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/jhipsman/cueapp/internal/auth"
 )
@@ -114,4 +115,36 @@ func (g *answerGroup) do(key string, f func() *answerRecorder) (rec *answerRecor
 	}()
 	c.rec = f()
 	return c.rec, false
+}
+
+// playProbeFor is how long Play waits to read a version's length (to tell
+// another video with the same name). Reading it usually takes a second or
+// two; a version whose length can't be read in time plays without the check.
+const playProbeFor = 4 * time.Second
+
+// lengthFailures remembers links whose length couldn't be read, so pressing
+// Play again (or the next look-ahead) doesn't wait for the check again.
+var lengthFailures = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+const lengthFailureFor = 30 * time.Minute
+
+func lengthUnknown(link string) bool {
+	lengthFailures.Lock()
+	defer lengthFailures.Unlock()
+	at, ok := lengthFailures.at[link]
+	return ok && time.Since(at) < lengthFailureFor
+}
+
+func noteLengthUnknown(link string) {
+	lengthFailures.Lock()
+	defer lengthFailures.Unlock()
+	for k, at := range lengthFailures.at {
+		if time.Since(at) >= lengthFailureFor {
+			delete(lengthFailures.at, k)
+		}
+	}
+	lengthFailures.at[link] = time.Now()
 }

@@ -609,10 +609,23 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		if expect <= 0 || link == "" {
 			return false
 		}
-		pctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		if lengthUnknown(link) {
+			return false // couldn't be read in time a moment ago: not waited for again
+		}
+		pctx, cancel := context.WithTimeout(ctx, playProbeFor)
 		defer cancel()
+		took := time.Now()
 		info, err := probeFile(pctx, link)
-		if err != nil || episodeLengthMatches(want.kind, info.Duration, expect) {
+		if d := time.Since(took); d > time.Second {
+			slog.Info("play: length check was slow", "title", t.label, "took", d.Round(time.Millisecond), "ok", err == nil)
+		}
+		if err != nil {
+			// Plays without the check; and Play pressed again doesn't wait
+			// for it again.
+			noteLengthUnknown(link)
+			return false
+		}
+		if episodeLengthMatches(want.kind, info.Duration, expect) {
 			return false
 		}
 		for _, d := range refused {
