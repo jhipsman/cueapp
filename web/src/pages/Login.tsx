@@ -9,6 +9,7 @@ import { titleFor } from '../documentTitle'
 import './household.css'
 import { required } from '../validate'
 import { FieldError, FormProblem, useValidation } from '../useValidation'
+import { changeServer, phoneApp } from '../phoneApp'
 
 export default function Login() {
   const { refresh, streamingOnly } = useAuth()
@@ -132,6 +133,11 @@ export default function Login() {
           <p className="auth-sub auth-join">
             New here? <Link to="/join">Create an account</Link>
           </p>
+        )}
+        {phoneApp() && !ticket && (
+          <button type="button" className="link-button" onClick={changeServer}>
+            {window.location.host} · Change server
+          </button>
         )}
         <details className="forgot">
           <summary>Forgot your password?</summary>

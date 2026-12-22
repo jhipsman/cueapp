@@ -56,6 +56,12 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to your Cue server at home.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Search and Ask Cue by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns what you say into a search or a question for Ask Cue.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a picture when Cue asks for a file.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppTransportSecurity</key>
