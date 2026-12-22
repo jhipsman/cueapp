@@ -31,6 +31,10 @@ targets:
         group: Shared
       - path: ../appletv/CueTV/ArtworkStore.swift
         group: Shared
+      - path: ../appletv/CueTV/PlayerTimeline.swift
+        group: Shared
+      - path: ../appletv/CueTV/CueMarkShape.swift
+        group: Shared
     settings:
       base:
         PRODUCT_NAME: Cue

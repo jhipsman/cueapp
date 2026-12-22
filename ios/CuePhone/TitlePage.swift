@@ -5,14 +5,6 @@ import SwiftUI
 // This. Opening it asks Cue to find the version Play will use, so Play
 // starts at once (Cue.lookAhead, as on Apple TV).
 
-extension View {
-    // Where cards and cast lead, from any tab.
-    func cueDestinations() -> some View {
-        navigationDestination(for: TitleRoute.self) { TitlePage(route: $0) }
-            .navigationDestination(for: CastRoute.self) { CastPage(route: $0) }
-    }
-}
-
 @MainActor
 struct TitlePage: View {
     @EnvironmentObject var cue: Cue
@@ -27,6 +19,8 @@ struct TitlePage: View {
     @State private var loadingEpisodes = false
     @State private var expanded = false
 
+    @State private var tint: Color?
+
     var body: some View {
         ScrollView {
             if let t = title {
@@ -39,12 +33,13 @@ struct TitlePage: View {
             }
         }
         .scrollIndicators(.hidden)
-        .ignoresSafeArea(edges: .top)
-        .background(CueBackdrop())
-        .navigationTitle(route.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .background(AmbientBackdrop(tint: tint))
+        .cuePage("")
         .task { if title == nil { await load() } }
+        .task {
+            let c = await cue.colour(route.kind, route.id)
+            if !Task.isCancelled { tint = c }
+        }
         .onChange(of: cue.playbackChanges) { _, _ in
             Task { await reloadProgress() }
         }
@@ -57,30 +52,29 @@ struct TitlePage: View {
             VStack(alignment: .leading, spacing: 14) {
                 actions(t)
                 if let note = t.theaterNote, !note.isEmpty {
-                    Label(note, systemImage: "ticket").font(.footnote).foregroundStyle(Color.cueDim)
+                    Label(note, systemImage: "ticket").font(CueType.body(13)).foregroundStyle(Color.cueDim)
                 }
                 if let tagline = t.tagline, !tagline.isEmpty {
-                    Text(tagline).font(.subheadline.italic()).foregroundStyle(Color.cueWhite.opacity(0.85))
+                    Text(tagline).font(CueType.body(15, 500).italic()).foregroundStyle(Color.cueText.opacity(0.85))
                 }
                 if let overview = t.overview, !overview.isEmpty {
                     Text(overview)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.cueWhite.opacity(0.85))
+                        .font(CueType.body(15))
+                        .foregroundStyle(Color.cueText.opacity(0.85))
                         .lineLimit(expanded ? nil : 4)
                         .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
                 }
                 if let d = t.directors, !d.isEmpty {
                     Text("Directed by \(d.joined(separator: ", "))")
-                        .font(.footnote)
+                        .font(CueType.body(13))
                         .foregroundStyle(Color.cueDim)
                 }
-                if let r = t.ratings { RatingsLine(ratings: r) }
             }
             .padding(.horizontal, 16)
 
             if let next = t.nextEpisode, let coming = next.coming {
                 Label("Next episode \(coming.lowercased())", systemImage: "calendar")
-                    .font(.subheadline.weight(.medium))
+                    .font(CueType.body(15, 500))
                     .padding(.horizontal, 16)
             }
             if t.kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
@@ -96,32 +90,40 @@ struct TitlePage: View {
                 Shelf(row: WatchRow(key: "more", title: "More Like This", items: more))
             }
         }
-        .padding(.bottom, 32)
+        .tabBarRoom()
     }
 
+    // The picture whole at the top (never cut off under the clock), then
+    // the name big in Sora and the facts, as on Cue's phone website.
     private func header(_ t: WatchTitle) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            GeometryReader { g in
-                Art(source: t.backdropUrl ?? t.posterUrl, edge: max(g.size.width, g.size.height), card: false)
-                    .frame(width: g.size.width, height: g.size.height)
-                    .clipped()
+        VStack(alignment: .leading, spacing: 14) {
+            ZStack {
+                Color.cuePanel
+                Art(source: t.backdropUrl ?? t.posterUrl, edge: 800, card: false)
             }
-            LinearGradient(colors: [.clear, Color.cueBackground.opacity(0.7), Color.cueBackground],
-                           startPoint: .init(x: 0.5, y: 0.4), endPoint: .bottom)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+            .shadow(color: .black.opacity(0.45), radius: 22, y: 10)
             VStack(alignment: .leading, spacing: 8) {
                 if let logo = t.logoUrl, !logo.isEmpty {
-                    Art(source: logo, edge: 260, card: false, fit: true)
-                        .frame(maxWidth: 240, maxHeight: 84, alignment: .leading)
+                    Art(source: logo, edge: 300, card: false, fit: true)
+                        .frame(maxWidth: 240, maxHeight: 80, alignment: .leading)
+                        .accessibilityLabel(t.title)
                 } else {
-                    Text(t.title).font(.system(size: 30, weight: .bold)).lineLimit(3)
+                    Text(t.title)
+                        .font(CueType.display(32, 700))
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
                 }
                 Text(facts(t))
-                    .font(.footnote.weight(.medium))
+                    .font(CueType.body(13, 500))
                     .foregroundStyle(Color.cueDim)
+                if let r = t.ratings { RatingsLine(ratings: r) }
             }
-            .padding(.horizontal, 16)
         }
-        .frame(height: 360)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
     }
 
     private func facts(_ t: WatchTitle) -> String {
@@ -141,7 +143,7 @@ struct TitlePage: View {
     private func actions(_ t: WatchTitle) -> some View {
         if let notOut = t.notOut, !notOut.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label(notOut, systemImage: "calendar").font(.subheadline.weight(.medium))
+                Label(notOut, systemImage: "calendar").font(CueType.body(15, 500))
                 Button {
                     let on = !reminding
                     reminding = on
@@ -160,18 +162,34 @@ struct TitlePage: View {
             }
             .buttonStyle(PhonePill(primary: true))
         }
-        HStack(spacing: 10) {
-            Button { toggleList(t) } label: {
-                Label("My List", systemImage: inList ? "checkmark" : "plus").frame(maxWidth: .infinity)
+        HStack(spacing: 22) {
+            labelled(RoundIcon(symbol: inList ? "checkmark" : "plus", on: inList, label: "My List") { toggleList(t) }, "My List")
+            labelled(RoundIcon(symbol: thumb == "up" ? "hand.thumbsup.fill" : "hand.thumbsup", on: thumb == "up", label: "I like this") {
+                setThumb(t, thumb == "up" ? "" : "up")
+            }, "Like")
+            labelled(RoundIcon(symbol: thumb == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown", on: thumb == "down", label: "Not for me") {
+                setThumb(t, thumb == "down" ? "" : "down")
+            }, "Not for me")
+            ShareLink(item: "\(t.title)\(t.year.map { " (\($0))" } ?? "")") {
+                VStack(spacing: 6) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 1.5))
+                    Text("Share").font(CueType.body(11, 500)).foregroundStyle(Color.cueDim)
+                }
             }
-            Button { setThumb(t, thumb == "up" ? "" : "up") } label: {
-                Image(systemName: thumb == "up" ? "hand.thumbsup.fill" : "hand.thumbsup").frame(width: 28)
-            }
-            Button { setThumb(t, thumb == "down" ? "" : "down") } label: {
-                Image(systemName: thumb == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown").frame(width: 28)
-            }
+            .foregroundStyle(Color.cueText)
         }
-        .buttonStyle(PhonePill())
+        .frame(maxWidth: .infinity)
+    }
+
+    private func labelled(_ icon: RoundIcon, _ text: String) -> some View {
+        VStack(spacing: 6) {
+            icon
+            Text(text).font(CueType.body(11, 500)).foregroundStyle(Color.cueDim)
+        }
     }
 
     private func playLabel(_ t: WatchTitle) -> String {
@@ -201,10 +219,10 @@ struct TitlePage: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(seasonName(seasons)).font(.title3.bold())
-                    Image(systemName: "chevron.down").font(.footnote.bold())
+                    Text(seasonName(seasons)).font(CueType.display(19, 650))
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
                 }
-                .foregroundStyle(Color.cueWhite)
+                .foregroundStyle(Color.cueText)
             }
             .padding(.horizontal, 16)
             if loadingEpisodes && episodes.isEmpty {
@@ -262,7 +280,7 @@ struct TitlePage: View {
 
     private func castRow(_ people: [Person]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Cast").font(.title3.bold()).padding(.horizontal, 16)
+            SectionTitle(text: "Cast")
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(people) { p in
@@ -270,18 +288,18 @@ struct TitlePage: View {
                             VStack(spacing: 6) {
                                 ZStack {
                                     Circle().fill(Color.cuePanel)
-                                    Text(String(p.name.prefix(1))).font(.title2.bold()).foregroundStyle(Color.cueDim)
+                                    Text(String(p.name.prefix(1))).font(CueType.display(24, 700)).foregroundStyle(Color.cueDim)
                                     Art(source: p.photo, edge: 80)
                                 }
                                 .frame(width: 76, height: 76)
                                 .clipShape(Circle())
-                                Text(p.name).font(.caption.weight(.semibold)).lineLimit(2)
+                                Text(p.name).font(CueType.body(12, 600)).lineLimit(2)
                                 if let c = p.character, !c.isEmpty {
-                                    Text(c).font(.caption2).foregroundStyle(Color.cueDim).lineLimit(1)
+                                    Text(c).font(CueType.body(11)).foregroundStyle(Color.cueDim).lineLimit(1)
                                 }
                             }
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(Color.cueWhite)
+                            .foregroundStyle(Color.cueText)
                             .frame(width: 84)
                         }
                         .buttonStyle(PressStyle())
@@ -377,7 +395,7 @@ private struct EpisodeRow: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         if let p = episode.progress, p > 0, episode.finished != true {
-                            ProgressLine(fraction: p, accent: cue.accentColor).padding(6)
+                            ProgressLine(fraction: p, accent: .cueWhite).padding(6)
                         }
                     }
                     .frame(width: 136, height: 77)
@@ -387,14 +405,14 @@ private struct EpisodeRow: View {
                 .disabled(!aired)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(episode.episode). \(episode.title)")
-                        .font(.subheadline.weight(.semibold))
+                        .font(CueType.body(15, 600))
                         .lineLimit(2)
                     HStack(spacing: 6) {
                         if let r = episode.runtime, r > 0 { Text("\(r)m") }
                         if let coming = episode.coming, !aired { Text(coming) }
                         if episode.finished == true { Label("Watched", systemImage: "checkmark.circle.fill").labelStyle(.titleAndIcon) }
                     }
-                    .font(.caption)
+                    .font(CueType.body(12))
                     .foregroundStyle(Color.cueDim)
                 }
                 Spacer(minLength: 0)
@@ -425,8 +443,8 @@ private struct EpisodeRow: View {
             }
             if let o = episode.overview, !o.isEmpty {
                 Text(o)
-                    .font(.footnote)
-                    .foregroundStyle(Color.cueWhite.opacity(0.7))
+                    .font(CueType.body(13))
+                    .foregroundStyle(Color.cueText.opacity(0.7))
                     .lineLimit(3)
             }
         }
@@ -438,22 +456,30 @@ private struct RatingsLine: View {
     let ratings: Ratings
 
     var body: some View {
-        HStack(spacing: 14) {
-            if let v = ratings.imdb, !v.isEmpty { Text("IMDb \(v)") }
-            if let v = ratings.rottenTomatoes, !v.isEmpty { Text("🍅 \(v)") }
-            if let v = ratings.metacritic, !v.isEmpty { Text("Metacritic \(v)") }
+        HStack(spacing: 8) {
+            if let v = ratings.imdb, !v.isEmpty { chip("IMDb", v, Color(red: 0.96, green: 0.77, blue: 0.09), dark: true) }
+            if let v = ratings.rottenTomatoes, !v.isEmpty { chip("🍅", v, Color(red: 0.98, green: 0.2, blue: 0.04), dark: false) }
+            if let v = ratings.metacritic, !v.isEmpty { chip("MC", v, Color(red: 0.4, green: 0.8, blue: 0.2), dark: true) }
         }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.cueDim)
+    }
+
+    private func chip(_ name: String, _ value: String, _ colour: Color, dark: Bool) -> some View {
+        HStack(spacing: 5) {
+            Text(name)
+                .font(CueType.body(10.5, 800))
+                .foregroundStyle(dark ? Color.black : Color.white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(colour, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            Text(value).font(CueType.body(13, 600)).foregroundStyle(Color.cueText)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
 // ---- People ----
-
-struct CastRoute: Hashable {
-    let id: Int
-    let name: String
-}
 
 struct CastDetails: Decodable, Sendable {
     let id: Int
@@ -486,17 +512,17 @@ struct CastPage: View {
                         .frame(width: 110, height: 150)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(p.name).font(.title2.bold())
-                            if let k = p.knownFor, !k.isEmpty { Text(k).font(.subheadline).foregroundStyle(Color.cueDim) }
-                            if let b = p.born, !b.isEmpty { Text("Born \(b)").font(.footnote).foregroundStyle(Color.cueDim) }
-                            if let b = p.birthplace, !b.isEmpty { Text(b).font(.footnote).foregroundStyle(Color.cueDim) }
+                            Text(p.name).font(CueType.display(24, 700))
+                            if let k = p.knownFor, !k.isEmpty { Text(k).font(CueType.body(15)).foregroundStyle(Color.cueDim) }
+                            if let b = p.born, !b.isEmpty { Text("Born \(b)").font(CueType.body(13)).foregroundStyle(Color.cueDim) }
+                            if let b = p.birthplace, !b.isEmpty { Text(b).font(CueType.body(13)).foregroundStyle(Color.cueDim) }
                         }
                     }
                     .padding(.horizontal, 16)
                     if let bio = p.biography, !bio.isEmpty {
                         Text(bio)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.cueWhite.opacity(0.85))
+                            .font(CueType.body(15))
+                            .foregroundStyle(Color.cueText.opacity(0.85))
                             .lineLimit(expanded ? nil : 5)
                             .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
                             .padding(.horizontal, 16)
@@ -512,9 +538,8 @@ struct CastPage: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 200)
             }
         }
-        .background(CueBackdrop())
-        .navigationTitle(route.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .background(AmbientBackdrop(tint: nil))
+        .cuePage(route.name)
         .task { if page == nil { await load() } }
     }
 

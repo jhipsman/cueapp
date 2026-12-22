@@ -44,6 +44,11 @@
 	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Sora-Variable.ttf</string>
+		<string>IBMPlexSans-Variable.ttf</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<!-- Picture in picture and AirPlay keep playing when Cue is in the background. -->
