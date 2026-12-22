@@ -78,6 +78,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -1965,7 +1967,9 @@ fun PersonCard(p: CastPerson, selected: Boolean, onClick: () -> Unit) {
     Column(Modifier.width(96.dp).zIndex(if (focused) 1f else 0f)) {
         Card(
             onClick = onClick,
-            modifier = Modifier.size(96.dp, 116.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.size(96.dp, 116.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused }
+                // Read out (and found by the tests) by their name and part.
+                .semantics { contentDescription = listOfNotNull(p.name, p.character).joinToString(", ") },
             shape = CardDefaults.shape(shape),
             scale = CardDefaults.scale(focusedScale = 1f),
             border = CardDefaults.border(
