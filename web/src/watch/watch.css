@@ -9826,3 +9826,122 @@ html.lite .wx-player .wx-upnext-fill {
 .wx-sports-pin.on {
   opacity: 1;
 }
+
+/* ---- Your collections (collections.tsx, MyList.tsx) */
+.wx-col-tabs {
+  margin-bottom: 18px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.wx-col-tabs .wx-pill {
+  white-space: nowrap;
+}
+.wx-col-new {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.wx-col-new .wx-report-note {
+  flex: 1;
+}
+.wx-col-picks {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.wx-col-pick {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.wx-col-pick span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wx-col-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.wx-col-name {
+  width: 240px;
+  margin-bottom: 0;
+}
+.wx-col-item {
+  position: relative;
+}
+.wx-col-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wx-card-new.wx-card-finish {
+  background: var(--wx-accent);
+  color: #000;
+}
+
+/* A film series: which part this is and how many were seen; a seen film's tick. */
+.wx-series-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 16px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--wx-accent, #fff);
+}
+.wx-card-watched {
+  color: #0b0c0f;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+/* A person's awards: a gold line under their name, then the list. */
+.wx-person-awards {
+  margin: 6px 0 10px;
+  font-weight: 700;
+  color: #f5c518;
+}
+.wx-person-award-list ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0 0 8px;
+  list-style: none;
+}
+.wx-person-award-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.wx-person-award-list li b {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wx-dim);
+}
+.wx-person-award-list li.won b {
+  color: #f5c518;
+}
+.wx-person-award-list li small {
+  color: var(--wx-dim);
+}
+.wx-person-year {
+  margin: 22px 0 8px;
+}

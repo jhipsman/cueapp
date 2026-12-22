@@ -411,6 +411,30 @@ export interface WatchCard {
   outNow?: boolean // on "Out now": a title this profile asked about came out
   recap?: string // Continue Watching, away a while: what happened last time
   top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
+  finishNudge?: string // Continue Watching: a film Cue reminded you to finish, and what's left ("40 min left")
+  part?: number // in a film series' films: its place in the series
+  watched?: boolean // in a film series' films: this profile has seen it
+}
+
+// A saved Library view: films or shows of a genre (0: all), sorted, films
+// maybe under 90 minutes. A collection with one fills itself.
+export interface CollectionView {
+  kind: WatchKind
+  genre: number
+  sort?: string
+  short?: boolean
+}
+// One of a profile's own collections (picked titles, or a saved view).
+export interface WatchCollection {
+  id: number
+  name: string
+  view?: CollectionView
+  onHome: boolean
+  pinned: boolean
+  count: number
+  posters: string[]
+  has?: boolean // asked about a title: it's in this one
+  items?: WatchCard[] // on one collection's own answer
 }
 // What brings a title's artwork alive: its logo, the main colour of its
 // picture ("r, g, b") and a YouTube trailer id.
@@ -468,6 +492,16 @@ export interface WatchPersonPage extends WatchPerson {
   birthplace?: string
   knownFor?: string
   credits: WatchCard[] // what else they're in (role in episodeTitle), most popular first
+  roles: WatchCard[] // everything, newest first, what's not out yet (soon) on top
+  // What they won and were nominated for, from Wikidata.
+  awards?: { summary?: string; wins: WatchAward[]; nominations: WatchAward[] }
+}
+export interface WatchAward {
+  name: string
+  year?: number
+  work?: string
+  won: boolean
+  major?: string // "Oscar", "Golden Globe", "Emmy", "BAFTA", "SAG Award"
 }
 // A streaming service's top 10 right now.
 // Browse's front page: the streaming services, the collections in season
@@ -544,7 +578,20 @@ export interface WatchTitle extends WatchCard {
   // A show's next episode announced and not out yet ("S3:E4 · Coming Friday").
   nextEpisode?: WatchEpisode
   // The film series it's part of: its films in order, and the next one out.
-  collection?: { id: number; name: string; parts: WatchCard[]; next?: WatchCard }
+  // The film series it's in: "Part 2 of 5 · 3 watched" (label), and the film
+  // to watch next in it with its button's words ("Continue with Part 3").
+  collection?: {
+    id: number
+    name: string
+    parts: WatchCard[]
+    next?: WatchCard
+    part?: number
+    count?: number
+    watched: number
+    label?: string
+    continue?: WatchCard
+    continueLabel?: string
+  }
 }
 export interface WatchEpisode {
   season: number
@@ -2686,6 +2733,8 @@ export const api = {
   // This week: the next episodes of shows this profile follows, by day.
   thisWeek: () => get<WeekEpisode[]>('/watch/this-week'),
   watchPerson: (id: number) => get<WatchPersonPage>(`/watch/person/${id}`),
+  // Which of a person's titles are in Cue already (library or your services): "movie-603".
+  watchPersonInCue: (id: number) => get<{ keys: string[] }>(`/watch/person/${id}/in-cue`),
   // Ask Cue: whether it's set up, and a turn of the conversation.
   askStatus: () => get<{ ready: boolean }>('/watch/ask'),
   ask: (messages: { role: 'user' | 'assistant'; text: string }[]) =>
@@ -2735,6 +2784,16 @@ export const api = {
   setThumb: (kind: WatchKind, tmdbId: number, thumb: '' | 'up' | 'down') => put<{ thumb: string }>(`/watch/thumb/${kind}/${tmdbId}`, { thumb }),
   addToWatchList: (kind: WatchKind, tmdbId: number) => put<null>(`/watch/list/${kind}/${tmdbId}`),
   removeFromWatchList: (kind: WatchKind, tmdbId: number) => del<null>(`/watch/list/${kind}/${tmdbId}`),
+  // This profile's own collections; with a title, which of them have it.
+  collections: (title?: { kind: WatchKind; tmdbId: number }) =>
+    get<WatchCollection[]>('/watch/collections' + (title ? `?kind=${title.kind}&tmdbId=${title.tmdbId}` : '')),
+  collection: (id: number) => get<WatchCollection>(`/watch/collections/${id}`),
+  createCollection: (body: { name?: string; view?: CollectionView; add?: { kind: WatchKind; tmdbId: number } }) =>
+    post<WatchCollection>('/watch/collections', body),
+  updateCollection: (id: number, body: { name?: string; onHome?: boolean; pinned?: boolean }) => put<WatchCollection>(`/watch/collections/${id}`, body),
+  deleteCollection: (id: number) => del<null>(`/watch/collections/${id}`),
+  setInCollection: (id: number, kind: WatchKind, tmdbId: number, on: boolean) =>
+    on ? put<{ has: boolean }>(`/watch/collections/${id}/titles/${kind}/${tmdbId}`, {}) : del<{ has: boolean }>(`/watch/collections/${id}/titles/${kind}/${tmdbId}`),
   streamAddons: () => get<StreamAddon[]>('/settings/stream-addons'),
   addStreamAddon: (url: string) => post<StreamAddon[]>('/settings/stream-addons', { url }),
   removeStreamAddon: (index: number) => del<StreamAddon[]>(`/settings/stream-addons/${index}`),

@@ -131,7 +131,11 @@ class ScreensTest {
         see("Streaming services")
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // past Your collections
+        focusedOn("Christmas films")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Netflix")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
         focusedOn("Prime Video")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         // FakeCue serves the same shelves for every service.
@@ -153,6 +157,76 @@ class ScreensTest {
         focusedOn("Browse")
         press(KeyEvent.KEYCODE_BACK)
         focusedOn("Home")
+    }
+
+    // A film in a series: which part, how many were seen, Continue to the
+    // right film, and the series' films with a tick on the ones seen.
+    @Test
+    fun filmSeriesProgress() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_BACK)
+        focusedOn("Home")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        see("Streaming services")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Coming soon")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // Your collections
+        focusedOn("Christmas films")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusedOn("Netflix")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusedOn("Prime Video")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        focusedOn("Paper Moons") // a film: Part 2 of the stand-in series
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Part 2 of 5 · 3 watched")
+        see("Continue with Part 4")
+        shot("film-series-title")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        focusedOn("Continue with Part 4")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the buttons, the cast, the series
+        see("✓ WATCHED")
+        shot("film-series-row")
+    }
+
+    // A cast member's page: awards, every role by year, and the In Cue filter.
+    @Test
+    fun actorPage() {
+        compose.mainClock.autoAdvance = false
+        scenario = ActivityScenario.launch(HomeActivity::class.java)
+        see("Continue watching")
+        focusedOn("Play")
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // Continue watching's show
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Add to My List")
+        compose.mainClock.advanceTimeBy(800)
+        // Down to the cast: the seasons, the episodes (once they've come),
+        // then Ana Reyes, pressing again until the highlight is on her.
+        val onAna = androidx.compose.ui.test.hasContentDescription("Ana Reyes", substring = true) and androidx.compose.ui.test.isFocused()
+        val until = System.currentTimeMillis() + 10_000
+        while (compose.onAllNodes(onAna, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            if (System.currentTimeMillis() > until) {
+                compose.onRoot().captureRoboImage("build/screens/not-focused-Ana-Reyes.png")
+                throw AssertionError("the highlight never reached Ana Reyes in the cast")
+            }
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.mainClock.advanceTimeBy(300)
+        }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("Won 1 BAFTA")
+        see("In Cue · 3")
+        shot("actor-page")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 4) // awards, known for, coming, 2024
+        see("Captain Rhee")
+        shot("actor-roles")
+        press(KeyEvent.KEYCODE_DPAD_UP, 6)
+        focusedOn("In Cue · 3")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        see("2021")
+        shot("actor-in-cue")
     }
 
     // A show's episodes not out yet: their day, and OK is Notify me (not Play).

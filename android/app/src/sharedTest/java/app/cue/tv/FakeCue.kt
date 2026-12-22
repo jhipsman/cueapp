@@ -65,9 +65,12 @@ class FakeCue : Dispatcher() {
     private fun home() = JSONObject()
         .put("hero", card(0, "movie").put("logoUrl", ""))
         .put("rows", JSONArray()
-            .put(row("continue", "Continue watching", JSONArray().apply { started?.let { put(it) } }.put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))))
+            .put(row("continue", "Continue watching", JSONArray().apply { started?.let { put(it) } }.put(card(1, "tv").put("season", 2).put("episode", 4).put("progress", 0.4))
+                // A film Cue reminded you to finish.
+                .put(card(5, "movie").put("progress", 0.55).put("finishNudge", "48 min left"))))
             .put(row("trending-movies", "Trending movies", cards(10, 2, "movie")))
-            .put(row("trending-tv", "Trending shows", cards(10, 4, "tv"))))
+            .put(row("trending-tv", "Trending shows", cards(10, 4, "tv")))
+            .apply { collections.filter { it.optBoolean("onHome") }.forEach { c -> put(row("collection-" + c.optLong("id"), c.optString("name"), collectionItems(c.optLong("id")))) } })
         .put("top10", JSONArray().put(JSONObject().put("key", "netflix").put("name", "Netflix")
             .put("items", cards(10, 1)).put("movies", cards(10, 1, "movie")).put("shows", cards(10, 1, "tv"))))
 
@@ -76,7 +79,32 @@ class FakeCue : Dispatcher() {
         .put("seasons", if (kind == "tv") JSONArray().put(JSONObject().put("number", 1).put("name", "Season 1")) else JSONArray())
         .put("more", cards(8, 3))
         .put("people", JSONArray().put(JSONObject().put("id", 500).put("name", "Ana Reyes").put("character", "Captain Rhee")))
+        .apply { if (kind == "movie") put("collection", series(id)) }
         .apply { if (kind == "tv") put("nextEpisode", JSONObject().put("season", 1).put("episode", 5).put("title", "The Long Night").put("aired", false).put("coming", "Coming Friday").put("notify", true)) }
+
+    // An actor: two awards won, two nominations, and roles over three years.
+    private fun person() = JSONObject().put("id", 500).put("name", "Ana Reyes").put("knownFor", "Acting")
+        .put("born", "1984-03-03").put("birthplace", "Valencia, Spain")
+        .put("biography", "Ana Reyes is a Spanish actor known for quiet, watchful roles in coastal dramas and one very loud comedy.")
+        .put("credits", cards(6, 2))
+        .put("roles", JSONArray().apply {
+            put(card(9, "movie").put("episodeTitle", "Mara").put("soon", true))
+            for (i in 2..8) put(card(i).put("year", if (i < 5) 2024 else if (i < 7) 2021 else 2016).put("episodeTitle", listOf("Captain Rhee", "Lena", "Herself", "Dr. Ortiz", "Voice of the Sea", "Ines", "Director")[i - 2]))
+        })
+        .put("awards", JSONObject().put("summary", "Won 1 BAFTA · 2 wins · 2 nominations")
+            .put("wins", JSONArray()
+                .put(JSONObject().put("name", "BAFTA Award for Best Actress in a Leading Role").put("year", 2022).put("work", "Glass Rivers").put("won", true).put("major", "BAFTA"))
+                .put(JSONObject().put("name", "Goya Award for Best New Actress").put("year", 2016).put("work", "Northbound").put("won", true)))
+            .put("nominations", JSONArray()
+                .put(JSONObject().put("name", "Academy Award for Best Actress").put("year", 2022).put("work", "Glass Rivers").put("major", "Oscar"))
+                .put(JSONObject().put("name", "Golden Globe Award for Best Actress – Motion Picture Drama").put("year", 2022).put("work", "Glass Rivers").put("major", "Golden Globe"))))
+
+    // A film series of five: the first three seen, the fourth next.
+    private fun series(id: Int) = JSONObject().put("id", 10).put("name", "The Harbor Collection")
+        .put("parts", JSONArray().apply { repeat(5) { i -> put(card(i, "movie").put("part", i + 1).apply { if (i < 3) put("watched", true) }) } })
+        .put("part", (id - 100 + 1).coerceIn(1, 5)).put("count", 5).put("watched", 3)
+        .put("label", "Part ${(id - 100 + 1).coerceIn(1, 5)} of 5 · 3 watched")
+        .put("continue", card(3, "movie").put("part", 4)).put("continueLabel", "Continue with Part 4")
 
     private fun episodes() = JSONArray().apply {
         repeat(4) { put(JSONObject().put("season", 1).put("episode", it + 1).put("title", "Episode ${it + 1}").put("runtime", 48)) }
@@ -180,6 +208,60 @@ class FakeCue : Dispatcher() {
             .put("connections", 1).put("canRecord", true)
     }
 
+    // This profile's own collections, kept while the test runs.
+    val collections: MutableList<JSONObject> = java.util.Collections.synchronizedList(mutableListOf(
+        JSONObject().put("id", 1).put("name", "Christmas films").put("onHome", true).put("pinned", false).put("count", 3).put("posters", JSONArray()),
+        JSONObject().put("id", 2).put("name", "Comedy films, newest").put("view", JSONObject().put("kind", "movie").put("genre", 35).put("sort", "newest"))
+            .put("onHome", true).put("pinned", false).put("count", 0).put("posters", JSONArray()),
+    ))
+    private val inCollection = java.util.Collections.synchronizedMap(mutableMapOf(1L to mutableSetOf(102, 103, 104)))
+    private fun collectionItems(id: Long) = if (id == 2L) cards(8, 6, "movie") else JSONArray().apply {
+        (inCollection[id] ?: emptySet()).sorted().forEach { put(card(it - 100, "movie")) }
+    }
+    private fun collectionsAnswer(kind: String?, tmdbId: Int) = JSONArray().apply {
+        collections.forEach { c ->
+            val set = inCollection[c.optLong("id")] ?: emptySet()
+            val posters = JSONArray().apply { if (base.isNotEmpty()) set.take(4).forEach { put("$base/art/poster/${(it - 100) % names.size}.png") } }
+            put(JSONObject(c.toString()).put("count", if (c.has("view")) 0 else set.size).put("posters", posters)
+                .apply { if (kind != null) put("has", tmdbId in set) })
+        }
+    }
+    private fun collectionsCall(request: RecordedRequest, path: String): MockResponse {
+        val parts = path.removePrefix("/api/watch/collections").trim('/').split("/").filter { it.isNotEmpty() }
+        val body = request.body.readUtf8().takeIf { it.isNotBlank() }?.let { JSONObject(it) } ?: JSONObject()
+        return when {
+            parts.isEmpty() && request.method == "GET" -> {
+                val q = request.requestUrl
+                ok(collectionsAnswer(q?.queryParameter("kind"), q?.queryParameter("tmdbId")?.toIntOrNull() ?: 0))
+            }
+            parts.isEmpty() -> {
+                val id = (collections.maxOfOrNull { it.optLong("id") } ?: 0) + 1
+                val c = JSONObject().put("id", id).put("name", body.optString("name").ifEmpty { "Comedy films, newest" }).put("onHome", true).put("pinned", false)
+                body.optJSONObject("view")?.let { c.put("view", it) }
+                collections.add(c)
+                inCollection[id] = body.optJSONObject("add")?.let { mutableSetOf(it.optInt("tmdbId")) } ?: mutableSetOf()
+                ok(JSONObject(c.toString()).put("count", inCollection[id]!!.size).put("posters", JSONArray()).put("has", body.has("add")))
+            }
+            parts.size == 1 && request.method == "GET" -> {
+                val c = collections.first { it.optLong("id") == parts[0].toLong() }
+                ok(JSONObject(c.toString()).put("items", collectionItems(parts[0].toLong())))
+            }
+            parts.size == 1 && request.method == "PUT" -> {
+                val c = collections.first { it.optLong("id") == parts[0].toLong() }
+                if (body.has("onHome")) c.put("onHome", body.optBoolean("onHome"))
+                if (body.has("pinned")) c.put("pinned", body.optBoolean("pinned"))
+                ok(c)
+            }
+            parts.size == 1 -> { collections.removeAll { it.optLong("id") == parts[0].toLong() }; MockResponse().setResponseCode(204) }
+            else -> {
+                val set = inCollection.getOrPut(parts[0].toLong()) { mutableSetOf() }
+                val id = parts[3].toInt()
+                if (request.method == "PUT") set.add(id) else set.remove(id)
+                ok(JSONObject().put("has", request.method == "PUT"))
+            }
+        }
+    }
+
     private fun ok(body: Any) = MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body.toString())
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -190,6 +272,7 @@ class FakeCue : Dispatcher() {
             path == "/api/auth/me" -> ok(JSONObject().put("username", "sam").put("role", "admin"))
             path == "/api/profiles" -> ok(JSONObject().put("profiles", JSONArray().put(JSONObject().put("id", 1).put("name", "Sam").put("avatar", "teal").put("main", true))))
             path == "/api/watch/home" -> ok(home())
+            path.startsWith("/api/watch/collections") -> collectionsCall(request, path)
             path.matches(Regex("/api/watch/tv/\\d+/season/\\d+")) -> ok(episodes())
             path.startsWith("/api/watch/notify/tv/") -> ok(JSONObject().put("notify", request.method == "PUT"))
             path.matches(Regex("/api/watch/(movie|tv)/\\d+")) -> {
@@ -222,7 +305,8 @@ class FakeCue : Dispatcher() {
                 .put(row("top", "Top 10 on Netflix today", cards(10, 1))).put(row("originals", "Netflix originals", cards(10, 3, "tv")))))
             path.startsWith("/api/watch/browse/collection/") || path.startsWith("/api/watch/browse/franchise/") ->
                 ok(JSONObject().put("title", "Critically acclaimed").put("name", "Star Wars").put("items", cards(12, 2)))
-            path.startsWith("/api/watch/person/") -> ok(JSONObject().put("credits", cards(6, 2)))
+            path.matches(Regex("/api/watch/person/\\d+/in-cue")) -> ok(JSONObject().put("keys", JSONArray().put("movie-104").put("tv-106").put("movie-107")))
+            path.startsWith("/api/watch/person/") -> ok(person())
             path == "/api/live/channels" -> ok(channels())
             path == "/api/live/sports" -> ok(sports())
             path == "/api/live/picks" -> ok(JSONObject()

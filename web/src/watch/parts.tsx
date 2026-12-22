@@ -190,11 +190,13 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
         {wide && code && <span className="wx-chip">{code}</span>}
         {card.new && <span className="wx-card-new">New episode</span>}
         {card.outNow && <span className="wx-card-new">Out now</span>}
+        {card.finishNudge && <span className="wx-card-new wx-card-finish">Finish it</span>}
         {card.inTheaters && <span className="wx-card-new wx-card-theaters">In theaters</span>}
         {card.soon && <span className="wx-card-new wx-card-soon">{card.outDate ? `Streaming ${shortDate(card.outDate)}` : 'Coming soon'}</span>}
         {/* The Top 10 (the server's mark), when nothing else is up there; a very well rated title's score (docs/DESIGN.md, Badges). */}
         {card.top10 && !card.new && !card.outNow && !card.inTheaters && !card.soon && <span className="wx-card-new">Top 10</span>}
-        {!wide && card.rating !== undefined && card.rating >= 8 && <span className="wx-card-score">★ {card.rating.toFixed(1)}</span>}
+        {card.watched && <span className="wx-card-score wx-card-watched">✓ Watched</span>}
+        {!card.watched && !wide && card.rating !== undefined && card.rating >= 8 && <span className="wx-card-score">★ {card.rating.toFixed(1)}</span>}
         {card.progress !== undefined && card.progress > 0 && (
           <span className="wx-card-progress">
             <span style={{ width: `${Math.round(card.progress * 100)}%` }} />
@@ -203,7 +205,7 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
         {hot && !wide && !tv && <QuickActions card={card} />}
       </span>
       <span className="wx-card-name">{card.title}</span>
-      {wide && card.episodeTitle && <span className="wx-card-sub">{card.episodeTitle}</span>}
+      {wide && (card.finishNudge || card.episodeTitle) && <span className="wx-card-sub">{card.finishNudge || card.episodeTitle}</span>}
       {wide && card.recap && (
         <span className="wx-card-recap" title={card.recap}>
           <b>Previously:</b> {card.recap}

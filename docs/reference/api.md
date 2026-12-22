@@ -757,6 +757,13 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | GET | `/api/watch/browse/collection/{key}` | signed in | GET /api/watch/browse/collection/{key}: one collection across services. |
 | GET | `/api/watch/browse/franchise/{id}` | signed in | GET /api/watch/browse/franchise/{id}: a film series, its films in the order they came out. |
 | GET | `/api/watch/browse/service/{key}` | signed in | GET /api/watch/browse/service/{key}: a service's page, as rows. |
+| GET | `/api/watch/collections` | signed in | GET /api/watch/collections[?kind=movie&tmdbId=123]: this profile's collections (pinned first); with a title, which of them have it. |
+| POST | `/api/watch/collections` | signed in | POST /api/watch/collections {"name", "view"?, "add"?}: a new collection, on Home. |
+| DELETE | `/api/watch/collections/{id}` | signed in | DELETE /api/watch/collections/{id} |
+| GET | `/api/watch/collections/{id}` | signed in | GET /api/watch/collections/{id}: the collection with its titles (a saved view's first two pages). |
+| PUT | `/api/watch/collections/{id}` | signed in | PUT /api/watch/collections/{id} {"name"?, "onHome"?, "pinned"?} |
+| DELETE | `/api/watch/collections/{id}/titles/{kind}/{tmdbId}` | signed in | PUT and DELETE /api/watch/collections/{id}/titles/{kind}/{tmdbId}: put a title in a collection, or take it out. |
+| PUT | `/api/watch/collections/{id}/titles/{kind}/{tmdbId}` | signed in | PUT and DELETE /api/watch/collections/{id}/titles/{kind}/{tmdbId}: put a title in a collection, or take it out. |
 | GET | `/api/watch/coming-soon` | signed in | GET /api/watch/coming-soon: the Coming soon page. |
 | DELETE | `/api/watch/continue/{kind}/{tmdbId}` | signed in | DELETE /api/watch/continue/{kind}/{tmdbId}: takes a title off Continue Watching. |
 | GET | `/api/watch/extras/{kind}/{tmdbId}` | signed in | GET /api/watch/extras/{kind}/{tmdbId}: a title's logo, the main colour of its picture (for the glow and highlights) and its trailer (for the living banner), ... |
@@ -770,6 +777,7 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | DELETE | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
 | PUT | `/api/watch/notify/tv/{tmdbId}/{season}/{episode}` | signed in | PUT and DELETE /api/watch/notify/tv/{tmdbId}/{season}/{episode}: tell this profile when the episode can be watched here (or not any more). |
 | GET | `/api/watch/person/{id}` | signed in | GET /api/watch/person/{id} |
+| GET | `/api/watch/person/{id}/in-cue` | signed in | GET /api/watch/person/{id}/in-cue: which of a person's films and shows are in Cue already for this profile, in its library or on one of its services, as "mov... |
 | GET | `/api/watch/preview-file/{name}` | signed in | GET /api/watch/preview-file/{name}: a made clip. |
 | GET | `/api/watch/preview/{kind}/{tmdbId}` | signed in | GET /api/watch/preview/{kind}/{tmdbId}?season=&episode=[&ready=1]: the clip's address when it's made ({"url"}); otherwise it's started and the answer is {"pe... |
 | PUT | `/api/watch/progress` | signed in | PUT /api/watch/progress {"kind","tmdbId","season","episode","position","duration"}: the player saves where it is every few seconds. |
@@ -804,4 +812,4 @@ Every route the server exposes. Routes marked **public** need no sign-in; all ot
 | PUT | `/api/watched/settings` | admin | PUT /api/watched/settings {"sync": true, "cleanup": {...}} |
 | POST | `/api/watched/sync` | admin | POST /api/watched/sync: read what's been watched now. |
 
-469 routes.
+477 routes.

@@ -98,6 +98,7 @@ sealed interface BrowseAt {
             is Service -> "svc-${s.key}"
             is Collection -> "col-${c.key}"
             is Franchise -> "fr-${f.id}"
+            is Mine -> "mine-${c.id}"
         }
     data object Soon : BrowseAt
     data object Top : BrowseAt
@@ -105,6 +106,8 @@ sealed interface BrowseAt {
     data class Service(val s: BrowseService) : BrowseAt
     data class Collection(val c: BrowseCollection) : BrowseAt
     data class Franchise(val f: BrowseFranchise) : BrowseAt
+    // One of this profile's own collections (Collections.kt).
+    data class Mine(val c: UserCollection) : BrowseAt
 }
 
 // Where Browse has got to, kept by the main screen: opening a title covers
@@ -142,6 +145,7 @@ class BrowseState {
 }
 
 private var browseCache: BrowseHome? = null
+private var mineCache: List<UserCollection>? = null
 
 @Composable
 fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (Tile) -> Unit) {
@@ -159,6 +163,7 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
         BrowseAt.MyList -> MyListScreen(api, page, true, {}, onCard)
         is BrowseAt.Service -> ServicePage(api, a.s, page, onCard)
         is BrowseAt.Collection -> GridPage(a.c.title, a.c.blurb, "col-${a.c.key}", page, onCard, { api.savedCollection(a.c.key) }) { api.browseCollection(a.c.key) }
+        is BrowseAt.Mine -> UserCollectionPage(api, a.c, page, onCard) { state.back() }
         is BrowseAt.Franchise -> GridPage(a.f.name, "In the order they came out.", "fr-${a.f.id}", page, onCard, { api.savedFranchise(a.f.id) }) { api.browseFranchise(a.f.id) }
     }
 }
@@ -167,6 +172,11 @@ fun BrowseScreen(api: CueApi, memory: FocusMemory, state: BrowseState, onCard: (
 private fun BrowseMenu(api: CueApi, memory: FocusMemory, takeFocus: Boolean, returnTo: String?, tookFocus: () -> Unit, open: (BrowseAt) -> Unit) {
     var home by remember { mutableStateOf(browseCache) }
     var problem by remember { mutableStateOf("") }
+    // This profile's own collections, fresh each time Browse shows.
+    var mine by remember { mutableStateOf(mineCache) }
+    LaunchedEffect(Unit) {
+        runCatching { api.collections() }.onSuccess { mine = it; mineCache = it }
+    }
     LaunchedEffect(Unit) {
         if (home == null) withContext(Dispatchers.IO) { api.savedBrowse() }?.let { home = it; browseCache = it }
         runCatching { api.browse() }
@@ -200,6 +210,13 @@ private fun BrowseMenu(api: CueApi, memory: FocusMemory, takeFocus: Boolean, ret
                     QuickTile("Coming soon", "New films and episodes on the way", listOf(Color(0xFF3E63DD), Color(0xFF1B2A6B)), Modifier.focusRequester(first).focusRequester(tile("soon"))) { open(BrowseAt.Soon) }
                     QuickTile("Top 10", "By service, genre, decade and country", listOf(Color(0xFFD6409F), Color(0xFF5E1A47)), Modifier.focusRequester(tile("top"))) { open(BrowseAt.Top) }
                     QuickTile("My List", "Everything you've saved", listOf(Color(0xFF52525B), Color(0xFF1C1C1F)), Modifier.focusRequester(tile("mylist"))) { open(BrowseAt.MyList) }
+                }
+            }
+        }
+        mine?.takeIf { it.isNotEmpty() }?.let { list ->
+            item(key = "mine") {
+                Section("Your collections", memory.row("mine")) {
+                    items(list, key = { it.id }) { c -> UserCollectionTile(c, Modifier.focusRequester(tile("mine-${c.id}"))) { open(BrowseAt.Mine(c)) } }
                 }
             }
         }
@@ -378,9 +395,15 @@ private fun GridPage(title: String, blurb: String, key: String, memory: FocusMem
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
         Column(Modifier.padding(horizontal = Gutter)) {
             Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            if (blurb.isNotEmpty()) {
+            // A film series: how many of its films this profile has seen.
+            val seen = items?.count { it.watched } ?: 0
+            val line = if (seen > 0 && items?.any { it.part != null } == true) {
+                val out = items?.count { !it.soon } ?: 0
+                "$blurb  ${if (seen >= out) "All watched" else "$seen of $out watched"}"
+            } else blurb
+            if (line.isNotEmpty()) {
                 Gap(4.dp)
-                Text(blurb, fontSize = 13.sp, color = Dim)
+                Text(line, fontSize = 13.sp, color = Dim)
             }
         }
         val list = items

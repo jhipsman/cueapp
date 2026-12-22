@@ -348,6 +348,15 @@ class CueApi(ctx: Context, val server: String) {
             request("DELETE", "/api/watch/progress/tv/$id?season=$season&episode=$episode")
         }
     }
+    // A film marked watched (all of it) or not watched again.
+    suspend fun setMovieWatched(id: Int, runtimeMin: Int?, on: Boolean) {
+        if (on) {
+            val secs = ((runtimeMin ?: 0) * 60).coerceAtLeast(60).toDouble()
+            request("PUT", "/api/watch/progress", JSONObject().put("kind", "movie").put("tmdbId", id).put("position", secs).put("duration", secs))
+        } else {
+            request("DELETE", "/api/watch/progress/movie/$id")
+        }
+    }
     suspend fun hideFromContinue(kind: String, id: Int) {
         request("DELETE", "/api/watch/continue/$kind/$id")
     }
@@ -497,6 +506,12 @@ data class Tile(
     val recap: String? = null,
     // In a Top 10 today (the server marks it, for the TOP 10 badge).
     val top10: Boolean = false,
+    // Continue Watching, a film Cue reminded this profile to finish: what's
+    // left ("40 min left"), tagged FINISH IT.
+    val finishNudge: String? = null,
+    // In a film series' films: its place in the series, and watched already.
+    val part: Int? = null,
+    val watched: Boolean = false,
 ) {
     val key get() = "$kind-$tmdbId-${season ?: 0}-${episode ?: 0}"
     // Being watched (Continue Watching, new episodes): its page offers Resume.
@@ -518,6 +533,9 @@ data class Tile(
             reminding = o.optBoolean("reminding"),
             recap = o.str("recap"),
             top10 = o.optBoolean("top10"),
+            finishNudge = o.str("finishNudge"),
+            part = o.int("part"),
+            watched = o.optBoolean("watched"),
         )
     }
 }
@@ -572,6 +590,12 @@ data class Title(
     val people: List<CastPerson> = emptyList(),
     // A show's next episode announced and not out yet: when, and Notify me.
     val nextEpisode: Episode? = null,
+    // Where it sits in its film series and how far this profile is through
+    // it ("Part 2 of 5 · 3 watched"), and the film to watch next in it with
+    // its button's words ("Continue with Part 3").
+    val seriesLabel: String? = null,
+    val seriesContinue: Tile? = null,
+    val seriesContinueLabel: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject): Title {
@@ -594,6 +618,9 @@ data class Title(
                     (0 until a.length()).map { a.getJSONObject(it) }.map { CastPerson(it.optInt("id"), it.optString("name"), it.str("character"), it.str("photo")) }
                 },
                 o.optJSONObject("nextEpisode")?.let { Episode.from(it) },
+                o.optJSONObject("collection")?.str("label"),
+                o.optJSONObject("collection")?.optJSONObject("continue")?.let { Tile.from(it) },
+                o.optJSONObject("collection")?.str("continueLabel"),
             )
         }
     }

@@ -277,6 +277,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/clock.mp4":
             return self.sample()
         if p.startswith("/api/play/tmdb/"):
+            if q.get("prefetch"):
+                # A title page or the player looking ahead: the real server
+                # answers 204 and keeps the answer. Never part of the outage.
+                return self.send(204, b"")
             if self.headers.get("X-Cue-Profile") == "retry-shots":
                 # A failed request followed by a successful retry, without
                 # changing the behavior of the other simulator profiles.

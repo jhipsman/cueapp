@@ -292,14 +292,29 @@ func (s *Server) handleBrowseFranchise(w http.ResponseWriter, r *http.Request) {
 	// In release order; films not out yet go last.
 	sortByRelease(parts)
 	items := movieCards(parts)
-	if prof, ok := s.activeProfile(r); ok && prof.MaxRating != "" {
+	s.markSoon(ctx, items)
+	markUnreleased(items, parts)
+	prof, hasProfile := s.activeProfile(r)
+	if hasProfile && prof.MaxRating != "" {
 		items = s.ageFiltered(ctx, prof, items)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"id": col.ID, "name": franchiseName(col.Name), "overview": col.Overview,
 		"poster": metadata.PosterURL(col.PosterPath), "backdrop": metadata.BackdropURL(col.BackdropPath),
-		"items": nonNilCards(items),
-	})
+	}
+	// This profile's progress through it: "5 films · 3 watched", each
+	// film's tick or bar, and the one to watch next.
+	if hasProfile && s.WatchRepo != nil {
+		wc := &watchCollection{ID: col.ID, Name: col.Name, Parts: items}
+		s.seriesProgress(prof.ID, wc, 0)
+		items = wc.Parts
+		out["label"], out["watched"] = wc.Label, wc.Watched
+		if wc.Continue != nil {
+			out["continue"], out["continueLabel"] = wc.Continue, wc.ContinueLabel
+		}
+	}
+	out["items"] = nonNilCards(items)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func nonNilCards(c []watchCard) []watchCard {

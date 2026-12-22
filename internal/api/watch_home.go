@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -70,6 +71,7 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 	}
 	shelves := make([]watchRow, len(catalog))
 	var cont, newEps, outNow, list watchRow
+	var pinnedCols, otherCols []watchRow
 	var because []watchRow
 	var top []topList
 
@@ -102,7 +104,7 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		raw := s.continueWatchingFrom(ctx, history, marks)
+		raw := s.continueWatchingFrom(ctx, prof.ID, history, marks)
 		// New episodes depends on the original set of shows in progress,
 		// independent of enrichment and filtering of the visible row.
 		inProgress := slices.Clone(raw)
@@ -111,6 +113,7 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 			newEps = prepare(watchRow{Key: "new-episodes", Title: "New episodes", Items: items}, false, false)
 		})
 		cont = prepare(watchRow{Key: "continue", Title: "Continue watching", Items: raw}, len(resume.Items) == 0, false)
+		cont = s.nudgeContinue(prof.ID, history, cont)
 	})
 	for i, sh := range catalog {
 		wg.Go(func() {
@@ -139,6 +142,15 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 		out, _ := s.remindedCards(ctx, prof.ID)
 		out = append(s.readyEpisodeCards(ctx, prof.ID), out...)
 		outNow = prepare(watchRow{Key: "out-now", Title: "Out now: you asked to be told", Items: out}, false, false)
+	})
+	wg.Go(func() {
+		pinnedCols, otherCols = s.collectionRows(ctx, prof)
+		for i, row := range pinnedCols {
+			pinnedCols[i] = prepare(row, false, false)
+		}
+		for i, row := range otherCols {
+			otherCols[i] = prepare(row, false, false)
+		}
 	})
 	wg.Go(func() {
 		items := savedCards(saved)
@@ -192,9 +204,16 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 		}
 	}
 	add(outNow)
+	// Collections pinned to the top come before everything else of yours.
+	for _, row := range pinnedCols {
+		add(row)
+	}
 	add(cont)
 	add(newEps)
 	add(list)
+	for _, row := range otherCols {
+		add(row)
+	}
 	for i, row := range shelves {
 		if i == 1 && len(because) > 0 {
 			add(because[0])
@@ -216,7 +235,8 @@ func (s *Server) loadWatchHome(ctx context.Context, prof watch.Profile, marks wa
 // filterHomeRow applies the same rules before the first paint and the final
 // response. An unknown quiet status is never permission to promote a title.
 func (s *Server) filterHomeRow(ctx context.Context, prof watch.Profile, marks watch.Marks, row watchRow, discover bool) watchRow {
-	if row.Key != "my-list" && len(marks) > 0 {
+	picked := row.Key == "my-list" || strings.HasPrefix(row.Key, "collection-")
+	if !picked && len(marks) > 0 {
 		row.Items = slices.DeleteFunc(row.Items, func(c watchCard) bool {
 			_, down := marks.Has(c.Kind, c.TMDBID, watch.MarkDown)
 			return down
@@ -232,7 +252,7 @@ func (s *Server) filterHomeRow(ctx context.Context, prof watch.Profile, marks wa
 		q, known := quietKnown.Load(quietKey(c.Kind, c.TMDBID))
 		row.Items[i].Quiet = c.Quiet || !known || q.(bool)
 	}
-	if kidsProfile(prof.MaxRating) && row.Key != "continue" && row.Key != "my-list" && row.Key != "new-episodes" {
+	if kidsProfile(prof.MaxRating) && row.Key != "continue" && !picked && row.Key != "new-episodes" {
 		row.Items = slices.DeleteFunc(row.Items, func(c watchCard) bool { return c.Quiet })
 	}
 	return row

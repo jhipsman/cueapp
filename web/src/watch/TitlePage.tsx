@@ -9,6 +9,7 @@ import FreeElsewhere from './FreeElsewhere'
 import { Frames, PreviewVideo, useFrames, usePreview } from './living'
 import { Ambient, Card, epCode, minutes, playHref, Row, Scores, TitleMark, useExtras, useTint } from './parts'
 import { onTV, tvRemote } from './tv'
+import { CollectionSheet } from './collections'
 
 // A movie's or a show's page: the banner with ratings and Play, then for a
 // show its seasons and episodes, then cast and "More like this".
@@ -19,6 +20,8 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   const [title, setTitle] = useState<WatchTitle | null>(null)
   const [error, setError] = useState('')
   const [inList, setInList] = useState(false)
+  // Add to a collection: its sheet open.
+  const [collecting, setCollecting] = useState(false)
   const [season, setSeason] = useState<number | null>(null)
   useDocumentTitle(title?.title ?? 'Watch')
   // The page takes the colour of the title's picture.
@@ -112,6 +115,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
   // (never started), the button says Play, not "Play S0:E0".
   const startedShow = kind === 'tv' && title.resumeEpisode != null && title.resumeSeason != null &&
     (title.resumeSeason !== title.seasons?.[0]?.number || title.resumeEpisode !== 1 || resuming)
+  const seriesNext = !title.notOut && title.collection?.continue && title.collection.continue.tmdbId !== tmdbId ? title.collection.continue : undefined
   const playLabel = resuming ? 'Resume' : startedShow ? `Play ${epCode(title.resumeSeason, title.resumeEpisode)}` : 'Play'
 
   return (
@@ -141,6 +145,11 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
               <span>{kind === 'tv' ? 'Created by' : 'Directed by'}</span> {title.directors.slice(0, 2).join(', ')}
             </p>
           )}
+          {title.collection?.label && (
+            <p className="wx-series-line">
+              <Icon name="film" size={16} /> {title.collection.name} · {title.collection.label}
+            </p>
+          )}
           {kind === 'tv' && title.nextEpisode && <NextUp key={`${tmdbId}-${title.nextEpisode.season}-${title.nextEpisode.episode}`} tmdbId={tmdbId} next={title.nextEpisode} />}
           {title.theaterNote && (
             <p className="wx-theaters" role="note">
@@ -162,6 +171,12 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
                 <Icon name="play" size={22} /> {playLabel}
               </button>
             )}
+            {/* In a film series, when the film to watch next isn't this one. */}
+            {seriesNext && (
+              <button className="wx-btn" onClick={() => navigate(playHref('movie', seriesNext.tmdbId))} title={seriesNext.title}>
+                <Icon name="play" size={18} /> {title.collection?.continueLabel}
+              </button>
+            )}
             {/* On a service this profile has (My services): there, in one click. */}
             {!title.notOut && <WatchOnService kind={kind} tmdbId={tmdbId} />}
             {!title.notOut && <PlayOnTV kind={kind} tmdbId={tmdbId} season={title.resumeSeason} episode={title.resumeEpisode} />}
@@ -174,6 +189,9 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
               aria-label={inList ? 'In My List' : 'Add to My List'}
             >
               <Icon name={inList ? 'check' : 'plus'} size={20} strokeWidth={2.5} />
+            </button>
+            <button className="wx-btn wx-round" onClick={() => setCollecting(true)} title="Add to a collection" aria-label="Add to a collection">
+              <Icon name="layers" size={19} />
             </button>
             {title.theaterNote && (
               <button
@@ -258,6 +276,7 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
           </>
         )}
       </div>
+      {collecting && <CollectionSheet of={{ kind, tmdbId, title: title.title }} onClose={() => setCollecting(false)} />}
     </div>
   )
 }

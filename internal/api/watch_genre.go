@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jhipsman/cueapp/internal/metadata"
+	"github.com/jhipsman/cueapp/internal/watch"
 )
 
 // A genre on Search: the tiles shown before anything's typed open the most
@@ -36,39 +37,10 @@ func (s *Server) handleWatchGenre(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	if sort == "" {
-		sort = metadata.SortPopular
-	}
-	q := metadata.DiscoverQuery{Genre: genre, Sort: sort, Page: page}
-	if sort == metadata.SortNewest {
-		q.ReleasedBy = time.Now().UTC().Format("2006-01-02")
-	}
-	if kind == "movie" && r.URL.Query().Get("short") == "1" {
-		q.MaxRuntime = 89
-	}
-	cards := []watchCard{}
-	if kind == "movie" {
-		p, err := tm.DiscoverMovies(ctx, q)
-		if err != nil {
-			writeUpstreamError(w, "load the titles", err)
-			return
-		}
-		for _, m := range p.Results {
-			if m.PosterPath != "" {
-				cards = append(cards, movieCard(m))
-			}
-		}
-	} else {
-		p, err := tm.DiscoverTV(ctx, q)
-		if err != nil {
-			writeUpstreamError(w, "load the titles", err)
-			return
-		}
-		for _, sh := range p.Results {
-			if sh.PosterPath != "" {
-				cards = append(cards, showCard(sh))
-			}
-		}
+	cards, err := discoverCards(ctx, tm, watch.CollectionView{Kind: kind, Genre: genre, Sort: sort, Short: r.URL.Query().Get("short") == "1"}, page)
+	if err != nil {
+		writeUpstreamError(w, "load the titles", err)
+		return
 	}
 	if prof, ok := s.activeProfile(r); ok && prof.MaxRating != "" {
 		kept := cards[:0]
@@ -80,4 +52,43 @@ func (s *Server) handleWatchGenre(w http.ResponseWriter, r *http.Request) {
 		cards = kept
 	}
 	writeJSON(w, http.StatusOK, cards)
+}
+
+// discoverCards is one page of a Library view (a saved one fills a
+// collection's Home row the same way), titles without a poster left out.
+func discoverCards(ctx context.Context, tm *metadata.Client, v watch.CollectionView, page int) ([]watchCard, error) {
+	sort := v.Sort
+	if sort == "" {
+		sort = metadata.SortPopular
+	}
+	q := metadata.DiscoverQuery{Genre: v.Genre, Sort: sort, Page: page}
+	if sort == metadata.SortNewest {
+		q.ReleasedBy = time.Now().UTC().Format("2006-01-02")
+	}
+	if v.Kind == watch.KindMovie && v.Short {
+		q.MaxRuntime = 89
+	}
+	cards := []watchCard{}
+	if v.Kind == watch.KindMovie {
+		p, err := tm.DiscoverMovies(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range p.Results {
+			if m.PosterPath != "" {
+				cards = append(cards, movieCard(m))
+			}
+		}
+		return cards, nil
+	}
+	p, err := tm.DiscoverTV(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, sh := range p.Results {
+		if sh.PosterPath != "" {
+			cards = append(cards, showCard(sh))
+		}
+	}
+	return cards, nil
 }

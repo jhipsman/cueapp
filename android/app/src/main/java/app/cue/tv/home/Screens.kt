@@ -78,6 +78,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -725,10 +727,12 @@ fun MainScreen(api: CueApi, playback: Playback, openWeb: (String) -> Unit, chang
     // A title opened from a title (More Like This) goes on top of it, so
     // Back returns to the one before (a few deep at most).
     if (t != null) CompositionLocalProvider(LocalPageActive provides (open.lastOrNull()?.key == t.key)) {
-        TitleScreen(api, playback, t, titleMemory) { c ->
+        val push: (Tile) -> Unit = { c ->
             open.add(c)
             if (open.size > 8) open.removeAt(0)
         }
+        if (t.kind == "person") PersonScreen(api, t, titleMemory, push)
+        else TitleScreen(api, playback, t, titleMemory, push)
     }
     else Box(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && (it.key == androidx.compose.ui.input.key.Key.Search || it.key == androidx.compose.ui.input.key.Key.VoiceAssist)) {
@@ -1027,7 +1031,8 @@ fun HomeScreen(api: CueApi, only: String?, memory: FocusMemory, takeFocus: Boole
                 // The Movies and Shows tabs open with their own Top 10.
                 if (only != null && h.top10.isNotEmpty()) item(key = "top10-first") { TopTenRow(h.top10, only, memory, onFocus = { spot.value = it }, onClick = onCard) }
                 // The Top 10 comes after what you're watching (or the first row).
-                val topAt = maxOf(0, rows.count { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" } - 1)
+                // (Collections pinned to the top can come before them.)
+                val topAt = maxOf(0, rows.indexOfLast { it.key == "continue" || it.key == "new-episodes" || it.key == "out-now" })
                 rows.forEachIndexed { i, r ->
                     item(key = r.key) { CardRow(r, memory, onFocus = { spot.value = it }, keepPlace = true, onClick = onCard) }
                     // Big tiles under the first row: back to the last channel,
@@ -1228,6 +1233,9 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
     var season by remember(card.key) { mutableIntStateOf(0) }
     var episodes by remember(card.key) { mutableStateOf<List<Episode>>(emptyList()) }
     var inList by remember(card.key) { mutableStateOf(false) }
+    // Add to a collection: its panel open over the page.
+    var picking by remember(card.key) { mutableStateOf(false) }
+    val pickFocus = remember(card.key) { FocusRequester() }
     val scope = rememberCoroutineScope()
     val playFocus = remember(card.key) { FocusRequester() }
     LaunchedEffect(card.key) {
@@ -1321,6 +1329,24 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         Gap(8.dp)
                         Text("$note · usually a camera recording for now", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF5C518))
                     }
+                    // In a film series: which part, how many seen, and the
+                    // film to go to next when it isn't this one.
+                    t.seriesLabel?.let { label ->
+                        Gap(10.dp)
+                        Row(Modifier.rise(200), verticalAlignment = Alignment.CenterVertically) {
+                            // The series' name heads its row further down.
+                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                color = LocalAccent.current, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            val next = t.seriesContinue
+                            if (next != null && next.tmdbId != c.tmdbId && t.seriesContinueLabel != null) {
+                                HGap(12.dp)
+                                Pill(t.seriesContinueLabel, icon = app.cue.tv.R.drawable.ic_cue_play,
+                                    modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }) {
+                                    playback.playTitle("movie", next.tmdbId, 0, 0)
+                                }
+                            }
+                        }
+                    }
                     if (t.directors.isNotEmpty()) {
                         Gap(8.dp)
                         Row(Modifier.rise(230)) {
@@ -1395,6 +1421,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                                 if (runCatching { api.setInList(c.kind, c.tmdbId, on) }.isSuccess) { inList = on; caption = if (on) "In My List" else "Add to My List" }
                             }
                         }
+                        IconAction("Add to a collection", icon = app.cue.tv.R.drawable.ic_cue_collection, modifier = Modifier.focusRequester(pickFocus), onFocus = say) { picking = true }
                         // Thumbs: "Not for me" keeps it off Home.
                         var thumb by remember(t) { mutableStateOf(t.thumb) }
                         IconAction(if (thumb == "up") "Liked" else "Like", icon = app.cue.tv.R.drawable.ic_cue_like, on = thumb == "up", onFocus = say) {
@@ -1404,6 +1431,14 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         IconAction(if (thumb == "down") "Not for me (it stays off Home)" else "Not for me", icon = app.cue.tv.R.drawable.ic_cue_dislike, on = thumb == "down", onFocus = say) {
                             val next = if (thumb == "down") "" else "down"
                             scope.launch { if (runCatching { api.setThumb(c.kind, c.tmdbId, next) }.isSuccess) { thumb = next; caption = if (next == "down") "Not for me (it stays off Home)" else "Not for me" } }
+                        }
+                        // A film in a series: marked seen here, for the series' count.
+                        if (c.kind == "movie" && t.seriesLabel != null && notOut == null) {
+                            var seen by remember(t) { mutableStateOf(t.series.firstOrNull { it.tmdbId == c.tmdbId }?.watched == true) }
+                            IconAction(if (seen) "Watched (press to unmark)" else "Mark as watched", glyph = "✓", on = seen, onFocus = say) {
+                                val next = !seen
+                                scope.launch { if (runCatching { api.setMovieWatched(c.tmdbId, t.runtime, next) }.isSuccess) { seen = next; caption = if (next) "Watched" else "Mark as watched" } }
+                            }
                         }
                         if (started || (c.kind == "tv" && t.resumeEpisode != null && (t.resumeEpisode != 1 || t.resumeSeason != t.seasons.firstOrNull()?.number))) {
                             var off by remember(t) { mutableStateOf(false) }
@@ -1461,24 +1496,13 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                     }
                 }
             }
-            // The cast: picking someone shows what else they're in, just below.
+            // The cast: picking someone opens their page (awards, every role).
             if (t.people.isNotEmpty()) {
                 item {
-                    var picked by remember(t) { mutableStateOf<CastPerson?>(null) }
-                    var withThem by remember(t) { mutableStateOf<List<Tile>>(emptyList()) }
-                    LaunchedEffect(picked?.id) {
-                        val p = picked ?: return@LaunchedEffect
-                        withThem = emptyList()
-                        withThem = runCatching { api.personCredits(p.id) }.getOrDefault(emptyList()).filter { it.key != c.key }
-                    }
                     Column {
                         Text("Cast", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xF2FFFFFF), modifier = Modifier.padding(start = Gutter + 2.dp, top = 6.dp))
                         LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(t.people.distinctBy { it.id }, key = { it.id }) { p -> PersonCard(p, selected = picked?.id == p.id) { picked = p } }
-                        }
-                        val p = picked
-                        if (p != null && withThem.isNotEmpty()) {
-                            CardRow(Shelf("person-${p.id}", "More with ${p.name}", withThem.take(24)), memory) { m -> openTitle(m) }
+                            items(t.people.distinctBy { it.id }, key = { it.id }) { p -> PersonCard(p, selected = false) { openTitle(personTile(p)) } }
                         }
                     }
                 }
@@ -1495,6 +1519,10 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                 }
             }
         }
+        }
+        if (picking) CollectionPicker(api, c) {
+            picking = false
+            scope.launch { delay(60); runCatching { pickFocus.requestFocus() } }
         }
     }
     }
@@ -1948,7 +1976,9 @@ fun PersonCard(p: CastPerson, selected: Boolean, onClick: () -> Unit) {
     Column(Modifier.width(96.dp).zIndex(if (focused) 1f else 0f)) {
         Card(
             onClick = onClick,
-            modifier = Modifier.size(96.dp, 116.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.size(96.dp, 116.dp).lift(focused, 1.08f, shape).onFocusChanged { focused = it.isFocused }
+                // Read out (and found by the tests) by their name and part.
+                .semantics { contentDescription = listOfNotNull(p.name, p.character).joinToString(", ") },
             shape = CardDefaults.shape(shape),
             scale = CardDefaults.scale(focusedScale = 1f),
             border = CardDefaults.border(

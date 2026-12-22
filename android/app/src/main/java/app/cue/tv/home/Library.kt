@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -32,11 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 // Movies and Shows open two ways, picked at the top right: Spotlight (the
 // banner and rows, as before) or Library, every title in a poster grid that
 // filters by genre and sorts by what's popular, newest or best rated, and
-// for films, shorter than 90 minutes.
+// for films, shorter than 90 minutes. Any of these can be saved as a row on
+// Home (a collection that fills itself, Collections.kt).
 @Composable
 fun VodPage(api: CueApi, kind: String, memory: FocusMemory, takeFocus: Boolean, tookFocus: () -> Unit,
             setAmbient: (Tile?) -> Unit, onCard: (Tile) -> Unit, playback: Playback) {
@@ -79,6 +82,8 @@ fun LibraryScreen(api: CueApi, kind: String, memory: FocusMemory, onCard: (Tile)
     var problem by remember(kind, genre, sort, short) { mutableStateOf("") }
     var busy by remember(kind, genre, sort, short) { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    var saved by remember(kind, genre, sort, short) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val genres = remember(kind) { libraryGenres.filter { (if (kind == "movie") it.movie else it.tv) > 0 } }
 
     // The first two pages at once (a screenful and the next), then another
@@ -118,6 +123,16 @@ fun LibraryScreen(api: CueApi, kind: String, memory: FocusMemory, onCard: (Tile)
         LazyRow(Modifier.keepRowFocus(), contentPadding = PaddingValues(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(librarySorts, key = { it.first }) { (value, label) -> ChoiceTab(label, selected = sort == value) { sort = value } }
             if (kind == "movie") item(key = "short") { ChoiceTab("Under 90 min", selected = short) { short = !short } }
+            // The Library as it's set now, as a row of its own on Home.
+            item(key = "save") {
+                ChoiceTab(saved ?: "Save as a Home row", selected = false, modifier = Modifier.padding(start = 18.dp)) {
+                    if (saved != null) return@ChoiceTab
+                    scope.launch {
+                        saved = runCatching { api.saveLibraryView(kind, genre, sort, short); api.homeChanged(); "Saved: it's a row on Home" }
+                            .getOrElse { it.message ?: "Couldn't save it." }
+                    }
+                }
+            }
         }
         val list = items
         when {

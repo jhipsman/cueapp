@@ -364,7 +364,7 @@ struct PosterCard: View {
                 .padding(.top, 22)
                 .opacity(focused ? 1 : 0.82)
                 .offset(y: focused && !still ? 12 : 0)
-            if wide, let ep = card.episodeTitle {
+            if wide, let ep = card.finishNudge ?? card.episodeTitle {
                 Text(ep).font(.system(size: 20)).foregroundStyle(Look.dim).lineLimit(1)
                     .frame(width: w, alignment: .leading)
                     .traceFrame(.posterEpisode, when: focused)
@@ -381,10 +381,16 @@ struct PosterCard: View {
         VStack(alignment: .leading, spacing: 6) {
             if card.isNew == true {
                 Chip(text: card.kind == "tv" ? "NEW EPISODE" : "NEW", bg: .white, fg: .black)
+            } else if card.finishNudge != nil {
+                Chip(text: "FINISH IT", bg: .white, fg: .black)
             } else if card.soon == true {
                 Chip(text: card.outDate.map { "Streaming " + ComingSoonView.when($0) } ?? "COMING SOON", bg: .white.opacity(0.9), fg: .black)
             }
-            if !wide, let r = card.rating, r >= 8 {
+            if card.watched == true {
+                // Seen already (a film series' films): a tick, not the score.
+                Chip(text: "✓ WATCHED", bg: .white.opacity(0.9), fg: .black)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if !wide, let r = card.rating, r >= 8 {
                 Chip(text: "★ " + String(format: "%.1f", r))
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
