@@ -393,10 +393,9 @@ struct GuideGrid: View {
 
     // The guide starts on the half hour before now.
     static func start(_ now: Date) -> Date {
-        let cal = Calendar.current
-        let m = cal.component(.minute, from: now)
-        let base = cal.date(bySetting: .second, value: 0, of: now) ?? now
-        return base.addingTimeInterval(-Double((m % 30) * 60))
+        var parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        parts.minute = (parts.minute ?? 0) < 30 ? 0 : 30
+        return Calendar.current.date(from: parts) ?? now
     }
 
     var body: some View {
