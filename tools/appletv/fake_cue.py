@@ -170,7 +170,7 @@ def person(pid):
 
 
 def service(key, name):
-    return {"key": key, "name": name, "logo": f"{BASE}/art/poster/{len(name) % 12}.png"}
+    return {"key": key, "name": name, "logo": ""}
 
 
 SERVICES = [service("netflix", "Netflix"), service("prime", "Prime Video"), service("disney", "Disney+"), service("max", "Max"),
@@ -183,6 +183,7 @@ def phone_home():
     data["rows"][0]["items"][1] |= {"finishNudge": "30 min left"}
     data["rows"][2]["items"][1] |= {"top10": True}
     data["rows"][2]["items"][2] |= {"inTheaters": True}
+    data["rows"].insert(1, {"key": "my-list", "title": "My List", "items": cards(7, 3)})
     data["top10"] = [s | {"items": cards(10, i), "movies": cards(10, i, "movie"), "shows": cards(10, i + 3, "tv")} for i, s in enumerate(SERVICES)]
     return data
 

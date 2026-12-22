@@ -291,11 +291,12 @@ struct PlayerScreen: View {
                     Button { goNext() } label: {
                         HStack(spacing: 8) {
                             CueIcon("skip-forward", size: 22, filled: true)
-                            Text("Next episode").font(CueType.body(15.2, 600)).lineLimit(1)
+                            if UIScreen.main.bounds.width > 900 { Text("Next episode").font(CueType.body(15.2, 600)).lineLimit(1) }
                         }
                         .padding(.horizontal, 10).frame(height: 48).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
+                    .accessibilityLabel("Next episode")
                     icon("list", "Episodes", size: 26, lit: panel == .episodes) { open(.episodes) }
                 }
                 if playback.isLive {

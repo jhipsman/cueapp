@@ -88,10 +88,10 @@ struct TitlePage: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, ScreenSize.insets.top + 108)
-        .padding(.bottom, 26)
+        .padding(.bottom, 54)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
-            HeroPicture(source: t.backdropUrl ?? t.posterUrl, from: 0.55, to: 1)
+            HeroPicture(source: t.backdropUrl ?? t.posterUrl, from: 0.55, to: 1, sideFade: true)
                 .frame(height: (t.kind == "tv" ? 401 : 431) + ScreenSize.insets.top - 12)
         }
     }
@@ -177,7 +177,7 @@ struct TitlePage: View {
         }
         .padding(.horizontal, 16)
         VStack(alignment: .leading, spacing: 0) {
-            if let people = t.people, !people.isEmpty { cast(people).padding(.top, 28) }
+            if let people = t.people, !people.isEmpty { cast(people).padding(.top, 10) }
             if t.kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
                 EpisodeList(show: t, seasons: seasons).padding(.top, 30)
             }

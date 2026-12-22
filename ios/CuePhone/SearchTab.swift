@@ -165,7 +165,7 @@ struct SearchPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if h.onNow {
                         HStack(spacing: 5) {
-                            Circle().fill(Color.cueLive).frame(width: 7, height: 7)
+                            Circle().fill(Color.cueAccent).frame(width: 7, height: 7)
                             Text("LIVE").font(CueType.body(11.2, 800)).tracking(0.6)
                         }
                     }

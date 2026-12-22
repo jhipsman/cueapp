@@ -547,7 +547,13 @@ struct HeroPicture: View {
             }
             .overlay {
                 if sideFade {
-                    LinearGradient(colors: [Color.cueBackground.opacity(0.75), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.45, y: 0.5))
+                    let back = Color.cueBackground
+                    LinearGradient(stops: [.init(color: back.opacity(0.9), location: 0), .init(color: back.opacity(0.5), location: 0.42),
+                                           .init(color: back.opacity(0), location: 0.75)], startPoint: .leading, endPoint: .trailing)
+                        .mask {
+                            LinearGradient(stops: [.init(color: .black, location: from), .init(color: .clear, location: to)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
                 }
             }
             .accessibilityHidden(true)

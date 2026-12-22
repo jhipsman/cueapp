@@ -479,7 +479,7 @@ struct MoreSheet: View {
                             withAnimation(.cueSettle(0.3)) { pull = 0 }
                         }
                 )
-            ScrollView {
+            FitScroll {
                 VStack(alignment: .leading, spacing: 16) {
                     group("Watch", watch)
                     group("Find", find)
@@ -488,11 +488,8 @@ struct MoreSheet: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxHeight: 596)
-        .fixedSize(horizontal: false, vertical: false)
+        .frame(maxHeight: 596, alignment: .top)
         .glass(28)
         .padding(.horizontal, 10)
         .offset(y: pull)
@@ -553,7 +550,7 @@ struct MoreSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(CueType.body(14.72, 600))
+                    Text(item.title).font(CueType.body(14.72, 600)).minimumScaleFactor(0.85)
                     if !item.hint.isEmpty {
                         Text(item.hint).font(CueType.body(11.52)).foregroundStyle(Color.white.opacity(0.55))
                     }

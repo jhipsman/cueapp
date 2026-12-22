@@ -48,7 +48,7 @@ struct BrowseTab: View {
 
     var body: some View {
         CuePage {
-            PageTitle(text: "Browse").padding(.horizontal, 16)
+            PageTitle(text: "Browse", size: 20.8).padding(.horizontal, 16)
             VStack(spacing: 12) {
                 tile("Coming soon", "New films and episodes on the way", "calendar", 0x3E63DD, 0x1B2A6B) { nav.go(.comingSoon(kind: "all")) }
                 tile("Top 10", "By service, genre, decade and country", "star", 0xD6409F, 0x5E1A47) { nav.go(.top(service: "", kind: "all", decade: 0)) }
@@ -192,7 +192,7 @@ struct ServicePage: View {
                         .frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                PageTitle(text: data?.name ?? name, size: 24)
+                PageTitle(text: data?.name ?? name, size: 20.8)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
@@ -244,7 +244,7 @@ struct ListPage: View {
     var body: some View {
         CuePage(back: "Browse") {
             VStack(alignment: .leading, spacing: 8) {
-                PageTitle(text: title, size: 24)
+                PageTitle(text: title, size: 20.8)
                 if !blurb.isEmpty { DimText(blurb) }
             }
             .padding(.horizontal, 16)
@@ -555,7 +555,7 @@ private struct MyListBody: View {
 
     var body: some View {
         CuePage(back: "Back") {
-            PageTitle(text: "My List", size: 24).padding(.horizontal, 16).padding(.bottom, 16)
+            PageTitle(text: "My List", size: 20.8).padding(.horizontal, 16).padding(.bottom, 16)
             if !collections.isEmpty {
                 Pills(options: [(0, "My List")] + collections.map { ($0.id, $0.name) }, value: $open)
                     .padding(.horizontal, 16)

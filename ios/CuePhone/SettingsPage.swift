@@ -67,7 +67,7 @@ struct SettingsPage: View {
                     }
                     .foregroundStyle(Color.cueDim)
                     .padding(.horizontal, 28)
-                    .frame(height: 48)
+                    .frame(height: 58)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -605,6 +605,7 @@ struct ColoursPage: View {
         ("Violet", "#8b5cf6"), ("Pink", "#ec4899"), ("Red", "#ef4444"), ("Orange", "#f97316"),
         ("Gold", "#eab308"), ("Lime", "#84cc16"), ("Emerald", "#10b981"), ("Silver", "#cbd5e1"),
     ]
+    private static let pair = [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
     private static let glows = [("off", "Off"), ("soft", "Soft"), ("strong", "Strong")]
     private static let backgrounds: [(String, String, String, UInt32)] = [
         ("graphite", "Graphite", "Cue’s own neutral grays", 0x0B0B0C), ("midnight", "Midnight", "A cool, slightly blue gray", 0x101114),
@@ -634,18 +635,24 @@ struct ColoursPage: View {
                         .accessibilityLabel(name)
                         .accessibilityAddTraits(accent == hex ? .isSelected : [])
                     }
+                    anyColour
                 }
                 heading("Glow")
-                HStack(spacing: 10) {
+                LazyVGrid(columns: Self.pair, spacing: 10) {
                     ForEach(Self.glows, id: \.0) { value, name in
-                        OptionButton(title: name, on: glow == value) { set(glow: value) }
+                        OptionButton(title: name, on: glow == value) { set(glow: value) } sample: {
+                            Circle().fill(Color.cueAccent).frame(width: 22, height: 22)
+                                .shadow(color: Color.cueAccent.opacity(value == "off" ? 0 : value == "soft" ? 0.45 : 0.9), radius: value == "strong" ? 12 : 7)
+                        }
                     }
                 }
                 heading("Background")
-                ForEach(Self.backgrounds, id: \.0) { value, name, hint, colour in
-                    OptionButton(title: name, hint: hint, on: background == value) { set(background: value) } sample: {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(rgb: colour)).frame(width: 44, height: 32)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.2)))
+                LazyVGrid(columns: Self.pair, spacing: 10) {
+                    ForEach(Self.backgrounds, id: \.0) { value, name, hint, colour in
+                        OptionButton(title: name, hint: hint, on: background == value) { set(background: value) } sample: {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(rgb: colour)).frame(width: 34, height: 34)
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.2)))
+                        }
                     }
                 }
                 HStack(spacing: 12) {
@@ -658,6 +665,28 @@ struct ColoursPage: View {
         }
         .onAppear { if before == nil { before = Theme(accent: cue.accent, background: cue.themeBackground, glow: cue.themeGlow) } }
         .onDisappear { if !saved, let before { cue.keepTheme(before) } }
+    }
+
+    // Any color, from the system's picker under Cue's own rainbow dot.
+    private var anyColour: some View {
+        let own = Self.accents.contains { $0.1 == accent }
+        return ColorPicker("Any color", selection: Binding(get: { Color.cueAccent }, set: { set(accent: Self.hex($0)) }), supportsOpacity: false)
+            .labelsHidden()
+            .scaleEffect(1.5)
+            .frame(width: 44, height: 44)
+            .overlay {
+                Circle().fill(own ? AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)) : AnyShapeStyle(Color.cueAccent))
+                    .overlay { CueIcon(own ? "plus" : "check", size: 18).foregroundStyle(own ? Color.white : Color.cueOnAccent) }
+                    .overlay(Circle().strokeBorder(.white, lineWidth: own ? 0 : 3).padding(-4))
+                    .allowsHitTesting(false)
+            }
+    }
+
+    private static func hex(_ c: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func part(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", part(r), part(g), part(b))
     }
 
     private var preview: some View {
@@ -673,7 +702,7 @@ struct ColoursPage: View {
         .accessibilityHidden(true)
     }
 
-    private func heading(_ s: String) -> some View { SectionTitle(text: s, size: 18).padding(.top, 14) }
+    private func heading(_ s: String) -> some View { Text(s).font(CueType.body(16, 600)).foregroundStyle(Color.cueDim).padding(.top, 14) }
 
     private func set(accent a: String? = nil, glow g: String? = nil, background b: String? = nil) {
         withAnimation(.easeInOut(duration: 0.3)) {

@@ -215,8 +215,8 @@ private struct Greeting: View {
                 .frame(minHeight: 36)
                 .padding(.horizontal, 16)
             if fresh + going + week.count > 0 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
+                Group {
+                    Flow(spacing: 10, lineSpacing: 10) {
                         if fresh > 0 {
                             tile("sparkles", Color(rgb: 0xFFD166), fresh, fresh == 1 ? "new episode" : "new episodes") { scroll("new-episodes") }
                         }
@@ -232,7 +232,6 @@ private struct Greeting: View {
                     }
                     .padding(.horizontal, 16)
                 }
-                .scrollIndicators(.hidden)
             }
         }
         .task {
