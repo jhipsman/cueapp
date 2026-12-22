@@ -195,8 +195,18 @@ class ScreensTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         see("Add to My List")
         compose.mainClock.advanceTimeBy(800)
-        press(KeyEvent.KEYCODE_DPAD_DOWN, 3) // the seasons, the episodes, the cast (Ana Reyes)
-        compose.mainClock.advanceTimeBy(400)
+        // Down to the cast: the seasons, the episodes (once they've come),
+        // then Ana Reyes, pressing again until the highlight is on her.
+        val onAna = androidx.compose.ui.test.hasContentDescription("Ana Reyes", substring = true) and androidx.compose.ui.test.isFocused()
+        val until = System.currentTimeMillis() + 10_000
+        while (compose.onAllNodes(onAna, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            if (System.currentTimeMillis() > until) {
+                compose.onRoot().captureRoboImage("build/screens/not-focused-Ana-Reyes.png")
+                throw AssertionError("the highlight never reached Ana Reyes in the cast")
+            }
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.mainClock.advanceTimeBy(300)
+        }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         see("Won 1 BAFTA")
         see("In Cue · 3")
