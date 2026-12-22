@@ -411,8 +411,30 @@ export interface WatchCard {
   outNow?: boolean // on "Out now": a title this profile asked about came out
   recap?: string // Continue Watching, away a while: what happened last time
   top10?: boolean // in a Top 10 today (the server marks it): the TOP 10 badge
+  finishNudge?: string // Continue Watching: a film Cue reminded you to finish, and what's left ("40 min left")
   part?: number // in a film series' films: its place in the series
   watched?: boolean // in a film series' films: this profile has seen it
+}
+
+// A saved Library view: films or shows of a genre (0: all), sorted, films
+// maybe under 90 minutes. A collection with one fills itself.
+export interface CollectionView {
+  kind: WatchKind
+  genre: number
+  sort?: string
+  short?: boolean
+}
+// One of a profile's own collections (picked titles, or a saved view).
+export interface WatchCollection {
+  id: number
+  name: string
+  view?: CollectionView
+  onHome: boolean
+  pinned: boolean
+  count: number
+  posters: string[]
+  has?: boolean // asked about a title: it's in this one
+  items?: WatchCard[] // on one collection's own answer
 }
 // What brings a title's artwork alive: its logo, the main colour of its
 // picture ("r, g, b") and a YouTube trailer id.
@@ -2762,6 +2784,16 @@ export const api = {
   setThumb: (kind: WatchKind, tmdbId: number, thumb: '' | 'up' | 'down') => put<{ thumb: string }>(`/watch/thumb/${kind}/${tmdbId}`, { thumb }),
   addToWatchList: (kind: WatchKind, tmdbId: number) => put<null>(`/watch/list/${kind}/${tmdbId}`),
   removeFromWatchList: (kind: WatchKind, tmdbId: number) => del<null>(`/watch/list/${kind}/${tmdbId}`),
+  // This profile's own collections; with a title, which of them have it.
+  collections: (title?: { kind: WatchKind; tmdbId: number }) =>
+    get<WatchCollection[]>('/watch/collections' + (title ? `?kind=${title.kind}&tmdbId=${title.tmdbId}` : '')),
+  collection: (id: number) => get<WatchCollection>(`/watch/collections/${id}`),
+  createCollection: (body: { name?: string; view?: CollectionView; add?: { kind: WatchKind; tmdbId: number } }) =>
+    post<WatchCollection>('/watch/collections', body),
+  updateCollection: (id: number, body: { name?: string; onHome?: boolean; pinned?: boolean }) => put<WatchCollection>(`/watch/collections/${id}`, body),
+  deleteCollection: (id: number) => del<null>(`/watch/collections/${id}`),
+  setInCollection: (id: number, kind: WatchKind, tmdbId: number, on: boolean) =>
+    on ? put<{ has: boolean }>(`/watch/collections/${id}/titles/${kind}/${tmdbId}`, {}) : del<{ has: boolean }>(`/watch/collections/${id}/titles/${kind}/${tmdbId}`),
   streamAddons: () => get<StreamAddon[]>('/settings/stream-addons'),
   addStreamAddon: (url: string) => post<StreamAddon[]>('/settings/stream-addons', { url }),
   removeStreamAddon: (index: number) => del<StreamAddon[]>(`/settings/stream-addons/${index}`),

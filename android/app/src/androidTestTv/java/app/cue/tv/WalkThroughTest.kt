@@ -195,10 +195,10 @@ class WalkThroughTest {
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
             Thread.sleep(400)
             // Wherever the highlight landed: up to the top tiles (Coming
-            // soon, Top 10), then down one to the services.
+            // soon, Top 10), then down past Your collections to the services.
             press(KeyEvent.KEYCODE_DPAD_UP, 4)
             shot("browse-in")
-            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             see("Netflix originals")
             Thread.sleep(600)

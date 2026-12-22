@@ -65,6 +65,10 @@ type watchCard struct {
 	// Recap, on Continue Watching for a show not watched in a few weeks:
 	// what happened in the last episode seen ("Previously…").
 	Recap string `json:"recap,omitempty"`
+	// FinishNudge, on Continue watching for a film Cue reminded this
+	// profile to finish: what's left ("40 min left"). The apps tag it
+	// FINISH IT (finish_nudge.go).
+	FinishNudge string `json:"finishNudge,omitempty"`
 	// In a film series' parts: its place in the series (1 on), and whether
 	// this profile has watched it (Progress is set for one part way through).
 	Part    int  `json:"part,omitempty"`
