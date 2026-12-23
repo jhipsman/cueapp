@@ -748,7 +748,6 @@ struct Shelf: View {
             }
             .scrollIndicators(.hidden)
         }
-        .id("row-\(row.key)")
     }
 }
 

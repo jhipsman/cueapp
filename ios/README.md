@@ -13,6 +13,7 @@ again from `web/src/components/Icon.tsx`.
 | `PhoneLook.swift`, `CueIcon.swift` | Type, colours, glass, buttons, cards, icons |
 | `PhoneShell.swift` | The header, the bottom bar, More, the profile menu |
 | `HomeTab.swift`, `BrowseTab.swift` | Home, Movies, Shows, Browse, Top 10, Coming soon, My List |
+| `NoticesPage.swift` | Notifications, behind the account button |
 | `TitlePage.swift`, `SearchTab.swift`, `AskPage.swift` | Titles, people, Search, genres, Ask Cue |
 | `LiveTab.swift`, `SportsPage.swift` | Live TV, the guide, Sports |
 | `SettingsPage.swift`, `ProfilesPage.swift`, `ReportsPage.swift`, `YearPage.swift`, `SignIn.swift` | Settings, profiles, reports, Your year, signing in |

@@ -419,27 +419,7 @@ struct ComingSoonPage: View {
                     .tracking(1.09)
                     .foregroundStyle(Color.cueAccent)
                     .padding(.top, 4)
-                ForEach(list) { e in
-                    NavigationLink(value: PhoneRoute(e.card)) {
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Color.cuePanel
-                                Art(source: e.card.backdropUrl ?? e.card.posterUrl, edge: 120)
-                            }
-                            .frame(width: 112, height: 63)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(e.card.title).font(CueType.body(16, 700)).foregroundStyle(Color.cueText)
-                                Text(e.card.episodeLine).font(CueType.body(13.3)).foregroundStyle(Color.white.opacity(0.6))
-                            }
-                            .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(8)
-                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(PressStyle())
-                }
+                ForEach(list) { WideRow(card: $0.card, line: $0.card.episodeLine) }
             }
         }
         .padding(.horizontal, 16)
