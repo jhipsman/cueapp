@@ -221,6 +221,17 @@ final class Cue: ObservableObject {
         stage = .ready
     }
 
+    // This profile was edited on this device: its new name and picture, and
+    // the new token a changed PIN hands back.
+    func profileEdited(token: String?) async {
+        if let token, !token.isEmpty {
+            profileToken = token
+            defaults.set(token, forKey: "profileToken")
+        }
+        guard let all = try? await profiles(), let mine = all.profiles.first(where: { $0.id == all.active }) else { return }
+        remember(mine)
+    }
+
     private func remember(_ profile: Profile) {
         profileName = profile.name
         profileId = profile.id

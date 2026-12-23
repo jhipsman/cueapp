@@ -2,9 +2,9 @@ import AVKit
 import MediaPlayer
 import SwiftUI
 
-// Cue's own player on iPhone, as on Apple TV and Fire TV: Cue's controls
-// over the picture (PlayerScreen.swift), with Skip Intro, Next Episode,
-// Episodes, Audio & Subtitles, speed and other versions.
+// Cue's own player on iPhone: the web player's controls over the picture
+// (PlayerScreen.swift), with Skip Intro, Up next, subtitles, versions and
+// speed.
 //
 // A film or episode plays the way it does on Apple TV: the file as it is
 // when iOS can open it (MP4, or Premiumize's MP4 copy), otherwise Cue
@@ -33,6 +33,16 @@ final class PhonePlayback: ObservableObject {
     @Published private(set) var options = 1
     @Published private(set) var option = 1
     @Published private(set) var quality = ""
+    @Published private(set) var releaseName = "" // the version's own name
+    @Published private(set) var thumbs = "" // a token for the time bar's frames
+    @Published private(set) var loaded = 0.0 // how far it's buffered, in title time
+    @Published private(set) var next: WatchEpisode?
+    @Published private(set) var note = ""
+    // The English subtitle Cue found, when the file has none of its own.
+    @Published private(set) var lines: [SubtitleLine] = []
+    @Published private(set) var subtitle = 0
+    @Published private(set) var subtitles = 0
+    @Published var muted = false { didSet { player?.isMuted = muted } }
     @Published var speed: Float = 1 {
         didSet { player?.defaultRate = speed; if playing { player?.rate = speed } }
     }
@@ -52,6 +62,8 @@ final class PhonePlayback: ObservableObject {
     private var skipLookup = SkipLookup()
     private var skipped: Double = -1
     private var loading: Task<Void, Never>?
+    private var noteClear: Task<Void, Never>?
+    private var nextFor = ""
     private var ticker: Any?
     private var tickerPlayer: AVPlayer?
     private var endObserver: NSObjectProtocol?
@@ -158,11 +170,40 @@ final class PhonePlayback: ObservableObject {
 
     // Another version of the same film, from where you are.
     func otherVersion() {
-        guard request != nil, options > 1 else { return }
+        guard request != nil, option < options else { return }
         resumeAt = position
-        option = option >= options ? 1 : option + 1
+        option += 1
         retries = 0
         load()
+    }
+
+    // This isn't the title at all: Cue never uses this version for it again.
+    func wrongVideo() {
+        guard let cue, let r = request, !releaseName.isEmpty else { return }
+        let release = releaseName
+        Task { [weak self] in
+            do {
+                let _: Empty? = try await cue.send("POST", "/api/play/wrong", body: [
+                    "kind": r.kind, "tmdbId": r.tmdbId, "season": r.season, "episode": r.episode, "release": release,
+                ])
+                guard let self, !self.closed, self.request?.id == r.id else { return }
+                self.tell("Got it: that version won’t be used for this again. Trying the next one…")
+                self.resumeAt = 0
+                self.position = 0
+                self.retries = 0
+                self.load()
+            } catch { self?.tell(error.localizedDescription) }
+        }
+    }
+
+    // A few words at the top of the player.
+    func tell(_ words: String) {
+        note = words
+        noteClear?.cancel()
+        noteClear = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { self?.note = "" }
+        }
     }
 
     // Plays another episode of this show in the same player.
@@ -178,12 +219,21 @@ final class PhonePlayback: ObservableObject {
         skips = nil
         skipLookup = SkipLookup()
         position = 0
+        loaded = 0
+        next = nil
+        lines = []
+        subtitles = 0
         load()
     }
 
     // The next episode, from the Next Episode button.
     func nextEpisode() {
         guard let cue, let r = request, r.kind == "tv" else { return }
+        if let n = next {
+            save(finished: true, refresh: true)
+            playEpisode(season: n.season, episode: n.episode, title: n.title, start: 0)
+            return
+        }
         save(finished: true, refresh: true)
         status = "Finding the next episode…"
         release()
@@ -195,6 +245,20 @@ final class PhonePlayback: ObservableObject {
                 return
             }
             self.playEpisode(season: n.season, episode: n.episode, title: n.title, start: 0)
+        }
+    }
+
+    // What comes after this episode, asked once it's playing.
+    private func lookupNext() {
+        guard let cue, let r = request, r.kind == "tv" else { return }
+        let key = "\(r.season)-\(r.episode)"
+        guard nextFor != key else { return }
+        nextFor = key
+        Task { [weak self] in
+            guard let n = try? await cue.next(r.tmdbId, season: r.season, episode: r.episode),
+                  n.aired != false, n.season != r.season || n.episode != r.episode,
+                  let self, !self.closed, self.request?.id == r.id else { return }
+            self.next = n
         }
     }
 
@@ -261,6 +325,8 @@ final class PhonePlayback: ObservableObject {
             option = max(option, a.option ?? option)
             options = max(option, a.options ?? 1)
             quality = a.quality ?? ""
+            releaseName = a.release ?? ""
+            thumbs = a.thumbs ?? ""
             if a.youtube != nil {
                 tryNext("That version is a YouTube video.")
                 return
@@ -296,6 +362,7 @@ final class PhonePlayback: ObservableObject {
             let item = AVPlayerItem(asset: Self.asset(url, cue: cue))
             let p = AVPlayer(playerItem: item)
             p.defaultRate = speed
+            p.isMuted = muted
             lastSave = start
             position = start
             watch(p, item: item)
@@ -401,18 +468,74 @@ final class PhonePlayback: ObservableObject {
         }
     }
 
-    // Subtitles as chosen in Settings, once the film's tracks are known.
+    // ---- Subtitles ----
+
+    // Subtitles as last chosen, once the film's tracks are known: the
+    // file's own English ones, or the ones Cue finds for it.
     private func applySubtitlePref(_ item: AVPlayerItem) {
+        item.textStyleRules = PhoneSubtitles.rules()
         let pref = PhonePrefs.subtitles
-        guard !pref.isEmpty else { return }
-        Task {
-            guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+        guard !pref.isEmpty, request != nil else { return }
+        Task { [weak self] in
+            let group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+            guard let self, self.player?.currentItem === item else { return }
             if pref == "off" {
-                item.select(nil, in: group)
-            } else if let en = group.options.first(where: { $0.extendedLanguageTag?.hasPrefix("en") == true || $0.locale?.language.languageCode?.identifier == "en" }) {
+                if let group { item.select(nil, in: group) }
+                self.lines = []
+            } else if let group, let en = group.options.first(where: { $0.extendedLanguageTag?.hasPrefix("en") == true || $0.locale?.language.languageCode?.identifier == "en" }) {
                 item.select(en, in: group)
+                self.lines = []
+                self.subtitles = 0
+            } else if self.lines.isEmpty {
+                self.findSubtitle(0)
             }
         }
+    }
+
+    func showSubtitles(_ on: Bool) {
+        UserDefaults.standard.set(on ? "en" : "off", forKey: "subs")
+        if let item = player?.currentItem { applySubtitlePref(item) }
+    }
+
+    // New size or background, for the file's own subtitles.
+    func restyleSubtitles() { player?.currentItem?.textStyleRules = PhoneSubtitles.rules() }
+
+    // Out of time? Try another.
+    func otherSubtitle() {
+        guard subtitles > 1 else { return }
+        tell("Finding another subtitle…")
+        findSubtitle((subtitle + 1) % subtitles)
+    }
+
+    private func findSubtitle(_ choice: Int) {
+        guard let cue, let r = request else { return }
+        struct Found: Decodable { let url: String; let choice: Int?; let choices: Int? }
+        let release = releaseName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        Task { [weak self] in
+            do {
+                let found: Found = try await cue.get("/api/watch/subtitles/\(r.kind)/\(r.tmdbId)?season=\(r.season)&episode=\(r.episode)&release=\(release)&choice=\(choice)")
+                guard let address = cue.url(found.url) else { return }
+                var ask = URLRequest(url: address)
+                for (k, v) in cue.headers { ask.setValue(v, forHTTPHeaderField: k) }
+                let (data, _) = try await URLSession.shared.data(for: ask)
+                let read = PhoneSubtitles.read(String(decoding: data, as: UTF8.self))
+                guard let self, !self.closed, self.request?.id == r.id, PhonePrefs.subtitles == "en" else { return }
+                self.lines = read
+                self.subtitle = found.choice ?? choice
+                self.subtitles = found.choices ?? 1
+                self.note = ""
+            } catch is CancellationError {} catch {
+                guard let self, !self.closed, self.request?.id == r.id else { return }
+                self.tell(error.localizedDescription)
+            }
+        }
+    }
+
+    // The picture's own time in the film, finer than `position` (which
+    // moves twice a second).
+    var exact: Double {
+        let t = player?.currentTime().seconds ?? 0
+        return t.isFinite ? offset + t : position
     }
 
     // ---- Live channels ----
@@ -450,6 +573,7 @@ final class PhonePlayback: ObservableObject {
         watch(p, item: item)
         player = p
         status = ""
+        p.isMuted = muted
         p.play()
         nowPlaying()
     }
@@ -485,6 +609,7 @@ final class PhonePlayback: ObservableObject {
                 } else if status == .readyToPlay {
                     self.buffering = false
                     self.lookupSkips()
+                    self.lookupNext()
                     self.applySubtitlePref(item)
                     self.nowPlaying()
                 }
@@ -495,6 +620,10 @@ final class PhonePlayback: ObservableObject {
     private func tick(_ itemTime: Double) {
         guard !closed, request != nil, itemTime.isFinite else { return }
         position = offset + max(0, itemTime)
+        if let range = player?.currentItem?.loadedTimeRanges.last?.timeRangeValue {
+            let end = CMTimeRangeGetEnd(range).seconds
+            if end.isFinite { loaded = offset + end }
+        }
         if duration > 0 { lookupSkips() }
         if abs(position - lastSave) >= 15 { save() }
         // Skip intros and recaps without asking, when chosen in Settings.

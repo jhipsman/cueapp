@@ -2,400 +2,639 @@ import AVKit
 import SwiftUI
 import UIKit
 
-// The player's screen: the picture, and Cue's controls over it when you
-// tap. Close and the title along the top with AirPlay, picture in picture
-// and More; back 10, play and forward 10 in the middle; the timeline along
-// the bottom with Episodes, Audio & Subtitles and Next Episode. Skip Intro
-// shows by itself. Double-tap a side to go back or forward 10 seconds,
-// pinch to fill the screen, swipe down to close. Live channels show LIVE
-// and the channel buttons instead of the timeline.
+// The player, drawn as the web app's: a back arrow, the time bar with
+// what's loaded, and one row under it with play, 10 seconds back and
+// forward and mute, the title in the middle, and next episode, episodes,
+// subtitles, versions, speed and fill on the right. They fade while the
+// picture plays. Tap for the controls, double-tap a side to go 10 seconds,
+// pinch to fill the screen, swipe down to close.
 
 @MainActor
 struct PlayerScreen: View {
+    private enum Panel { case captions, versions, speed, episodes, channels }
+    private enum Flash { case play, pause, back, forward }
+
     @ObservedObject var playback: PhonePlayback
     @StateObject private var pip = PictureInPicture()
     @State private var shown = true
     @State private var hide: Task<Void, Never>?
     @State private var scrub: Double?
-    @State private var sheet: PlayerSheet?
-    @State private var flash: (left: Bool, id: Int)?
+    @State private var panel: Panel?
+    @State private var flash: (kind: Flash, id: Int)?
     @State private var pull: CGFloat = 0
+    @State private var lastTap = (at: Date.distantPast, x: CGFloat(0))
+    @State private var reporting = false
+    // Up next, beside the credits.
+    @State private var watchCredits = false
+    @State private var countdown = NextCountdown()
+    @AppStorage("subs") private var subs = ""
+    @AppStorage("subsSize") private var subsSize = "medium"
+    @AppStorage("subsBand") private var subsBand = true
+
+    private let second = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+    private let shot = UserDefaults.standard.string(forKey: "shot") ?? ""
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VideoSurface(player: playback.player, fill: playback.fill, pip: pip)
-                .ignoresSafeArea()
-                .offset(y: pull)
-            touches
-            if let flash {
-                Image(systemName: flash.left ? "gobackward.10" : "goforward.10")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 90, height: 90)
-                    .background(Circle().fill(.black.opacity(0.35)))
-                    .frame(maxWidth: .infinity, alignment: flash.left ? .leading : .trailing)
-                    .padding(.horizontal, 60)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-            }
-            if shown && playback.problem.isEmpty {
-                controls.transition(.opacity)
-            }
-            if !shown, let prompt = playback.timeline.prompt(playback.skips) {
-                VStack {
-                    Spacer()
-                    HStack { Spacer(); skipButton(prompt.label) }
+        GeometryReader { g in
+            let post = upNext != nil
+            ZStack {
+                Color.black
+                ZStack {
+                    VideoSurface(player: playback.player, fill: playback.fill, pip: pip)
+                    if !playback.lines.isEmpty, subs == "en" {
+                        SubtitleView(playback: playback, height: g.size.height, raised: shown && !post)
+                    }
                 }
-                .padding(24)
+                .frame(width: g.size.width, height: g.size.height)
+                .scaleEffect(post ? 0.5 : 1)
+                .offset(x: post ? -g.size.width * 0.23 : 0, y: pull)
+                .animation(.cueSettle(0.5), value: post)
+                touches(g.size)
+                centre
+                if playback.problem.isEmpty, playback.player != nil, !post { controls(g) }
+                if !post { skipButton(g) }
+                if let next = upNext { UpNextCard(next: next, left: countdown.remaining, play: goNext) { watchCredits = true }
+                        .frame(width: min(380, g.size.width * 0.4))
+                        .padding(.trailing, max(24, g.size.width * 0.05))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .transition(.offset(x: 24).combined(with: .opacity))
+                }
+                if let panel { popover(panel, g) }
+                finding
+                if reporting, let r = playback.request {
+                    ReportSheet(request: r, release: playback.releaseName) { sent in
+                        reporting = false
+                        if sent { playback.tell("Sent. The owner will look at it, and you’ll hear back.") }
+                    }
+                }
             }
-            status
+            .frame(width: g.size.width, height: g.size.height)
         }
+        .ignoresSafeArea()
+        .font(CueType.body(16))
         .foregroundStyle(.white)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
-        .animation(.easeOut(duration: 0.2), value: shown)
         .onAppear {
             Orientation.player(true)
             wake()
+            if shot == "captions" { panel = .captions }
         }
         .onDisappear {
             Orientation.player(false)
+            hide?.cancel()
             pip.stop()
             PlayerHost.shared.finish()
         }
-        .onChange(of: playback.playing) { _, on in if on { wake() } else { stayAwake() } }
-        .sheet(item: $sheet) { which in
-            Group {
-                switch which {
-                case .tracks: TracksSheet(playback: playback)
-                case .episodes: EpisodesSheet(playback: playback) { sheet = nil }
-                case .channels: ChannelsSheet(playback: playback) { sheet = nil }
-                }
-            }
-            .presentationDetents([.medium, .large])
-            .presentationBackground(.ultraThinMaterial)
-            .preferredColorScheme(.dark)
+        .onChange(of: playback.playing) { _, _ in wake() }
+        .onChange(of: playback.request?.id) { _, _ in
+            watchCredits = false
+            countdown = NextCountdown()
         }
+        .onReceive(second) { _ in
+            guard upNext != nil else { return }
+            countdown.tick(at: Date().timeIntervalSinceReferenceDate, running: playback.playing && !playback.buffering)
+            if countdown.remaining <= 0 { goNext() }
+        }
+    }
+
+    // Clear of the camera and the line along the bottom.
+    private static func edge(_ g: GeometryProxy) -> CGFloat {
+        let i = ScreenSize.insets
+        return max(24, g.safeAreaInsets.leading, g.safeAreaInsets.trailing, i.left, i.right)
+    }
+
+    private static func foot(_ g: GeometryProxy) -> CGFloat { max(16, g.safeAreaInsets.bottom, 21) }
+
+    // The next episode, while this one's credits roll and it plays on by
+    // itself.
+    private var upNext: WatchEpisode? {
+        guard !watchCredits, scrub == nil, !reporting, playback.problem.isEmpty, playback.player != nil, PhonePrefs.autoNext,
+              let next = playback.next, let start = playback.timeline.credits(playback.skips),
+              playback.position >= start else { return nil }
+        return next
+    }
+
+    private func goNext() {
+        countdown = NextCountdown()
+        playback.nextEpisode()
     }
 
     // ---- Touches on the picture ----
 
-    private var touches: some View {
-        GeometryReader { g in
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2, coordinateSpace: .local) { at in
-                    guard !playback.isLive else { return }
-                    let left = at.x < g.size.width / 2
-                    playback.skip(left ? -10 : 10)
-                    let id = (flash?.id ?? 0) + 1
-                    withAnimation(.easeOut(duration: 0.12)) { flash = (left, id) }
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(600))
-                        if flash?.id == id { withAnimation { flash = nil } }
-                    }
+    private func touches(_ size: CGSize) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { at in
+                if panel != nil { close(); return }
+                let x = at.x / max(size.width, 1)
+                let double = Date().timeIntervalSince(lastTap.at) < 0.3 && abs(lastTap.x - x) < 0.25
+                lastTap = (Date(), x)
+                if double, !playback.isLive, x < 0.4 || x > 0.6 {
+                    skip(x < 0.4 ? -10 : 10)
+                } else if shown {
+                    hide?.cancel()
+                    withAnimation(.easeOut(duration: 0.35)) { shown = false }
+                } else {
+                    wake()
                 }
-                .onTapGesture {
-                    if shown { shown = false } else { wake() }
-                }
-                .gesture(
-                    MagnifyGesture().onEnded { v in
-                        withAnimation(.cueSettle(0.3)) { playback.fill = v.magnification > 1 }
+            }
+            .gesture(MagnifyGesture().onEnded { v in
+                withAnimation(.cueSettle(0.3)) { playback.fill = v.magnification > 1 }
+            })
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 30)
+                    .onChanged { v in
+                        if v.translation.height > 0, v.translation.height > abs(v.translation.width) { pull = v.translation.height * 0.5 }
                     }
-                )
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 30)
-                        .onChanged { v in if v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) { pull = v.translation.height * 0.5 } }
-                        .onEnded { v in
-                            if v.translation.height > 140, abs(v.translation.height) > abs(v.translation.width) {
-                                close()
-                            } else {
-                                withAnimation(.cueSettle(0.3)) { pull = 0 }
-                            }
+                    .onEnded { v in
+                        if v.translation.height > 140, v.translation.height > abs(v.translation.width) {
+                            PlayerHost.shared.dismiss()
+                        } else {
+                            withAnimation(.cueSettle(0.3)) { pull = 0 }
                         }
-                )
+                    }
+            )
+            .accessibilityLabel(shown ? "Hide the controls" : "Show the controls")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    // ---- The middle: waiting, or what a tap did ----
+
+    @ViewBuilder
+    private var centre: some View {
+        if playback.player != nil, playback.problem.isEmpty, playback.buffering, playback.playing {
+            VStack(spacing: 14) {
+                Spinner(size: 64, line: 4)
+                if playback.position == 0 { Text("Starting…").font(CueType.body(15.2)) }
+            }
+            .allowsHitTesting(false)
+        } else if let flash {
+            Group {
+                switch flash.kind {
+                case .play: CueIcon("play", size: 44, filled: true)
+                case .pause: CueIcon("pause", size: 44, filled: true)
+                case .back: SkipIcon(back: true, size: 44)
+                case .forward: SkipIcon(back: false, size: 44)
+                }
+            }
+            .padding(22)
+            .background(Circle().fill(.black.opacity(0.45)))
+            .id(flash.id)
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
+            .allowsHitTesting(false)
         }
-        .ignoresSafeArea()
+    }
+
+    private func show(_ kind: Flash) {
+        let id = (flash?.id ?? 0) + 1
+        withAnimation(.easeOut(duration: 0.12)) { flash = (kind, id) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            if flash?.id == id { withAnimation(.easeOut(duration: 0.25)) { flash = nil } }
+        }
     }
 
     // ---- The controls ----
 
-    private var controls: some View {
-        ZStack {
-            LinearGradient(colors: [.black.opacity(0.7), .clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            VStack(spacing: 0) {
-                topBar
-                Spacer()
-                middle
-                Spacer()
-                bottomBar
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-        }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 14) {
-            iconButton("chevron.down", "Close") { close() }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playback.heading).font(CueType.display(17, 650)).lineLimit(1)
-                if !playback.subheading.isEmpty {
-                    Text(playback.subheading).font(CueType.body(13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+    private func controls(_ g: GeometryProxy) -> some View {
+        let side = Self.edge(g)
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                icon("arrow-left", "Back", size: 30) { PlayerHost.shared.dismiss() }
+                Spacer(minLength: 0)
+                AirPlayButton().frame(width: 48, height: 48).accessibilityLabel("AirPlay")
+                if pip.possible {
+                    Button { pip.start() } label: {
+                        Image(systemName: "pip.enter").font(.system(size: 20)).frame(width: 48, height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Picture in picture")
                 }
             }
-            Spacer()
-            AirPlayButton().frame(width: 40, height: 40)
-            if pip.possible {
-                iconButton("pip.enter", "Picture in Picture") { pip.start() }
+            .overlay {
+                if !playback.note.isEmpty {
+                    Text(playback.note)
+                        .font(CueType.body(14.4))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(.horizontal, 110)
+                }
             }
-            Menu {
-                if !playback.isLive {
-                    Picker("Speed", selection: $playback.speed) {
-                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { s in
-                            Text(s == 1 ? "Normal speed" : "\(s.formatted())×").tag(s)
+            .padding(.top, 18)
+            .padding(.horizontal, side - 9)
+            .padding(.bottom, 40)
+            .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
+            .offset(y: shown ? 0 : -14)
+            Spacer(minLength: 0)
+            VStack(spacing: 6) {
+                if !playback.isLive, playback.duration > 0 {
+                    TimeBar(playback: playback, scrub: $scrub) { hide?.cancel() } released: { wake() }
+                }
+                row
+            }
+            .padding(.top, 60)
+            .padding(.horizontal, side)
+            .padding(.bottom, Self.foot(g))
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
+            .offset(y: shown ? 0 : 14)
+        }
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Button { togglePlay() } label: {
+                    Group {
+                        if playback.buffering, playback.playing, playback.position == 0 {
+                            Spinner(size: 22, line: 3)
+                        } else {
+                            CueIcon(playback.playing ? "pause" : "play", size: 30, filled: true)
                         }
                     }
-                    .pickerStyle(.menu)
+                    .frame(width: 48, height: 48).contentShape(Rectangle())
                 }
-                Button { playback.fill.toggle() } label: {
-                    Label(playback.fill ? "Fit to Screen" : "Fill Screen", systemImage: playback.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                }
-                if playback.options > 1 {
-                    Button { playback.otherVersion() } label: {
-                        Label("Other Version (\(playback.option) of \(playback.options))", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                }
-                if !playback.quality.isEmpty {
-                    Text(playback.quality)
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(.white.opacity(0.14)))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var middle: some View {
-        HStack(spacing: 52) {
-            if playback.isLive {
-                iconButton("chevron.up", "Previous channel", size: 52) {
-                    if let ch = playback.neighbour(-1) { playback.tune(to: ch) }
-                }
-                .opacity(playback.channels.count > 1 ? 1 : 0)
-            } else {
-                iconButton("gobackward.10", "Back 10 seconds", size: 56) { playback.skip(-10); wake() }
-            }
-            Button { playback.togglePlay(); wake() } label: {
-                ZStack {
-                    if playback.buffering && playback.player != nil {
-                        ProgressView().tint(.white).controlSize(.large)
-                    } else {
-                        Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 34, weight: .bold))
-                    }
-                }
-                .frame(width: 78, height: 78)
-                .background(Circle().fill(.white.opacity(0.16)))
-                .overlay(Circle().strokeBorder(.white.opacity(0.25)))
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel(playback.playing ? "Pause" : "Play")
-            if playback.isLive {
-                iconButton("chevron.down", "Next channel", size: 52) {
-                    if let ch = playback.neighbour(1) { playback.tune(to: ch) }
-                }
-                .opacity(playback.channels.count > 1 ? 1 : 0)
-            } else {
-                iconButton("goforward.10", "Forward 10 seconds", size: 56) { playback.skip(10); wake() }
-            }
-        }
-    }
-
-    private var bottomBar: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(playback.playing ? "Pause" : "Play")
                 if playback.isLive {
-                    HStack(spacing: 5) {
-                        Circle().fill(.white).frame(width: 6, height: 6)
-                        Text("LIVE").font(CueType.body(12, 800))
-                    }
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(Color.cueLive, in: Capsule())
-                    Spacer()
                     if playback.channels.count > 1 {
-                        pill("Channels", "list.bullet") { sheet = .channels }
+                        icon("chevron-up", "Previous channel", size: 28) { change(-1) }
+                        icon("chevron-down", "Next channel", size: 28) { change(1) }
                     }
                 } else {
-                    Spacer()
-                    if let prompt = playback.timeline.prompt(playback.skips) {
-                        skipButton(prompt.label)
-                    } else if playback.request?.kind == "tv", playback.timeline.offerNext(playback.skips) {
-                        pill("Next Episode", "forward.end.fill", primary: true) { playback.nextEpisode() }
+                    Button { skip(-10) } label: { SkipIcon(back: true).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                        .buttonStyle(PressStyle()).accessibilityLabel("Back 10 seconds")
+                    Button { skip(10) } label: { SkipIcon(back: false).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                        .buttonStyle(PressStyle()).accessibilityLabel("Forward 10 seconds")
+                }
+                icon(playback.muted ? "volume-x" : "volume", playback.muted ? "Unmute" : "Mute", size: 28) { playback.muted.toggle(); wake() }
+                if playback.isLive {
+                    HStack(spacing: 8) {
+                        Circle().fill(Color.cueAccent).frame(width: 9, height: 9)
+                            .background(Circle().fill(Color.cueAccent.opacity(0.3)).frame(width: 15, height: 15))
+                        Text("LIVE").font(CueType.body(13.6, 700)).tracking(0.8)
                     }
+                    .padding(.leading, 8)
                 }
             }
-            if !playback.isLive {
-                Scrubber(playback: playback, scrub: $scrub, touched: stayAwake, released: wake)
-            }
-            HStack(spacing: 10) {
+            .fixedSize()
+            (Text(playback.heading).font(CueType.body(16.8, 700))
+                + Text(playback.subheading.isEmpty ? "" : "   " + playback.subheading).font(CueType.body(16.8)).foregroundColor(Color(rgb: 0xC7C8CC)))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            HStack(spacing: 6) {
                 if playback.request?.kind == "tv" {
-                    pill("Episodes", "rectangle.stack") { sheet = .episodes }
-                    pill("Next", "forward.end") { playback.nextEpisode() }
+                    Button { goNext() } label: {
+                        HStack(spacing: 8) {
+                            CueIcon("skip-forward", size: 22, filled: true)
+                            if UIScreen.main.bounds.width > 900 { Text("Next episode").font(CueType.body(15.2, 600)).lineLimit(1) }
+                        }
+                        .padding(.horizontal, 10).frame(height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Next episode")
+                    icon("list", "Episodes", size: 26, lit: panel == .episodes) { open(.episodes) }
                 }
-                pill("Audio & Subtitles", "captions.bubble") { sheet = .tracks }
-                Spacer()
+                if playback.isLive {
+                    if playback.channels.count > 1 { icon("list", "Channels", size: 26, lit: panel == .channels) { open(.channels) } }
+                } else {
+                    icon("captions", "Subtitles", size: 26, lit: subs == "en") { open(.captions) }
+                    icon("layers", "Versions", size: 26) { open(.versions) }
+                    icon("gauge", "Speed", size: 26, lit: playback.speed != 1) { open(.speed) }
+                }
+                icon(playback.fill ? "minimize" : "maximize", playback.fill ? "Fit the picture" : "Fill the screen", size: 26) {
+                    withAnimation(.cueSettle(0.3)) { playback.fill.toggle() }
+                    wake()
+                }
             }
+            .fixedSize()
         }
+        .frame(height: 48)
     }
 
-    private func skipButton(_ label: String) -> some View {
-        Button { playback.skipPrompt(); wake() } label: {
-            Text(label)
-                .font(CueType.body(15, 700))
-                .foregroundStyle(Color.cueInk)
-                .padding(.horizontal, 18)
-                .frame(height: 42)
-                .background(Capsule().fill(Color.cueWhite))
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    private func pill(_ title: String, _ symbol: String, primary: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button { action(); stayAwake() } label: {
-            Label(title, systemImage: symbol)
-                .font(CueType.body(13, 600))
-                .foregroundStyle(primary ? Color.cueInk : .white)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(Capsule().fill(primary ? Color.cueWhite : .white.opacity(0.14)))
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    private func iconButton(_ symbol: String, _ label: String, size: CGFloat = 40, _ action: @escaping () -> Void) -> some View {
+    private func icon(_ name: String, _ label: String, size: CGFloat, lit: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.45, weight: .semibold))
-                .frame(width: size, height: size)
-                .background(Circle().fill(.white.opacity(size > 44 ? 0 : 0.14)))
-                .contentShape(Circle())
+            CueIcon(name, size: size)
+                .foregroundStyle(lit ? Color.cueAccent : .white)
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 
-    // Finding a version, or what went wrong with Try Again and Close.
     @ViewBuilder
-    private var status: some View {
-        if !playback.problem.isEmpty {
-            VStack(spacing: 14) {
-                Text(playback.heading).font(CueType.display(22, 700))
-                Text(playback.problem)
-                    .font(CueType.body(15))
-                    .foregroundStyle(Color.cueDim)
-                    .multilineTextAlignment(.center)
-                HStack(spacing: 12) {
-                    Button("Try Again") { playback.retry() }.buttonStyle(PhonePill(primary: true))
-                    Button("Close") { close() }.buttonStyle(PhonePill())
+    private func skipButton(_ g: GeometryProxy) -> some View {
+        if panel == nil, playback.problem.isEmpty, let prompt = playback.timeline.prompt(playback.skips) {
+            Button { playback.skipPrompt(); wake() } label: {
+                HStack(spacing: 8) {
+                    Text(prompt.label).font(CueType.body(17, 600))
+                    CueIcon("skip-forward", size: 18, filled: true)
+                }
+                .padding(.horizontal, 22).padding(.vertical, 12)
+                .background(Color(rgb: 0x141416).opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.85), lineWidth: 1.5))
+            }
+            .buttonStyle(PressStyle())
+            .padding(.trailing, max(28, Self.edge(g)))
+            .padding(.bottom, shown ? 130 : 40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .transition(.opacity)
+        }
+    }
+
+    // ---- The menus over the right-hand buttons ----
+
+    private func popover(_ which: Panel, _ g: GeometryProxy) -> some View {
+        let side = Self.edge(g)
+        // Over its own button, counted from the right.
+        let slot: CGFloat = which == .captions ? 3 : which == .versions ? 2 : 1
+        let list = which == .episodes || which == .channels
+        return Group {
+            switch which {
+            case .captions: captions
+            case .versions: versions
+            case .speed: speeds
+            case .episodes: PlayerEpisodes(playback: playback) { close() }
+            case .channels: PlayerChannels(playback: playback) { close() }
+            }
+        }
+        .frame(width: list ? 360 : 290)
+        .background(Color(rgb: 0x18181B).opacity(0.97))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .shadow(color: .black.opacity(0.6), radius: 16, y: 8)
+        .frame(maxHeight: g.size.height - 100, alignment: .bottom)
+        .padding(.bottom, Self.foot(g) + 58)
+        .padding(.trailing, side + (list ? 0 : slot * 54))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .transition(.offset(y: 8).combined(with: .opacity))
+    }
+
+    private var captions: some View {
+        MenuBox(title: "Subtitles") {
+            MenuRow("Off", on: subs == "off" || subs.isEmpty) { pick { playback.showSubtitles(false) } }
+            MenuRow("English", on: subs == "en") { pick { playback.showSubtitles(true) } }
+            if playback.subtitles > 1 {
+                MenuRow("Out of time? Try another", hint: "Subtitle \(playback.subtitle + 1) of \(playback.subtitles)") { pick { playback.otherSubtitle() } }
+            }
+            ForEach([("small", "Small text"), ("medium", "Medium text"), ("large", "Large text")], id: \.0) { key, name in
+                MenuRow(name, on: subsSize == key) { pick { subsSize = key; playback.restyleSubtitles() } }
+            }
+            MenuRow(subsBand ? "Dark band behind: on" : "Dark band behind: off") { pick { subsBand.toggle(); playback.restyleSubtitles() } }
+            SoundRows(playback: playback) { close() }
+        }
+    }
+
+    private var versions: some View {
+        MenuBox(title: "Version \(playback.option) of \(playback.options)") {
+            MenuRow(playback.quality.isEmpty ? "This version" : playback.quality, hint: playback.releaseName, off: true) {}
+            if playback.request?.kind == "tv" {
+                let marked = playback.skips?.intro != nil || playback.skips?.recap != nil
+                MenuRow(marked ? "Skip intro is on" : "Skip intro: no times yet", off: true) {}
+            }
+            MenuRow("Try another version", hint: playback.option < playback.options ? "Version \(playback.option + 1) of \(playback.options)" : "This is the last one found",
+                    off: playback.option >= playback.options) { pick { playback.otherVersion() } }
+            if !playback.releaseName.isEmpty {
+                MenuRow("Wrong video", hint: "Not this title? Cue never uses this version for it again") { pick { playback.wrongVideo() } }
+            }
+            MenuRow("Report a problem", hint: "Sound, subtitles, the picture… the owner hears about it") {
+                pick {
+                    if playback.playing { playback.togglePlay() }
+                    reporting = true
                 }
             }
-            .padding(28)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black)
-        } else if playback.player == nil || !playback.status.isEmpty {
-            VStack(spacing: 14) {
-                CueMarkShape()
-                    .fill(Color.cueWhite)
-                    .frame(width: 44, height: 44)
-                    .opacity(0.9)
-                ProgressView().tint(.white)
-                Text(playback.status).font(CueType.body(14)).foregroundStyle(Color.cueDim)
+        }
+    }
+
+    private var speeds: some View {
+        MenuBox(title: "Speed") {
+            ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { s in
+                MenuRow(s == 1 ? "Normal" : "\(s.formatted())×", on: playback.speed == s) { pick { playback.speed = s } }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(false)
         }
     }
 
-    // ---- Showing and hiding ----
-
-    private func wake() {
-        shown = true
+    private func open(_ p: Panel) {
         hide?.cancel()
-        hide = Task {
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, playback.playing, scrub == nil, sheet == nil,
-                  UserDefaults.standard.string(forKey: "shot") != "player" else { return }
-            shown = false
-        }
-    }
-
-    private func stayAwake() {
-        shown = true
-        hide?.cancel()
+        withAnimation(.cueSettle(0.2)) { panel = panel == p ? nil : p }
+        if panel == nil { wake() }
     }
 
     private func close() {
-        PlayerHost.shared.dismiss()
+        withAnimation(.easeOut(duration: 0.15)) { panel = nil }
+        wake()
+    }
+
+    private func pick(_ change: () -> Void) {
+        change()
+        close()
+    }
+
+    // ---- Before it plays, and when it can't ----
+
+    @ViewBuilder
+    private var finding: some View {
+        if !playback.problem.isEmpty || playback.player == nil {
+            ZStack {
+                Color.black
+                VStack(spacing: 18) {
+                    if playback.problem.isEmpty {
+                        Spinner(size: 40, line: 4)
+                        Text(playback.status.isEmpty ? "Finding the best version to play…" : playback.status).foregroundStyle(Color.cueDim)
+                    } else {
+                        Text(playback.problem).foregroundStyle(Color(rgb: 0xFF8A80)).multilineTextAlignment(.center).frame(maxWidth: 520)
+                        HStack(spacing: 12) {
+                            Button("Try again") { playback.retry() }.buttonStyle(PhonePill(primary: true))
+                            Button("Go back") { PlayerHost.shared.dismiss() }.buttonStyle(PhonePill())
+                        }
+                    }
+                }
+                .padding(.horizontal, 60)
+                HStack(spacing: 14) {
+                    Button { PlayerHost.shared.dismiss() } label: {
+                        CueIcon("x", size: 20).frame(width: 44, height: 44).background(Circle().fill(.white.opacity(0.16)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 2))
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Back")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playback.heading).font(CueType.body(17, 600))
+                        if !playback.subheading.isEmpty { Text(playback.subheading).font(CueType.body(13.6)).foregroundStyle(Color.cueDim) }
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.top, 20)
+                .padding(.horizontal, 60)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    // ---- Doing things ----
+
+    private func togglePlay() {
+        show(playback.playing ? .pause : .play)
+        playback.togglePlay()
+        wake()
+    }
+
+    private func skip(_ seconds: Double) {
+        playback.skip(seconds)
+        show(seconds < 0 ? .back : .forward)
+        wake()
+    }
+
+    private func change(_ step: Int) {
+        if let ch = playback.neighbour(step) { playback.tune(to: ch) }
+        wake()
+    }
+
+    // The controls fade three seconds after the last touch, while it plays.
+    private func wake() {
+        withAnimation(.easeOut(duration: 0.2)) { shown = true }
+        hide?.cancel()
+        guard shot.isEmpty else { return }
+        hide = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, playback.playing, scrub == nil, panel == nil else { return }
+            withAnimation(.easeOut(duration: 0.35)) { shown = false }
+        }
     }
 }
 
-enum PlayerSheet: String, Identifiable {
-    case tracks, episodes, channels
-    var id: String { rawValue }
+// ---- Menus ----
+
+private struct MenuBox<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        FitScroll {
+            VStack(alignment: .leading, spacing: 0) {
+                MenuHead(title)
+                content()
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 }
 
-// The timeline: drag anywhere along it; the time you'd land on shows above
-// your finger.
+private struct MenuHead: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(CueType.body(16.8, 700)).padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 10)
+    }
+}
+
+private struct MenuRow: View {
+    let title: String
+    let hint: String
+    let on: Bool
+    let off: Bool
+    let action: () -> Void
+
+    init(_ title: String, hint: String = "", on: Bool = false, off: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.hint = hint
+        self.on = on
+        self.off = off
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text((on ? "✓ " : "") + title).font(CueType.body(15.2, on ? 700 : 400)).foregroundStyle(on ? .white : Color(rgb: 0xE4E4E7))
+                if !hint.isEmpty { Text(hint).font(CueType.body(12.5)).foregroundStyle(Color(rgb: 0xA1A1AA)) }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(off ? 0.4 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(off)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+// The film's languages, when it has more than one.
 @MainActor
-private struct Scrubber: View {
+private struct SoundRows: View {
+    @ObservedObject var playback: PhonePlayback
+    let done: () -> Void
+    @State private var group: AVMediaSelectionGroup?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let group, group.options.count > 1 {
+                MenuHead("Sound")
+                ForEach(group.options, id: \.self) { o in
+                    MenuRow(o.displayName, on: playback.player?.currentItem?.currentMediaSelection.selectedMediaOption(in: group) == o) {
+                        playback.player?.currentItem?.select(o, in: group)
+                        done()
+                    }
+                }
+            }
+        }
+        .task {
+            guard let asset = playback.player?.currentItem?.asset else { return }
+            group = try? await asset.loadMediaSelectionGroup(for: .audible)
+        }
+    }
+}
+
+// ---- The time bar ----
+
+// Drag anywhere along it. A frame from there and its time show above your
+// finger, and it goes there when you let go.
+@MainActor
+private struct TimeBar: View {
     @ObservedObject var playback: PhonePlayback
     @Binding var scrub: Double?
     let touched: () -> Void
     let released: () -> Void
+    @State private var frame = ""
 
     var body: some View {
         let total = playback.duration
         let at = scrub ?? playback.position
-        VStack(spacing: 6) {
+        let active = scrub != nil
+        HStack(spacing: 14) {
             GeometryReader { g in
-                let fraction = CGFloat(total > 0 ? min(max(at / total, 0), 1) : 0)
+                let w = g.size.width
+                let x = w * share(at, total)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25)).frame(height: scrub == nil ? 4 : 8)
-                    Capsule().fill(Color.cueWhite).frame(width: g.size.width * fraction, height: scrub == nil ? 4 : 8)
-                    if let credits = playback.timeline.credits(playback.skips), total > 0 {
-                        Rectangle().fill(.white.opacity(0.5)).frame(width: 2, height: 8)
-                            .offset(x: g.size.width * CGFloat(credits / total))
+                    ZStack(alignment: .leading) {
+                        Color.white.opacity(0.25)
+                        Color.white.opacity(0.4).frame(width: w * share(playback.loaded, total))
+                        Color.cueAccent.frame(width: x)
                     }
-                    Circle().fill(Color.cueWhite)
-                        .frame(width: scrub == nil ? 14 : 22, height: scrub == nil ? 14 : 22)
-                        .offset(x: g.size.width * fraction - (scrub == nil ? 7 : 11))
-                    if scrub != nil {
-                        Text(PlayerTimeline.time(at))
-                            .font(CueType.body(14, 700).monospacedDigit())
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(.black.opacity(0.7)))
-                            .fixedSize()
-                            .offset(x: min(max(g.size.width * fraction - 30, 0), g.size.width - 60), y: -30)
-                    }
+                    .frame(height: active ? 7 : 4)
+                    .clipShape(Capsule())
+                    Circle().fill(Color.cueAccent).frame(width: 16, height: 16)
+                        .scaleEffect(active ? 1.15 : 0.8)
+                        .offset(x: x - 8)
                 }
-                .frame(height: 30)
+                .frame(height: 22)
+                .animation(.easeOut(duration: 0.12), value: active)
+                .overlay(alignment: .bottomLeading) { if active { tip(at, x, w) } }
+                .frame(height: 44)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { v in
                             guard total > 0 else { return }
                             if scrub == nil { touched() }
-                            scrub = min(max(Double(v.location.x / g.size.width), 0), 1) * total
+                            scrub = min(max(Double(v.location.x / w), 0), 1) * total
                         }
                         .onEnded { _ in
                             if let s = scrub { playback.seek(to: s) }
@@ -403,16 +642,98 @@ private struct Scrubber: View {
                             released()
                         }
                 )
-                .animation(.cueSettle(0.2), value: scrub == nil)
+                .offset(y: -11)
             }
-            .frame(height: 30)
-            HStack {
-                Text(PlayerTimeline.time(at))
-                Spacer()
-                Text(total > 0 ? "-" + PlayerTimeline.time(max(total - at, 0)) : "")
+            .frame(height: 22)
+            Text(PlayerTimeline.time(max(total - at, 0)))
+                .font(CueType.body(15.2).monospacedDigit())
+                .frame(minWidth: 56, alignment: .trailing)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Time")
+        .accessibilityValue("\(PlayerTimeline.time(at)) of \(PlayerTimeline.time(total))")
+        .accessibilityAdjustableAction { way in playback.skip(way == .increment ? 10 : -10) }
+        .task(id: scrub.map { Int($0 / 10) * 10 }) {
+            guard let s = scrub, !playback.thumbs.isEmpty else { frame = ""; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            let token = playback.thumbs.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            frame = "/api/thumb?u=\(token)&t=\(Int(s / 10) * 10)"
+        }
+    }
+
+    private func share(_ t: Double, _ total: Double) -> CGFloat {
+        CGFloat(total > 0 ? min(max(t / total, 0), 1) : 0)
+    }
+
+    private func tip(_ at: Double, _ x: CGFloat, _ w: CGFloat) -> some View {
+        let wide: CGFloat = playback.thumbs.isEmpty ? 72 : 192
+        return VStack(spacing: 4) {
+            if !playback.thumbs.isEmpty {
+                ZStack {
+                    Color.black
+                    Art(source: frame, edge: 184, card: false)
+                }
+                .frame(width: 184, height: 104)
             }
-            .font(CueType.body(12, 500).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.8))
+            Text(PlayerTimeline.time(at)).font(CueType.body(13.6).monospacedDigit())
+        }
+        .padding(4)
+        .frame(width: wide)
+        .background(Color(rgb: 0x141414).opacity(0.95), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .offset(x: min(max(x - wide / 2, 0), w - wide), y: -26)
+        .allowsHitTesting(false)
+    }
+}
+
+// ---- Up next ----
+
+@MainActor
+private struct UpNextCard: View {
+    let next: WatchEpisode
+    let left: Double
+    let play: () -> Void
+    let stay: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Color(rgb: 0x1A1B1F)
+                Art(source: next.stillUrl, edge: 380)
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxHeight: 150)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.bottom, 14)
+            Text("Up next").font(CueType.body(13.3, 600)).foregroundStyle(Color.cueDim)
+            Text("S\(next.season):E\(next.episode)").foregroundStyle(Color.cueDim).padding(.top, 4)
+            Text(next.title).font(CueType.display(22.4, 650)).lineLimit(2).padding(.top, 2)
+            if let o = next.overview, !o.isEmpty {
+                Text(o).font(CueType.body(14.4)).lineSpacing(2).foregroundStyle(Color.cueDim).lineLimit(3).padding(.top, 8)
+            }
+            HStack(spacing: 8) {
+                Button(action: play) {
+                    IconLabel("Next episode", "play")
+                        .font(CueType.body(15, 600))
+                        .foregroundStyle(Color.cueInk)
+                        .padding(.horizontal, 18)
+                        .frame(height: 46)
+                        .background {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Color.white
+                                    Color.black.opacity(0.18).frame(width: g.size.width * CGFloat(1 - left / 20))
+                                        .animation(.linear(duration: 0.25), value: left)
+                                }
+                            }
+                        }
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                Button("Watch credits", action: stay).buttonStyle(PhonePill())
+            }
+            .fixedSize()
+            .padding(.top, 16)
         }
     }
 }
@@ -514,175 +835,122 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-// ---- Sheets ----
+// ---- Lists over the picture ----
 
-// Audio & Subtitles: the film's own tracks.
+// A season's episodes, to play another from here.
 @MainActor
-private struct TracksSheet: View {
-    @ObservedObject var playback: PhonePlayback
-    @State private var audio: AVMediaSelectionGroup?
-    @State private var subs: AVMediaSelectionGroup?
-    @State private var changes = 0
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let audio {
-                    Section("Audio") {
-                        ForEach(audio.options, id: \.self) { o in
-                            row(o.displayName, selected(audio) == o) { select(o, in: audio) }
-                        }
-                    }
-                }
-                Section("Subtitles") {
-                    if let subs {
-                        row("Off", selected(subs) == nil) { select(nil, in: subs) }
-                        ForEach(subs.options, id: \.self) { o in
-                            row(o.displayName, selected(subs) == o) { select(o, in: subs) }
-                        }
-                    } else {
-                        Text("This version has no subtitles.").foregroundStyle(Color.cueDim)
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .font(CueType.body(16))
-            .navigationTitle("Audio & Subtitles")
-            .navigationBarTitleDisplayMode(.inline)
-            .id(changes)
-        }
-        .task {
-            guard let asset = playback.player?.currentItem?.asset else { return }
-            audio = try? await asset.loadMediaSelectionGroup(for: .audible)
-            subs = try? await asset.loadMediaSelectionGroup(for: .legible)
-        }
-    }
-
-    private func selected(_ group: AVMediaSelectionGroup) -> AVMediaSelectionOption? {
-        playback.player?.currentItem?.currentMediaSelection.selectedMediaOption(in: group)
-    }
-
-    private func select(_ option: AVMediaSelectionOption?, in group: AVMediaSelectionGroup) {
-        playback.player?.currentItem?.select(option, in: group)
-        changes += 1
-    }
-
-    private func row(_ title: String, _ on: Bool, _ pick: @escaping () -> Void) -> some View {
-        Button(action: pick) {
-            HStack {
-                Text(title).foregroundStyle(Color.cueText)
-                Spacer()
-                if on { Image(systemName: "checkmark").foregroundStyle(Color.cueText) }
-            }
-        }
-    }
-}
-
-// Episodes: a season's episodes, to play another from here.
-@MainActor
-private struct EpisodesSheet: View {
+private struct PlayerEpisodes: View {
     @EnvironmentObject var cue: Cue
     @ObservedObject var playback: PhonePlayback
     let done: () -> Void
     @State private var seasons: [SeasonInfo] = []
-    @State private var season = 1
+    @State private var season = "1"
     @State private var episodes: [WatchEpisode] = []
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if seasons.count > 1 {
-                        Picker("Season", selection: $season) {
-                            ForEach(seasons, id: \.number) { s in Text(s.name.isEmpty ? "Season \(s.number)" : s.name).tag(s.number) }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(Color.cueText)
-                    }
-                    ForEach(episodes) { ep in
-                        let current = playback.request?.season == ep.season && playback.request?.episode == ep.episode
-                        Button {
-                            guard ep.aired != false else { return }
-                            playback.playEpisode(season: ep.season, episode: ep.episode, title: ep.title, start: ep.finished == true ? 0 : -1)
-                            done()
-                        } label: {
-                            HStack(spacing: 12) {
-                                ZStack(alignment: .bottom) {
-                                    Color.cuePanel
-                                    Art(source: ep.stillUrl, edge: 130)
-                                    if let p = ep.progress, p > 0, ep.finished != true {
-                                        ProgressLine(fraction: p, accent: .cueWhite).padding(5)
-                                    }
-                                }
-                                .frame(width: 120, height: 68)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white, lineWidth: current ? 2 : 0))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(ep.episode). \(ep.title)").font(CueType.body(14, 600)).lineLimit(2)
-                                    Text(current ? "Playing now" : ep.coming ?? (ep.runtime.map { "\($0)m" } ?? ""))
-                                        .font(CueType.body(12)).foregroundStyle(Color.cueDim)
-                                }
-                                Spacer(minLength: 0)
-                                if ep.finished == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.cueDim) }
-                            }
-                            .foregroundStyle(Color.cueText)
-                            .multilineTextAlignment(.leading)
-                            .opacity(ep.aired == false ? 0.5 : 1)
-                        }
-                        .buttonStyle(PressStyle())
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                MenuHead("Episodes")
+                Spacer()
+                if seasons.count > 1 {
+                    PickPill(options: seasons.map { ("\($0.number)", $0.name.isEmpty ? "Season \($0.number)" : $0.name) }, value: $season).padding(.trailing, 14)
                 }
-                .padding(16)
             }
-            .navigationTitle(playback.heading)
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(.top, 8)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 4) { ForEach(episodes) { row($0).id($0.id) } }.padding(.bottom, 10)
+                }
+                .onChange(of: episodes) { _, _ in
+                    if let r = playback.request, "\(r.season)" == season { proxy.scrollTo("\(r.season)-\(r.episode)", anchor: .center) }
+                }
+            }
         }
         .task {
             guard let r = playback.request else { return }
-            season = r.season
+            season = "\(r.season)"
             if let t = try? await cue.title("tv", r.tmdbId) { seasons = (t.seasons ?? []).filter { $0.number > 0 } }
         }
         .task(id: season) {
-            guard let r = playback.request else { return }
-            if let list = try? await cue.season(r.tmdbId, season) { episodes = list }
+            guard let r = playback.request, let n = Int(season) else { return }
+            if let list = try? await cue.season(r.tmdbId, n) { episodes = list }
         }
+    }
+
+    private func row(_ ep: WatchEpisode) -> some View {
+        let current = playback.request?.season == ep.season && playback.request?.episode == ep.episode
+        return Button {
+            playback.playEpisode(season: ep.season, episode: ep.episode, title: ep.title, start: ep.finished == true ? 0 : -1)
+            done()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack(alignment: .bottom) {
+                    Color.cuePanel
+                    Art(source: ep.stillUrl, edge: 112)
+                    if let p = ep.progress, p > 0, ep.finished != true { ProgressLine(fraction: p, accent: .cueAccent) }
+                }
+                .frame(width: 104, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(ep.episode). \(ep.title)").font(CueType.body(14.4, 600)).lineLimit(2)
+                    Text(current ? "Playing now" : ep.coming ?? (ep.runtime.map { "\($0)m" } ?? "")).font(CueType.body(12.5)).foregroundStyle(Color(rgb: 0xA1A1AA))
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if ep.finished == true { CueIcon("check", size: 16).foregroundStyle(Color.cueDim) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Color.white.opacity(current ? 0.08 : 0))
+            .contentShape(Rectangle())
+            .opacity(ep.aired == false ? 0.4 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(ep.aired == false)
     }
 }
 
-// Channels: the list Live TV was showing, to change channel from here.
+// The list Live TV was showing, to change channel from here.
 @MainActor
-private struct ChannelsSheet: View {
+private struct PlayerChannels: View {
     @ObservedObject var playback: PhonePlayback
     let done: () -> Void
 
     var body: some View {
-        NavigationStack {
+        VStack(alignment: .leading, spacing: 0) {
+            MenuHead("Channels").padding(.top, 8)
             ScrollViewReader { proxy in
-                List(playback.channels) { ch in
-                    Button {
-                        playback.tune(to: ch)
-                        done()
-                    } label: {
-                        HStack(spacing: 12) {
-                            ChannelLogo(channel: ch, width: 52, height: 38)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(ch.num)  \(ch.name)").font(CueType.body(14, 600)).foregroundStyle(Color.cueText)
-                                if let now = ch.now { Text(now.title).font(CueType.body(12)).foregroundStyle(Color.cueDim).lineLimit(1) }
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(playback.channels) { ch in
+                            let on = here == ch.id
+                            Button { playback.tune(to: ch); done() } label: {
+                                HStack(spacing: 12) {
+                                    ChannelLogo(channel: ch, width: 52, height: 38, radius: 6)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(ch.name).font(CueType.body(14.4, 600))
+                                        if let now = ch.now { Text(now.title).font(CueType.body(12.5)).foregroundStyle(Color(rgb: 0xA1A1AA)) }
+                                    }
+                                    .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14).padding(.vertical, 6)
+                                .background(Color.white.opacity(on ? 0.1 : 0))
+                                .contentShape(Rectangle())
                             }
-                            Spacer()
-                            if playback.heading == ch.name { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.cueText) }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .id(ch.id)
                         }
                     }
-                    .id(ch.id)
-                    .listRowBackground(Color.clear)
+                    .padding(.bottom, 10)
                 }
-                .listStyle(.plain)
-                .onAppear {
-                    if case .live(let ch) = playback.source { proxy.scrollTo(ch.id, anchor: .center) }
-                }
+                .onAppear { if let here { proxy.scrollTo(here, anchor: .center) } }
             }
-            .navigationTitle("Channels")
-            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var here: Channel.ID? {
+        if case .live(let ch) = playback.source { return ch.id }
+        return nil
     }
 }

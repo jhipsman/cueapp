@@ -169,6 +169,89 @@ def person(pid):
             "credits": cards(12, 2)}
 
 
+def service(key, name):
+    return {"key": key, "name": name, "logo": ""}
+
+
+SERVICES = [service("netflix", "Netflix"), service("prime", "Prime Video"), service("disney", "Disney+"), service("max", "Max"),
+            service("hulu", "Hulu"), service("peacock", "Peacock")]
+
+
+def phone_home():
+    # Every kind of row and card the iPhone app's Home draws.
+    data = home()
+    data["rows"][0]["items"][1] |= {"finishNudge": "30 min left"}
+    data["rows"][2]["items"][1] |= {"top10": True}
+    data["rows"][2]["items"][2] |= {"inTheaters": True}
+    data["rows"].insert(1, {"key": "my-list", "title": "My List", "items": cards(7, 3)})
+    data["top10"] = [s | {"items": cards(10, i), "movies": cards(10, i, "movie"), "shows": cards(10, i + 3, "tv")} for i, s in enumerate(SERVICES)]
+    return data
+
+
+def phone(m, p, q):
+    """What only the iPhone app asks for, or draws more of (profile "phone")."""
+    parts = p.strip("/").split("/")
+    if m == "GET" and p == "/api/watch/home":
+        return phone_home()
+    if m == "GET" and p == "/api/profiles":
+        people = [("Sam", "teal"), ("Ana", "purple/fox"), ("Kids", "orange/panda")]
+        return {"profiles": [{"id": i + 1, "name": n, "avatar": a, "hasPin": i == 1, "main": i == 0, "theme": {"accent": "#e4e4e7"}}
+                             for i, (n, a) in enumerate(people)],
+                "active": 1, "liveTV": True, "max": 6,
+                "avatars": ["grey", "teal", "red", "blue", "purple", "orange", "green", "pink", "yellow"],
+                "icons": ["fox", "cat", "dog", "panda", "koala", "lion", "frog", "unicorn", "rocket", "star"]}
+    if p == "/api/watch/this-week":
+        day = datetime.now().date()
+        return [card(3 * i, "tv") | {"season": 2, "episode": 5 + i, "episodeTitle": "Low Tide", "airDate": str(day + timedelta(days=i))} for i in range(5)]
+    if p == "/api/watch/browse":
+        films = ["Star Wars", "Harbor Saga", "The Orbit Films", "Lantern Tales"]
+        return browse() | {"services": SERVICES, "franchises": [{"id": 10 + i, "name": n, "poster": f"{BASE}/art/poster/{i}.png"} for i, n in enumerate(films)]}
+    if p.startswith("/api/watch/browse/collection/"):
+        return {"items": cards(24, 1)}
+    if p == "/api/watch/top":
+        kind = q.get("kind", ["all"])[0]
+        return {"title": "Top 10 today", "items": cards(10, 1, None if kind == "all" else kind), "services": SERVICES,
+                "genres": ["Action", "Comedy", "Drama"], "countries": {"US": "United States", "GB": "United Kingdom"}}
+    if p == "/api/watch/collections" and m == "GET":
+        return [{"id": 1, "name": "Rainy Sundays", "onHome": True, "pinned": False, "count": 9, "items": cards(9, 2)}]
+    if p.startswith("/api/watch/person/") and p.endswith("/in-cue"):
+        return {"keys": ["movie-102", "tv-103"]}
+    if p.startswith("/api/watch/person/"):
+        roles = [c | {"episodeTitle": "Captain Rhee"} for c in cards(12, 2)]
+        return person(int(parts[3])) | {"photo": f"{BASE}/art/poster/4.png", "roles": roles}
+    if p == "/api/watch/year":
+        top = [{"kind": "tv", "tmdbId": 100 + 3 * i, "title": card(3 * i)["title"], "hours": 31.5 - 5 * i, "episodes": 40 - 6 * i,
+                "backdropUrl": card(3 * i)["backdropUrl"]} for i in range(5)]
+        return {"year": 2026, "hours": 212.4, "titles": 64, "shows": 21, "movies": 43, "episodes": 180, "days": 141, "top": top,
+                "topMovie": {"kind": "movie", "tmdbId": 101, "title": "Paper Moons", "hours": 4.1, "backdropUrl": card(1)["backdropUrl"]},
+                "busiestDay": "2026-02-14", "busiestDayHours": 7.5, "busiestMonth": "February", "first": "Night Harbor"}
+    if p == "/api/reports" and m == "GET":
+        base = {"who": "Ana", "avatar": "purple/fox", "kind": "tv", "tmdbId": 103, "season": 2, "episode": 4, "title": "Glass Rivers",
+                "createdAt": iso(-20), "updatedAt": iso(-20)}
+        return {"owner": True, "open": 1, "reports": [
+            base | {"id": 1, "problem": "sound", "status": "open", "note": "Voices are out of step", "release": "Glass.Rivers.S02E04.1080p"},
+            base | {"id": 2, "problem": "subtitles", "status": "fixed", "reply": "Found better ones."}]}
+    if p == "/api/live/channels":
+        extra = {"countries": [{"code": "US", "name": "United States"}], "homeCountry": "US",
+                 "topics": [{"key": k, "name": k.title()} for k in ("news", "sports", "kids", "movies")], "languages": [{"name": "English"}], "lists": []}
+        data = channels()
+        for c in data["channels"]:
+            c |= {"country": "US", "language": "English", "topic": c["category"], "rank": c["num"]}
+        return data | extra
+    if p in ("/api/live/reminders", "/api/live/follows"):
+        return []
+    if p == "/api/live/search":
+        return {"hits": [{"channel": channel(5), "show": channel(5)["now"], "onNow": True}]}
+    if p.startswith("/api/live/sports/teams"):
+        return {"mine": [], "leagues": [{"key": "nfl", "name": "NFL"}, {"key": "nba", "name": "NBA"}],
+                "teams": [team("Kansas City Chiefs", "Chiefs", "KC", "", "e31837"), team("Buffalo Bills", "Bills", "BUF", "", "00338d")]}
+    if p == "/api/me/prefs":
+        return {"autoplayNext": "1"}
+    if p == "/api/profile/streaming":
+        return {"quality": "4k", "size": "smart", "remux": "avoid", "hdr": "prefer", "dolbyVision": "allow", "efficient": True, "lightSound": True, "services": ["netflix"]}
+    return None
+
+
 ART = {}
 
 
@@ -266,6 +349,12 @@ class Handler(BaseHTTPRequestHandler):
         p, q = u.path, parse_qs(u.query)
         m = self.command
         parts = p.strip("/").split("/")
+        if self.headers.get("X-Cue-Profile") == "phone":
+            found = phone(m, p, q)
+            if found is not None:
+                return self.send(200, found)
+        if p == "/api/version":
+            return self.send(200, {"version": "0.1.500"})
         if p == "/fixture/hold-browse" and m in ("PUT", "DELETE"):
             # The simulator can be slower than a fixed delay. Only the
             # slow-menu fixture waits, and only until the test releases it.

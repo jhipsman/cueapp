@@ -46,7 +46,7 @@ jobs:
       - name: Create a disposable iPhone simulator
         run: |
           runtime=$(xcrun simctl list runtimes iOS -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"]]; print(r[-1]["identifier"])')
-          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; d=[x for x in json.load(sys.stdin)["devicetypes"] if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]; print(d[-1]["identifier"])')
+          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; n={x["name"]: x["identifier"] for x in json.load(sys.stdin)["devicetypes"]}; print(next(n[k] for k in ("iPhone 15 Pro", "iPhone 16", "iPhone 15") if k in n))')
           echo "runtime $runtime, device $device"
           udid=$(xcrun simctl create shots "$device" "$runtime")
           echo "CUE_SIMULATOR=$udid" >> "$GITHUB_ENV"
@@ -76,11 +76,17 @@ jobs:
           xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$udid" "$app"
           mkdir -p shots
-          for shot in home movies title show search genre browse live guide settings ask player; do
+          # The first launch on a new simulator is slow: one that isn't kept.
+          xcrun simctl launch "$udid" me.cuetv.phone.dev -server http://127.0.0.1:8899 -profileToken phone -profileId 1 > /dev/null
+          sleep 25
+          # Home, Movies and a film are taken last, once the simulator has settled.
+          for shot in shows show person search results genre browse service top soon list ask \
+            live onnow sports settings section colours quality manage reports year more profilemenu \
+            player captions episode channel home movies title; do
             xcrun simctl terminate "$udid" me.cuetv.phone.dev 2>/dev/null || true
             xcrun simctl launch "$udid" me.cuetv.phone.dev -server http://127.0.0.1:8899 \
-              -profileToken shots -profileId 1 -profileName Sam -accent "#2DD4BF" -shot "$shot" > /dev/null
-            sleep 8
+              -profileToken phone -profileId 1 -profileName Sam -accent "#e4e4e7" -shot "$shot" > /dev/null
+            case "$shot" in player|captions|episode|channel) sleep 11 ;; *) sleep 6 ;; esac
             xcrun simctl io "$udid" screenshot "shots/$shot.png" > /dev/null
           done
           # Signed out: the sign-in screen.

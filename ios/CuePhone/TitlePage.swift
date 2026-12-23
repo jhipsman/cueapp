@@ -1,306 +1,224 @@
 import SwiftUI
 
-// A title's page: the picture big, Play or Resume, My List and thumbs,
-// a show's seasons and episodes, its film series, the cast and More Like
-// This. Opening it asks Cue to find the version Play will use, so Play
-// starts at once (Cue.lookAhead, as on Apple TV).
+// A title's page, as in the web app on a phone: the picture behind the
+// header, scores and facts, Play and the round buttons, a show's episodes,
+// the cast, its film series and more like it. Opening it asks Cue to find
+// the version Play will use, so Play starts at once (Cue.lookAhead).
 
 @MainActor
 struct TitlePage: View {
     @EnvironmentObject var cue: Cue
-    let route: TitleRoute
+    let kind: String
+    let id: Int
     @State private var title: WatchTitle?
     @State private var problem = ""
     @State private var inList = false
     @State private var thumb = ""
     @State private var reminding = false
-    @State private var season: Int?
-    @State private var episodes: [WatchEpisode] = []
-    @State private var loadingEpisodes = false
+    @State private var offRow = false
+    @State private var collecting = false
     @State private var expanded = false
-
     @State private var tint: Color?
 
     var body: some View {
-        ScrollView {
+        CuePage(picture: title?.backdropUrl, tint: tint, bleed: problem.isEmpty, back: "Back") {
             if let t = title {
-                content(t)
+                hero(t)
+                below(t)
             } else if !problem.isEmpty {
                 LoadProblem(message: problem) { Task { await load() } }
-                    .padding(.top, 160)
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 260)
+                Skeleton(radius: 0).frame(height: 400)
             }
         }
-        .scrollIndicators(.hidden)
-        .background(AmbientBackdrop(tint: tint))
-        .cuePage("")
+        .sheet(isPresented: $collecting) {
+            CollectionSheet(kind: kind, id: id, name: title?.title ?? "")
+                .environmentObject(cue)
+        }
         .task { if title == nil { await load() } }
         .task {
-            let c = await cue.colour(route.kind, route.id)
-            if !Task.isCancelled { tint = c }
+            let c = await cue.colour(kind, id)
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.8)) { tint = c } }
         }
-        .onChange(of: cue.playbackChanges) { _, _ in
-            Task { await reloadProgress() }
-        }
+        .onChange(of: cue.playbackChanges) { _, _ in Task { await reload() } }
     }
 
-    @ViewBuilder
-    private func content(_ t: WatchTitle) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            header(t)
-            VStack(alignment: .leading, spacing: 14) {
-                actions(t)
-                if let note = t.theaterNote, !note.isEmpty {
-                    Label(note, systemImage: "ticket").font(CueType.body(13)).foregroundStyle(Color.cueDim)
-                }
-                if let tagline = t.tagline, !tagline.isEmpty {
-                    Text(tagline).font(CueType.body(15, 500).italic()).foregroundStyle(Color.cueText.opacity(0.85))
-                }
-                if let overview = t.overview, !overview.isEmpty {
-                    Text(overview)
-                        .font(CueType.body(15))
-                        .foregroundStyle(Color.cueText.opacity(0.85))
-                        .lineLimit(expanded ? nil : 4)
-                        .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
-                }
-                if let d = t.directors, !d.isEmpty {
-                    Text("Directed by \(d.joined(separator: ", "))")
-                        .font(CueType.body(13))
-                        .foregroundStyle(Color.cueDim)
-                }
-            }
-            .padding(.horizontal, 16)
+    // ---- The top ----
 
-            if let next = t.nextEpisode, let coming = next.coming {
-                Label("Next episode \(coming.lowercased())", systemImage: "calendar")
-                    .font(CueType.body(15, 500))
-                    .padding(.horizontal, 16)
+    private func hero(_ t: WatchTitle) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TitleMark(title: t.title, logo: t.logoUrl)
+            facts(t)
+            if let o = t.overview, !o.isEmpty {
+                Text(o)
+                    .font(CueType.body(15.2))
+                    .lineSpacing(3)
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .lineLimit(expanded ? nil : 3)
+                    .padding(.top, 12)
+                    .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
             }
-            if t.kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
-                episodesSection(t, seasons: seasons)
+            if let d = t.directors, !d.isEmpty {
+                (Text(t.kind == "tv" ? "Created by " : "Directed by ").foregroundColor(Color.cueDim) + Text(d.prefix(2).joined(separator: ", ")))
+                    .font(CueType.body(13.12))
+                    .padding(.top, 10)
             }
-            if let series = t.collection, !series.parts.isEmpty {
-                Shelf(row: WatchRow(key: "series", title: series.label.map { "\(series.name) · \($0)" } ?? series.name, items: series.parts))
+            if let s = t.collection, let label = s.label, !label.isEmpty {
+                IconLabel("\(s.name) · \(label)", "film")
+                    .font(CueType.body(14))
+                    .foregroundStyle(Color(rgb: 0xD6D7DA))
+                    .padding(.top, 10)
             }
-            if let people = t.people, !people.isEmpty {
-                castRow(people)
+            if t.kind == "tv", let next = t.nextEpisode {
+                NextUp(show: t.tmdbId, next: next).padding(.top, 12)
             }
-            if let more = t.more, !more.isEmpty {
-                Shelf(row: WatchRow(key: "more", title: "More Like This", items: more))
-            }
-        }
-        .tabBarRoom()
-    }
-
-    // The picture whole at the top (never cut off under the clock), then
-    // the name big in Sora and the facts, as on Cue's phone website.
-    private func header(_ t: WatchTitle) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ZStack {
-                Color.cuePanel
-                Art(source: t.backdropUrl ?? t.posterUrl, edge: 800, card: false)
-            }
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-            .shadow(color: .black.opacity(0.45), radius: 22, y: 10)
-            VStack(alignment: .leading, spacing: 8) {
-                if let logo = t.logoUrl, !logo.isEmpty {
-                    Art(source: logo, edge: 300, card: false, fit: true)
-                        .frame(maxWidth: 240, maxHeight: 80, alignment: .leading)
-                        .accessibilityLabel(t.title)
-                } else {
-                    Text(t.title)
-                        .font(CueType.display(32, 700))
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.7)
+            if let note = t.theaterNote, !note.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    CueIcon("film", size: 16).padding(.top, 2)
+                    Text("\(note). What’s found now is usually a camera recording.")
                 }
-                Text(facts(t))
-                    .font(CueType.body(13, 500))
-                    .foregroundStyle(Color.cueDim)
-                if let r = t.ratings { RatingsLine(ratings: r) }
+                .font(CueType.body(14, 600))
+                .foregroundStyle(Color(rgb: 0xF5C518))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color(rgb: 0xF5C518).opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 12)
             }
+            actions(t).padding(.top, 16)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
-    }
-
-    private func facts(_ t: WatchTitle) -> String {
-        var parts: [String] = []
-        if let y = t.year { parts.append(String(y)) }
-        if let c = t.certification, !c.isEmpty { parts.append(c) }
-        if let r = t.runtime, r > 0 { parts.append(r >= 60 ? "\(r / 60)h \(r % 60)m" : "\(r)m") }
-        if t.kind == "tv", let n = t.seasons?.filter({ $0.number > 0 }).count, n > 0 {
-            parts.append(n == 1 ? "1 Season" : "\(n) Seasons")
+        .padding(.top, ScreenSize.insets.top + 108)
+        .padding(.bottom, 54)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .top) {
+            HeroPicture(source: t.backdropUrl ?? t.posterUrl, from: 0.55, to: 1, sideFade: true)
+                .frame(height: (t.kind == "tv" ? 401 : 431) + ScreenSize.insets.top - 12)
         }
-        if let g = t.genres, !g.isEmpty { parts.append(g.prefix(2).joined(separator: ", ")) }
-        if let r = t.rating, r > 0 { parts.append(String(format: "★ %.1f", r)) }
-        return parts.joined(separator: " · ")
     }
 
-    @ViewBuilder
+    private func facts(_ t: WatchTitle) -> some View {
+        Flow(spacing: 12, lineSpacing: 6) {
+            if let v = t.ratings?.imdb, !v.isEmpty { score("IMDb", v, Color(rgb: 0xF5C518), .black) }
+            if let v = t.ratings?.rottenTomatoes, !v.isEmpty { score("RT", v, Color(rgb: 0xFA320A), .white) }
+            if t.ratings?.imdb?.isEmpty != false, let r = t.rating, r > 0 {
+                score("TMDB", String(format: "%.1f", r), Color(rgb: 0x0D9FBF), .white)
+            }
+            if let y = t.year { Text(String(y)) }
+            if let c = t.certification, !c.isEmpty {
+                Text(c)
+                    .font(CueType.body(12.8))
+                    .padding(.horizontal, 6)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.5)))
+            }
+            if t.kind == "movie", let r = t.runtime, r > 0 { Text(CueDates.length(r)) }
+            if t.kind == "tv", let n = t.seasons?.count, n > 0 { Text("\(n) season\(n == 1 ? "" : "s")") }
+        }
+        .font(CueType.body(13.6))
+        .foregroundStyle(Color(rgb: 0xD6D7DA))
+        .padding(.top, 8)
+    }
+
+    private func score(_ name: String, _ value: String, _ fill: Color, _ ink: Color) -> some View {
+        HStack(spacing: 5) {
+            ScoreBadge(name: name, fill: fill, ink: ink)
+            Text(value).font(CueType.body(13.6, 700))
+        }
+    }
+
+    // Only a show with an episode to carry on from names it.
+    private func started(_ t: WatchTitle) -> Bool {
+        guard t.kind == "tv", let s = t.resumeSeason, let e = t.resumeEpisode else { return false }
+        return s != t.seasons?.first?.number || e != 1 || resuming(t)
+    }
+
+    private func resuming(_ t: WatchTitle) -> Bool { (t.resumePosition ?? 0) > 30 }
+
     private func actions(_ t: WatchTitle) -> some View {
-        if let notOut = t.notOut, !notOut.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(notOut, systemImage: "calendar").font(CueType.body(15, 500))
-                Button {
-                    let on = !reminding
-                    reminding = on
-                    Task {
-                        if !(await cue.setRemind(t.kind, t.tmdbId, on, session: cue.sessionID)) { reminding = !on }
-                    }
-                } label: {
-                    Label(reminding ? "Reminder Set" : "Remind Me", systemImage: reminding ? "bell.fill" : "bell")
-                        .frame(maxWidth: .infinity)
+        let notOut = t.notOut ?? ""
+        return Flow(spacing: 10, lineSpacing: 10) {
+            if !notOut.isEmpty {
+                Button { remind(t) } label: { IconLabel(reminding ? "Reminding you" : "Remind me", reminding ? "check" : "clock", size: 20) }
+                    .buttonStyle(PhonePill(primary: true))
+                IconLabel(notOut, "calendar")
+                    .font(CueType.body(14.4))
+                    .foregroundStyle(Color(rgb: 0xD6D7DA))
+                    .frame(minHeight: 46)
+            } else {
+                Button { play(t) } label: {
+                    IconLabel(resuming(t) ? "Resume" : started(t) ? "Play S\(t.resumeSeason ?? 1):E\(t.resumeEpisode ?? 1)" : "Play", "play", size: 22)
                 }
-                .buttonStyle(PhonePill(primary: !reminding))
-            }
-        } else {
-            Button { play(t) } label: {
-                Label(playLabel(t), systemImage: "play.fill").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(PhonePill(primary: true))
-        }
-        HStack(spacing: 22) {
-            labelled(RoundIcon(symbol: inList ? "checkmark" : "plus", on: inList, label: "My List") { toggleList(t) }, "My List")
-            labelled(RoundIcon(symbol: thumb == "up" ? "hand.thumbsup.fill" : "hand.thumbsup", on: thumb == "up", label: "I like this") {
-                setThumb(t, thumb == "up" ? "" : "up")
-            }, "Like")
-            labelled(RoundIcon(symbol: thumb == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown", on: thumb == "down", label: "Not for me") {
-                setThumb(t, thumb == "down" ? "" : "down")
-            }, "Not for me")
-            ShareLink(item: "\(t.title)\(t.year.map { " (\($0))" } ?? "")") {
-                VStack(spacing: 6) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 48, height: 48)
-                        .background(Circle().fill(Color.white.opacity(0.12)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 1.5))
-                    Text("Share").font(CueType.body(11, 500)).foregroundStyle(Color.cueDim)
+                .buttonStyle(PhonePill(primary: true))
+                if let c = t.collection?.continue, c.tmdbId != t.tmdbId, let words = t.collection?.continueLabel {
+                    Button { cue.play(c) } label: { IconLabel(words, "play", size: 18) }
+                        .buttonStyle(PhonePill())
                 }
             }
-            .foregroundStyle(Color.cueText)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func labelled(_ icon: RoundIcon, _ text: String) -> some View {
-        VStack(spacing: 6) {
-            icon
-            Text(text).font(CueType.body(11, 500)).foregroundStyle(Color.cueDim)
-        }
-    }
-
-    private func playLabel(_ t: WatchTitle) -> String {
-        if t.kind == "tv", let s = t.resumeSeason, let e = t.resumeEpisode { return "Resume S\(s):E\(e)" }
-        if (t.resumePosition ?? 0) > 0 { return "Resume" }
-        return "Play"
-    }
-
-    private func play(_ t: WatchTitle) {
-        if t.kind == "tv" {
-            let s = t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? 1
-            let e = t.resumeEpisode ?? 1
-            cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: s, episode: e, title: t.title, subtitle: "S\(s):E\(e)", start: -1)
-        } else {
-            cue.playing = PlayRequest(kind: "movie", tmdbId: t.tmdbId, season: 0, episode: 0, title: t.title, subtitle: "", start: -1)
+            RoundIcon(icon: inList ? "check" : "plus", on: inList, line: 2.5, label: inList ? "In My List" : "Add to My List") { toggleList(t) }
+            RoundIcon(icon: "layers", size: 19, label: "Add to a collection") { collecting = true }
+            if t.theaterNote?.isEmpty == false {
+                RoundIcon(icon: reminding ? "check" : "clock", on: reminding, size: 18, label: "Remind me when it streams") { remind(t) }
+            }
+            RoundIcon(icon: "thumbs-up", on: thumb == "up", label: "I like this") { setThumb(t, "up") }
+            RoundIcon(icon: "thumbs-down", on: thumb == "down", label: "Not for me") { setThumb(t, "down") }
+            if resuming(t) || started(t) {
+                RoundIcon(icon: offRow ? "check" : "x", on: offRow, size: 18, label: "Remove from Continue Watching") { hide(t) }
+                    .disabled(offRow)
+            }
         }
     }
 
-    // ---- Seasons and episodes ----
+    // ---- Under it ----
 
     @ViewBuilder
-    private func episodesSection(_ t: WatchTitle, seasons: [SeasonInfo]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Menu {
-                ForEach(seasons, id: \.number) { s in
-                    Button(s.name.isEmpty ? "Season \(s.number)" : s.name) { choose(season: s.number) }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(seasonName(seasons)).font(CueType.display(19, 650))
-                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
-                }
-                .foregroundStyle(Color.cueText)
-            }
-            .padding(.horizontal, 16)
-            if loadingEpisodes && episodes.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding(20)
-            }
-            LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(episodes) { ep in
-                    EpisodeRow(episode: ep, show: t, onPlay: { playEpisode(t, ep) }, onMark: { mark(t, ep) })
-                }
-            }
-            .padding(.horizontal, 16)
+    private func below(_ t: WatchTitle) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let g = t.genres, !g.isEmpty { fact("Genres: ", g.joined(separator: ", ")) }
+            if let n = t.networks, !n.isEmpty { fact("On: ", n.joined(separator: ", ")) }
         }
-    }
-
-    private func seasonName(_ seasons: [SeasonInfo]) -> String {
-        guard let n = season, let s = seasons.first(where: { $0.number == n }) else { return "Episodes" }
-        return s.name.isEmpty ? "Season \(n)" : s.name
-    }
-
-    private func choose(season n: Int) {
-        guard let t = title else { return }
-        season = n
-        Task { await loadEpisodes(t.tmdbId, n) }
-    }
-
-    private func loadEpisodes(_ id: Int, _ n: Int) async {
-        loadingEpisodes = true
-        defer { loadingEpisodes = false }
-        if let list = try? await cue.season(id, n), season == n {
-            episodes = list
-        }
-    }
-
-    private func playEpisode(_ t: WatchTitle, _ ep: WatchEpisode) {
-        guard ep.aired != false else { return }
-        let resume = (ep.finished == true) ? 0.0 : -1.0
-        cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: ep.season, episode: ep.episode,
-                                  title: t.title, subtitle: "S\(ep.season):E\(ep.episode) · \(ep.title)", start: resume)
-    }
-
-    private func mark(_ t: WatchTitle, _ ep: WatchEpisode) {
-        let on = ep.finished != true
-        Task {
-            do {
-                try await cue.setEpisodeWatched(t.tmdbId, season: ep.season, episode: ep.episode, runtime: ep.runtime, on)
-                if let i = episodes.firstIndex(where: { $0.id == ep.id }) {
-                    episodes[i].finished = on
-                    episodes[i].progress = on ? 1 : nil
-                }
-            } catch {
-                cue.say("Couldn’t update that episode. Try again.")
+        .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: 0) {
+            if let people = t.people, !people.isEmpty { cast(people).padding(.top, 10) }
+            if t.kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
+                EpisodeList(show: t, seasons: seasons).padding(.top, 30)
+            }
+            if let s = t.collection, !s.parts.isEmpty {
+                Shelf(row: WatchRow(key: "series", title: s.name, items: s.parts)).padding(.top, 30)
+            }
+            if let more = t.more, !more.isEmpty {
+                SectionTitle(text: "More like this").padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 14)
+                PosterGrid(cards: Array(more.prefix(18)))
             }
         }
     }
 
-    private func castRow(_ people: [Person]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: "Cast")
+    private func fact(_ name: String, _ value: String) -> some View {
+        (Text(name).foregroundColor(Color.cueDim) + Text(value).foregroundColor(Color(rgb: 0xD6D7DA)))
+            .font(CueType.body(16))
+    }
+
+    private func cast(_ people: [Person]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "Cast").padding(.horizontal, 16)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(people) { p in
-                        NavigationLink(value: CastRoute(id: p.id, name: p.name)) {
-                            VStack(spacing: 6) {
+                        NavigationLink(value: PhoneRoute.person(id: p.id, name: p.name)) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 ZStack {
-                                    Circle().fill(Color.cuePanel)
-                                    Text(String(p.name.prefix(1))).font(CueType.display(24, 700)).foregroundStyle(Color.cueDim)
-                                    Art(source: p.photo, edge: 80)
+                                    Color.white.opacity(0.07)
+                                    Text(String(p.name.prefix(1))).font(CueType.body(32, 800)).foregroundStyle(Color.white.opacity(0.4))
+                                    Art(source: p.photo, edge: 120)
                                 }
-                                .frame(width: 76, height: 76)
-                                .clipShape(Circle())
-                                Text(p.name).font(CueType.body(12, 600)).lineLimit(2)
+                                .frame(width: 96, height: 115)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .padding(.bottom, 6)
+                                Text(p.name).font(CueType.body(14.08, 700)).foregroundStyle(Color.cueText).lineLimit(2)
                                 if let c = p.character, !c.isEmpty {
-                                    Text(c).font(CueType.body(11)).foregroundStyle(Color.cueDim).lineLimit(1)
+                                    Text(c).font(CueType.body(12.48)).foregroundStyle(Color.white.opacity(0.55)).lineLimit(2)
                                 }
                             }
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(Color.cueText)
-                            .frame(width: 84)
+                            .multilineTextAlignment(.leading)
+                            .frame(width: 96, alignment: .leading)
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -311,25 +229,28 @@ struct TitlePage: View {
         }
     }
 
-    // ---- Loading and changes ----
+    // ---- Doing things ----
+
+    private func play(_ t: WatchTitle) {
+        if t.kind == "tv" {
+            let s = t.resumeSeason ?? t.seasons?.first { $0.number > 0 }?.number ?? 1
+            let e = t.resumeEpisode ?? 1
+            cue.playing = PlayRequest(kind: "tv", tmdbId: t.tmdbId, season: s, episode: e, title: t.title, subtitle: "S\(s):E\(e)", start: -1)
+        } else {
+            cue.playing = PlayRequest(kind: "movie", tmdbId: t.tmdbId, season: 0, episode: 0, title: t.title, subtitle: "", start: -1)
+        }
+    }
 
     private func load() async {
         problem = ""
         do {
-            let t = try await cue.title(route.kind, route.id)
-            title = t
-            inList = t.inList == true
-            thumb = t.thumb ?? ""
-            reminding = t.reminding == true
-            if t.notOut == nil || t.notOut?.isEmpty == true {
-                let s = t.kind == "tv" ? (t.resumeSeason ?? t.seasons?.first(where: { $0.number > 0 })?.number ?? 1) : 0
-                let e = t.kind == "tv" ? (t.resumeEpisode ?? 1) : 0
-                cue.lookAhead(kind: t.kind, tmdbId: t.tmdbId, season: s, episode: e)
-            }
-            if t.kind == "tv", let seasons = t.seasons, !seasons.isEmpty {
-                let n = t.resumeSeason ?? seasons.first(where: { $0.number > 0 })?.number ?? seasons[0].number
-                season = n
-                await loadEpisodes(t.tmdbId, n)
+            let t = try await cue.title(kind, id)
+            show(t)
+            if t.notOut?.isEmpty != false {
+                let tv = t.kind == "tv"
+                cue.lookAhead(kind: t.kind, tmdbId: t.tmdbId,
+                              season: tv ? (t.resumeSeason ?? t.seasons?.first { $0.number > 0 }?.number ?? 1) : 0,
+                              episode: tv ? (t.resumeEpisode ?? 1) : 0)
             }
         } catch is CancellationError {
         } catch {
@@ -338,237 +259,569 @@ struct TitlePage: View {
     }
 
     // After playing: the Resume button and the episodes' progress.
-    private func reloadProgress() async {
-        guard title != nil, let t = try? await cue.title(route.kind, route.id) else { return }
+    private func reload() async {
+        guard title != nil, let t = try? await cue.title(kind, id) else { return }
+        show(t)
+    }
+
+    private func show(_ t: WatchTitle) {
         title = t
-        if let n = season { await loadEpisodes(t.tmdbId, n) }
+        inList = t.inList == true
+        thumb = t.thumb ?? ""
+        reminding = t.reminding == true
     }
 
     private func toggleList(_ t: WatchTitle) {
         let on = !inList
         inList = on
         Task {
-            do {
-                try await cue.setInList(t.kind, t.tmdbId, on)
-                cue.say(on ? "Added to My List." : "Removed from My List.")
-            } catch {
+            do { try await cue.setInList(t.kind, t.tmdbId, on) } catch {
                 inList = !on
                 cue.say("Couldn’t update My List. Try again.")
             }
         }
     }
 
+    private func remind(_ t: WatchTitle) {
+        let on = !reminding
+        reminding = on
+        Task { if !(await cue.setRemind(t.kind, t.tmdbId, on, session: cue.sessionID)) { reminding = !on } }
+    }
+
     private func setThumb(_ t: WatchTitle, _ value: String) {
         let before = thumb
-        thumb = value
+        thumb = thumb == value ? "" : value
+        let now = thumb
         Task {
-            do { try await cue.setThumb(t.kind, t.tmdbId, value) } catch { thumb = before }
+            do { try await cue.setThumb(t.kind, t.tmdbId, now) } catch {
+                thumb = before
+                cue.say("Couldn’t save that. Try again.")
+            }
+        }
+    }
+
+    private func hide(_ t: WatchTitle) {
+        offRow = true
+        Task {
+            do { try await cue.hideFromContinue(t.kind, t.tmdbId) } catch { offRow = false }
         }
     }
 }
 
-// An episode: its picture with progress, its name and what happens in it.
-// Tap to play; Watched and Notify Me sit on the right.
+// A line of things that wraps when it's full.
+struct Flow: Layout {
+    var spacing: CGFloat = 10
+    var lineSpacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let lines = arrange(proposal.width ?? .infinity, subviews)
+        return CGSize(width: proposal.width ?? lines.map(\.width).max() ?? 0,
+                      height: lines.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(0, lines.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        var y = bounds.minY
+        for line in arrange(bounds.width, subviews) {
+            var x = bounds.minX
+            for i in line.items {
+                let size = fit(subviews[i], bounds.width)
+                subviews[i].place(at: CGPoint(x: x, y: y + (line.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += line.height + lineSpacing
+        }
+    }
+
+    private struct Line { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    // Something wider than the line gets the line's width, not more.
+    private func fit(_ view: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let size = view.sizeThatFits(.unspecified)
+        return size.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : size
+    }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [Line] {
+        var lines: [Line] = [Line()]
+        for i in subviews.indices {
+            let size = fit(subviews[i], width)
+            let last = lines[lines.count - 1]
+            if !last.items.isEmpty, last.width + spacing + size.width > width + 0.5 { lines.append(Line()) }
+            let n = lines.count - 1
+            lines[n].width += (lines[n].items.isEmpty ? 0 : spacing) + size.width
+            lines[n].height = max(lines[n].height, size.height)
+            lines[n].items.append(i)
+        }
+        return lines
+    }
+}
+
+// A show's next episode not out yet: when it's coming, and Notify me.
 @MainActor
-private struct EpisodeRow: View {
+private struct NextUp: View {
     @EnvironmentObject var cue: Cue
-    let episode: WatchEpisode
-    let show: WatchTitle
-    let onPlay: () -> Void
-    let onMark: () -> Void
-    @State private var notify: Bool?
+    let show: Int
+    let next: WatchEpisode
+    @State private var chosen: Bool?
 
     var body: some View {
-        let aired = episode.aired != false
-        VStack(alignment: .leading, spacing: 8) {
+        let on = chosen ?? (next.notify == true)
+        Flow(spacing: 10, lineSpacing: 6) {
+            HStack(spacing: 8) {
+                CueIcon("calendar", size: 16)
+                (Text("S\(next.season):E\(next.episode)").font(CueType.body(14.4, 700)) + Text(name) + Text(" · \(next.coming ?? "Coming soon")"))
+                    .lineLimit(2)
+            }
+            Button {
+                chosen = !on
+                Task {
+                    if !(await cue.setEpisodeNotify(show, next.season, next.episode, !on, session: cue.sessionID)) { chosen = on }
+                }
+            } label: { IconLabel(on ? "We’ll tell you" : "Notify me", on ? "check" : "bell", size: 15) }
+                .buttonStyle(PhonePill(primary: on, compact: true))
+        }
+        .font(CueType.body(14.4))
+        .foregroundStyle(Color(rgb: 0xD6D7DA))
+    }
+
+    private var name: String {
+        next.title.isEmpty || next.title.range(of: #"^Episode \d+$"#, options: .regularExpression) != nil ? "" : " · \(next.title)"
+    }
+}
+
+// ---- Seasons and episodes ----
+
+@MainActor
+private struct EpisodeList: View {
+    @EnvironmentObject var cue: Cue
+    let show: WatchTitle
+    let seasons: [SeasonInfo]
+    @State private var season: Int?
+    @State private var episodes: [WatchEpisode]?
+
+    var body: some View {
+        let chosen = season ?? show.resumeSeason ?? seasons.first?.number ?? 1
+        let aired = (episodes ?? []).filter { $0.aired != false }
+        let all = !aired.isEmpty && aired.allSatisfy { $0.finished == true }
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Button(action: onPlay) {
+                SectionTitle(text: "Episodes", size: 20.8)
+                if seasons.count == 1 { DimText(seasons[0].name) }
+            }
+            .padding(.horizontal, 16)
+            if seasons.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(seasons, id: \.number) { s in
+                            let on = s.number == chosen
+                            Button { season = s.number } label: {
+                                Text(s.name.isEmpty ? "Season \(s.number)" : s.name)
+                                    .font(CueType.body(14.4))
+                                    .foregroundStyle(on ? Color(rgb: 0x0B0B0C) : Color.cueText)
+                                    .padding(.horizontal, 16)
+                                    .frame(height: 40)
+                                    .background(Capsule().fill(on ? Color(rgb: 0xF4F4F5) : .clear))
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(on ? 0 : 0.2)))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressStyle())
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+            }
+            if !aired.isEmpty {
+                Button { mark(aired, !all) } label: { IconLabel(all ? "Mark season unwatched" : "Mark season watched", "check", size: 15) }
+                    .buttonStyle(PhonePill(compact: true))
+                    .padding(.horizontal, 16)
+            }
+            if let episodes {
+                if episodes.isEmpty {
+                    DimText("TMDB has no episodes for this season yet.").padding(.horizontal, 16)
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(episodes) { row($0) }
+                }
+            } else {
+                Skeleton().frame(height: 300).padding(.horizontal, 16)
+            }
+        }
+        .task(id: chosen) {
+            if episodes?.first?.season != chosen { episodes = nil }
+            await load(chosen)
+        }
+        .onChange(of: cue.playbackChanges) { _, _ in Task { await load(chosen) } }
+    }
+
+    private func load(_ n: Int) async {
+        do {
+            let list = try await cue.season(show.tmdbId, n)
+            if !Task.isCancelled { episodes = list }
+        } catch is CancellationError {
+        } catch { if episodes == nil { episodes = [] } }
+    }
+
+    private func row(_ e: WatchEpisode) -> some View {
+        let aired = e.aired != false
+        let done = e.finished == true
+        return HStack(spacing: 12) {
+            Button { play(e) } label: {
+                HStack(spacing: 14) {
                     ZStack(alignment: .bottom) {
                         Color.cuePanel
-                        Art(source: episode.stillUrl, edge: 150)
-                        if aired {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        if let p = episode.progress, p > 0, episode.finished != true {
-                            ProgressLine(fraction: p, accent: .cueWhite).padding(6)
-                        }
-                    }
-                    .frame(width: 136, height: 77)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(PressStyle())
-                .disabled(!aired)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(episode.episode). \(episode.title)")
-                        .font(CueType.body(15, 600))
-                        .lineLimit(2)
-                    HStack(spacing: 6) {
-                        if let r = episode.runtime, r > 0 { Text("\(r)m") }
-                        if let coming = episode.coming, !aired { Text(coming) }
-                        if episode.finished == true { Label("Watched", systemImage: "checkmark.circle.fill").labelStyle(.titleAndIcon) }
-                    }
-                    .font(CueType.body(12))
-                    .foregroundStyle(Color.cueDim)
-                }
-                Spacer(minLength: 0)
-                if aired {
-                    Menu {
-                        Button(action: onPlay) { Label("Play", systemImage: "play.fill") }
-                        Button(action: onMark) {
-                            Label(episode.finished == true ? "Mark Unwatched" : "Mark Watched",
-                                  systemImage: episode.finished == true ? "circle" : "checkmark.circle")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 32, height: 32).foregroundStyle(Color.cueDim)
-                    }
-                } else {
-                    let on = notify ?? episode.notify == true
-                    Button {
-                        notify = !on
-                        Task {
-                            if !(await cue.setEpisodeNotify(show.tmdbId, episode.season, episode.episode, !on, session: cue.sessionID)) {
-                                notify = on
+                        Art(source: e.stillUrl, edge: 130)
+                        if let p = e.progress, p > 0 {
+                            GeometryReader { g in
+                                Color.white.opacity(0.25)
+                                Color.cueAccent.frame(width: g.size.width * (done ? 1 : min(1, p)))
                             }
+                            .frame(height: 4)
                         }
-                    } label: {
-                        Image(systemName: on ? "bell.fill" : "bell").frame(width: 32, height: 32)
                     }
-                    .accessibilityLabel(on ? "Notification on" : "Notify me")
+                    .frame(width: 120, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(e.title).font(CueType.body(16, 700)).foregroundStyle(Color.cueText)
+                            Spacer(minLength: 0)
+                            Text(aired ? CueDates.length(e.runtime) : (e.coming ?? "Coming soon"))
+                                .font(CueType.body(13.6))
+                                .foregroundStyle(Color.cueDim)
+                                .layoutPriority(1)
+                        }
+                        if let o = e.overview, !o.isEmpty {
+                            Text(o).font(CueType.body(13.6)).foregroundStyle(Color(rgb: 0xC9CACE))
+                        }
+                    }
+                    .lineLimit(1)
                 }
+                .contentShape(Rectangle())
             }
-            if let o = episode.overview, !o.isEmpty {
-                Text(o)
-                    .font(CueType.body(13))
-                    .foregroundStyle(Color.cueText.opacity(0.7))
-                    .lineLimit(3)
+            .buttonStyle(PressStyle())
+            .disabled(!aired)
+            .accessibilityLabel("Episode \(e.episode), \(e.title)")
+            if aired {
+                round("check", on: done, label: done ? "Mark episode \(e.episode) not watched" : "Mark episode \(e.episode) watched") { mark([e], !done) }
+            } else {
+                round("bell", on: e.notify == true, label: e.notify == true ? "Stop notifying me" : "Notify me when it’s ready to watch") { notify(e, e.notify != true) }
             }
         }
-        .opacity(aired ? 1 : 0.75)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .opacity(aired ? 1 : 0.6)
+        .overlay(alignment: .bottom) { Color.white.opacity(0.1).frame(height: 1).padding(.horizontal, 16) }
+    }
+
+    private func round(_ icon: String, on: Bool, label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            CueIcon(icon, size: 16)
+                .foregroundStyle(on ? Color.cueOnAccent : Color.white)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(on ? Color.cueAccent : .clear))
+                .overlay(Circle().strokeBorder(Color.white.opacity(on ? 0 : 0.35)))
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+
+    private func play(_ e: WatchEpisode) {
+        cue.playing = PlayRequest(kind: "tv", tmdbId: show.tmdbId, season: e.season, episode: e.episode, title: show.title,
+                                  subtitle: "S\(e.season):E\(e.episode) · \(e.title)", start: e.finished == true ? 0 : -1)
+    }
+
+    // Here at once, then on the server, one after another.
+    private func mark(_ list: [WatchEpisode], _ on: Bool) {
+        let changing = list.filter { ($0.finished == true) != on }
+        for e in changing { set(e, on) }
+        Task {
+            var failed = false
+            for e in changing {
+                do { try await cue.setEpisodeWatched(show.tmdbId, season: e.season, episode: e.episode, runtime: e.runtime, on) }
+                catch { failed = true; set(e, !on) }
+            }
+            if failed { cue.say("Couldn’t update that. Try again.") }
+        }
+    }
+
+    private func set(_ e: WatchEpisode, _ on: Bool) {
+        guard let i = episodes?.firstIndex(where: { $0.id == e.id }) else { return }
+        episodes?[i].finished = on
+        episodes?[i].progress = on ? 1 : 0
+    }
+
+    private func notify(_ e: WatchEpisode, _ on: Bool) {
+        let change = { (v: Bool) in
+            if let i = episodes?.firstIndex(where: { $0.id == e.id }) { episodes?[i].notify = v }
+        }
+        change(on)
+        Task { if !(await cue.setEpisodeNotify(show.tmdbId, e.season, e.episode, on, session: cue.sessionID)) { change(!on) } }
     }
 }
 
-private struct RatingsLine: View {
-    let ratings: Ratings
+// ---- Add to a collection ----
+
+@MainActor
+struct CollectionSheet: View {
+    @EnvironmentObject var cue: Cue
+    @Environment(\.dismiss) private var dismiss
+    let kind: String
+    let id: Int
+    let name: String
+    @State private var list: [OwnCollection]?
+    @State private var inside = Set<Int>()
+    @State private var new = ""
+    @State private var problem = ""
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let v = ratings.imdb, !v.isEmpty { chip("IMDb", v, Color(red: 0.96, green: 0.77, blue: 0.09), dark: true) }
-            if let v = ratings.rottenTomatoes, !v.isEmpty { chip("🍅", v, Color(red: 0.98, green: 0.2, blue: 0.04), dark: false) }
-            if let v = ratings.metacritic, !v.isEmpty { chip("MC", v, Color(red: 0.4, green: 0.8, blue: 0.2), dark: true) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    SectionTitle(text: "Add to a collection")
+                    Spacer()
+                    Button("Done") { dismiss() }.buttonStyle(PhonePill(compact: true))
+                }
+                DimText(name)
+                if let list {
+                    ForEach(list.filter { $0.view == nil }) { c in
+                        let on = inside.contains(c.id)
+                        Button { set(c, !on) } label: {
+                            HStack(spacing: 12) {
+                                CueIcon(on ? "check" : "plus", size: 18)
+                                Text(c.name).font(CueType.body(16, 600))
+                                Spacer()
+                            }
+                            .foregroundStyle(on ? Color.cueInk : Color.cueText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background(on ? Color.white : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                } else if problem.isEmpty {
+                    Spinner(size: 28, line: 3).frame(maxWidth: .infinity)
+                }
+                HStack(spacing: 10) {
+                    TextField("", text: $new, prompt: Text("A new collection").foregroundColor(Color.cueDim))
+                        .font(CueType.body(16))
+                        .submitLabel(.done)
+                        .onSubmit(create)
+                        .padding(.horizontal, 14)
+                        .frame(height: 46)
+                        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.18)))
+                    Button("Create", action: create)
+                        .buttonStyle(PhonePill(primary: true))
+                        .disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if !problem.isEmpty {
+                    Text(problem).font(CueType.body(14.4)).foregroundStyle(Color(rgb: 0xF87171))
+                }
+            }
+            .padding(20)
+        }
+        .font(CueType.body(16))
+        .foregroundStyle(Color.cueText)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color(rgb: 0x18181B))
+        .presentationCornerRadius(28)
+        .preferredColorScheme(.dark)
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            let c: [OwnCollection] = try await cue.get("/api/watch/collections?kind=\(kind)&tmdbId=\(id)")
+            list = c
+            inside = Set(c.filter { $0.has == true }.map(\.id))
+        } catch is CancellationError {
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func set(_ c: OwnCollection, _ on: Bool) {
+        if on { inside.insert(c.id) } else { inside.remove(c.id) }
+        Task {
+            do {
+                let _: Empty? = try await cue.send(on ? "PUT" : "DELETE", "/api/watch/collections/\(c.id)/titles/\(kind)/\(id)", body: nil)
+                cue.homeChanges += 1
+            } catch {
+                if on { inside.remove(c.id) } else { inside.insert(c.id) }
+                problem = error.localizedDescription
+            }
         }
     }
 
-    private func chip(_ name: String, _ value: String, _ colour: Color, dark: Bool) -> some View {
-        HStack(spacing: 5) {
-            Text(name)
-                .font(CueType.body(10.5, 800))
-                .foregroundStyle(dark ? Color.black : Color.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(colour, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            Text(value).font(CueType.body(13, 600)).foregroundStyle(Color.cueText)
+    private func create() {
+        let name = String(new.trimmingCharacters(in: .whitespaces).prefix(40))
+        guard !name.isEmpty else { return }
+        new = ""
+        Task {
+            do {
+                let _: OwnCollection = try await cue.send("POST", "/api/watch/collections", body: ["name": name, "add": ["kind": kind, "tmdbId": id]])
+                await load()
+            } catch { problem = error.localizedDescription; new = name }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
 // ---- People ----
 
-struct CastDetails: Decodable, Sendable {
+struct PersonDetails: Decodable {
+    struct Award: Decodable, Hashable {
+        let name: String
+        let work: String?
+        let year: Int?
+        let won: Bool?
+    }
+    struct Awards: Decodable {
+        let summary: String?
+        let wins: [Award]?
+        let nominations: [Award]?
+    }
     let id: Int
     let name: String
     let photo: String?
     let biography: String?
     let born: String?
+    let died: String?
     let birthplace: String?
     let knownFor: String?
     let credits: [WatchCard]?
+    let roles: [WatchCard]?
+    let awards: Awards?
 }
 
 @MainActor
-struct CastPage: View {
+struct PersonPage: View {
     @EnvironmentObject var cue: Cue
-    let route: CastRoute
-    @State private var page: CastDetails?
+    let id: Int
+    @State private var person: PersonDetails?
+    @State private var inCue: Set<String>?
     @State private var problem = ""
     @State private var expanded = false
+    @State private var allAwards = false
+    @State private var view = "known"
+    @State private var kind = "all"
 
     var body: some View {
-        ScrollView {
-            if let p = page {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 16) {
-                        ZStack {
-                            Color.cuePanel
-                            Art(source: p.photo, edge: 160)
-                        }
-                        .frame(width: 110, height: 150)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(p.name).font(CueType.display(24, 700))
-                            if let k = p.knownFor, !k.isEmpty { Text(k).font(CueType.body(15)).foregroundStyle(Color.cueDim) }
-                            if let b = p.born, !b.isEmpty { Text("Born \(b)").font(CueType.body(13)).foregroundStyle(Color.cueDim) }
-                            if let b = p.birthplace, !b.isEmpty { Text(b).font(CueType.body(13)).foregroundStyle(Color.cueDim) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    if let bio = p.biography, !bio.isEmpty {
-                        Text(bio)
-                            .font(CueType.body(15))
-                            .foregroundStyle(Color.cueText.opacity(0.85))
-                            .lineLimit(expanded ? nil : 5)
-                            .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
-                            .padding(.horizontal, 16)
-                    }
-                    if let credits = p.credits, !credits.isEmpty {
-                        PosterGrid(cards: credits)
-                    }
+        CuePage(back: "Back") {
+            if let p = person {
+                head(p)
+                awards(p)
+                VStack(alignment: .leading, spacing: 10) {
+                    Pills(options: [("known", "Known for"), ("all", "Every role"), ("cue", inCue.map { s in "In Cue · \((p.roles ?? []).filter { s.contains("\($0.kind)-\($0.tmdbId)") }.count)" } ?? "In Cue")], value: $view)
+                    Pills(options: kindPills, value: $kind)
                 }
-                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 22)
+                titles(p)
             } else if !problem.isEmpty {
-                LoadProblem(message: problem) { Task { await load() } }.padding(.top, 120)
+                LoadProblem(message: problem) { Task { await load() } }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 200)
+                Skeleton().frame(height: 220).padding(16)
             }
         }
-        .background(AmbientBackdrop(tint: nil))
-        .cuePage(route.name)
-        .task { if page == nil { await load() } }
+        .task { if person == nil { await load() } }
+    }
+
+    private func head(_ p: PersonDetails) -> some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Color.white.opacity(0.07)
+                Text(String(p.name.prefix(1))).font(CueType.body(48, 800)).foregroundStyle(Color.white.opacity(0.4))
+                Art(source: p.photo?.replacingOccurrences(of: "/w185/", with: "/w300/"), edge: 210)
+            }
+            .frame(width: 140, height: 140 * 1.4)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            PageTitle(text: p.name).multilineTextAlignment(.center)
+            Text(line(p)).font(CueType.body(15)).foregroundStyle(Color.cueDim).multilineTextAlignment(.center)
+            if let a = p.awards?.summary, !a.isEmpty { Text("🏆 \(a)").font(CueType.body(15, 600)) }
+            if let bio = p.biography, !bio.isEmpty {
+                Text(bio)
+                    .font(CueType.body(15.2))
+                    .lineSpacing(3)
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .lineLimit(expanded ? nil : 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onTapGesture { withAnimation(.cueSettle(0.3)) { expanded.toggle() } }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+    }
+
+    private func line(_ p: PersonDetails) -> String {
+        let job = p.knownFor == "Acting" ? "Actor" : p.knownFor
+        let end = CueDates.day(p.died) ?? Date()
+        let age = CueDates.day(p.born).flatMap { Calendar.current.dateComponents([.year], from: $0, to: end).year }
+        let born = CueDates.short(p.born).map { d in "Born \(d)" + (p.died == nil && age != nil ? " (\(age!))" : "") }
+        return [job, born, CueDates.short(p.died).map { "Died \($0)" }, p.birthplace].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func awards(_ p: PersonDetails) -> some View {
+        let all = (p.awards?.wins ?? []) + (p.awards?.nominations ?? [])
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(text: "Awards")
+                ForEach(Array((allAwards ? all : Array(all.prefix(8))).enumerated()), id: \.offset) { _, a in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text((a.won == true ? "Won" : "Nominated") + (a.year.map { " · \($0)" } ?? ""))
+                            .font(CueType.body(13, 700))
+                            .foregroundStyle(a.won == true ? Color(rgb: 0xF5C518) : Color.cueDim)
+                        Text(a.name).font(CueType.body(15))
+                        if let w = a.work, !w.isEmpty { Text(w).font(CueType.body(13)).foregroundStyle(Color.cueDim) }
+                    }
+                }
+                if all.count > 8 {
+                    Button(allAwards ? "Fewer" : "All \(all.count)") { allAwards.toggle() }.buttonStyle(PhonePill(compact: true))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 26)
+        }
+    }
+
+    @ViewBuilder
+    private func titles(_ p: PersonDetails) -> some View {
+        if view == "known" {
+            let list = ofKind(p.credits ?? [])
+            if list.isEmpty { DimText("Nothing here to watch.").padding(.horizontal, 16) }
+            PosterGrid(cards: list)
+        } else {
+            let roles = ofKind(p.roles ?? []).filter { view != "cue" || inCue?.contains("\($0.kind)-\($0.tmdbId)") == true }
+            if roles.isEmpty {
+                DimText(view == "cue" ? "None of their films or shows are in Cue yet." : "No roles listed.").padding(.horizontal, 16)
+            }
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(byYear(roles), id: \.0) { year, list in
+                    SectionTitle(text: year).padding(.horizontal, 16).padding(.top, 12)
+                    PosterGrid(cards: list)
+                }
+            }
+        }
+    }
+
+    private func ofKind(_ list: [WatchCard]) -> [WatchCard] { kind == "all" ? list : list.filter { $0.kind == kind } }
+
+    private func byYear(_ roles: [WatchCard]) -> [(String, [WatchCard])] {
+        var out: [(String, [WatchCard])] = []
+        for c in roles {
+            let y = c.soon == true || c.year == nil ? "Coming" : String(c.year ?? 0)
+            if let i = out.firstIndex(where: { $0.0 == y }) { out[i].1.append(c) } else { out.append((y, [c])) }
+        }
+        return out
     }
 
     private func load() async {
         problem = ""
-        do { page = try await cue.get("/api/watch/person/\(route.id)") }
+        struct Keys: Decodable { let keys: [String]? }
+        do { person = try await cue.get("/api/watch/person/\(id)") }
         catch is CancellationError {}
         catch { problem = error.localizedDescription }
-    }
-}
-
-// Posters in a grid, three or more across.
-@MainActor
-struct PosterGrid: View {
-    let cards: [WatchCard]
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 140), spacing: 10)], spacing: 14) {
-            ForEach(cards) { card in
-                CardLink(card: card) {
-                    GeometryReader { g in
-                        Poster(card: card, width: g.size.width)
-                    }
-                    .aspectRatio(2 / 3, contentMode: .fit)
-                }
-                .buttonStyle(PressStyle())
-                .contextMenu { CardMenu(card: card, row: "grid") }
-            }
-        }
-        .padding(.horizontal, 16)
+        if let k: Keys = try? await cue.get("/api/watch/person/\(id)/in-cue") { inCue = Set(k.keys ?? []) }
     }
 }
