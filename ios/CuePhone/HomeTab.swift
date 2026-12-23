@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Home, Movies and Shows, as in the web app on a phone: the featured title
-// behind the header, a greeting with what's waiting for you, the Top 10 of
-// each service, then Cue's rows. They share HomeCatalog with the Apple TV
+// behind the header, Cue's rows and the Top 10 of each service. What's new
+// is in Notifications, behind the account button. They share HomeCatalog with the Apple TV
 // app, so rows arrive as Cue sends them and only reload when something
 // changed.
 
@@ -28,49 +28,42 @@ private struct HomeFeedBody: View {
         let home = catalog.home
         let rows = home?.visibleRows(only: only) ?? []
         let hero = home?.featured(only: only, in: rows)
-        ScrollViewReader { proxy in
-            CuePage(picture: hero?.backdropUrl, tint: tint, bleed: hero != nil || (rows.isEmpty && catalog.problem == nil)) {
-                if let hero {
-                    HomeHero(card: hero)
-                } else if rows.isEmpty, catalog.problem == nil {
-                    Color.clear.frame(height: HomeHero.height)
+        CuePage(picture: hero?.backdropUrl, tint: tint, bleed: hero != nil || (rows.isEmpty && catalog.problem == nil)) {
+            if let hero {
+                HomeHero(card: hero)
+            } else if rows.isEmpty, catalog.problem == nil {
+                Color.clear.frame(height: HomeHero.height)
+            }
+            LazyVStack(alignment: .leading, spacing: 28) {
+                if let only, let top = home?.top10, !top.isEmpty {
+                    TopTen(lists: top, only: only)
+                    ServiceStrip(kind: only, lists: top)
                 }
-                LazyVStack(alignment: .leading, spacing: 28) {
-                    if only == nil, !rows.isEmpty {
-                        Greeting(rows: rows) { key in
-                            withAnimation(.cueSettle(0.5)) { proxy.scrollTo("row-\(key)", anchor: .center) }
-                        }
-                    }
-                    if let only, let top = home?.top10, !top.isEmpty {
-                        TopTen(lists: top, only: only)
-                        ServiceStrip(kind: only, lists: top)
-                    }
-                    if rows.isEmpty {
-                        if let problem = catalog.problem {
-                            LoadProblem(message: problem) { catalog.refresh(cue, retry: true) }
-                        } else if home == nil || home?.partial == true {
-                            HomeSkeleton()
-                        } else {
-                            DimText("Nothing to show yet. Cue needs its movie info key: the owner can add it in Settings.")
-                                .padding(.horizontal, 16)
-                        }
-                    }
-                    let topAt = Self.topPlace(rows)
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
-                        Shelf(row: row)
-                        if only == nil, i == topAt, let top = home?.top10, !top.isEmpty {
-                            TopTen(lists: top, only: nil)
-                        }
-                    }
-                    if !rows.isEmpty, let problem = catalog.problem {
-                        DimText("Some rows couldn’t load. \(problem)").padding(.horizontal, 16)
+                if rows.isEmpty {
+                    if let problem = catalog.problem {
+                        LoadProblem(message: problem) { catalog.refresh(cue, retry: true) }
+                    } else if home == nil || home?.partial == true {
+                        HomeSkeleton()
+                    } else {
+                        DimText("Nothing to show yet. Cue needs its movie info key: the owner can add it in Settings.")
+                            .padding(.horizontal, 16)
                     }
                 }
+                let topAt = Self.topPlace(rows)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                    Shelf(row: row)
+                    if only == nil, i == topAt, let top = home?.top10, !top.isEmpty {
+                        TopTen(lists: top, only: nil)
+                    }
+                }
+                if !rows.isEmpty, let problem = catalog.problem {
+                    DimText("Some rows couldn’t load. \(problem)").padding(.horizontal, 16)
+                }
             }
-            .refreshable {
-                cue.homeChanges += 1
-                catalog.refresh(cue)
-            }
+        }
+        .refreshable {
+            cue.homeChanges += 1
+            catalog.refresh(cue)
         }
         .task(id: hero?.id) {
             guard let hero else { return }
@@ -194,77 +187,6 @@ struct WeekEpisode: Decodable, Identifiable {
     init(from decoder: Decoder) throws {
         card = try WatchCard(from: decoder)
         airDate = try decoder.container(keyedBy: Keys.self).decode(String.self, forKey: .airDate)
-    }
-}
-
-// "Good evening, Sam" with what's waiting: new episodes, what's coming and
-// what to carry on with.
-@MainActor
-private struct Greeting: View {
-    @EnvironmentObject var cue: Cue
-    @EnvironmentObject var nav: PhoneNav
-    let rows: [WatchRow]
-    let scroll: (String) -> Void
-    @State private var week: [WeekEpisode] = []
-
-    var body: some View {
-        let fresh = count("new-episodes"), going = count("continue")
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Self.partOfDay() + (cue.profileName.isEmpty ? "" : ", \(cue.profileName)"))
-                .font(CueType.display(24, 700))
-                .frame(minHeight: 36)
-                .padding(.horizontal, 16)
-            if fresh + going + week.count > 0 {
-                Group {
-                    Flow(spacing: 10, lineSpacing: 10) {
-                        if fresh > 0 {
-                            tile("sparkles", Color(rgb: 0xFFD166), fresh, fresh == 1 ? "new episode" : "new episodes") { scroll("new-episodes") }
-                        }
-                        if !week.isEmpty {
-                            let days = Set(week.map(\.airDate)).count
-                            tile("calendar", Color.cueAccent, week.count, days > 1 ? "coming in the next two weeks" : "coming soon") {
-                                nav.go(.comingSoon(kind: "tv"))
-                            }
-                        }
-                        if going > 0 {
-                            tile("play", .white, going, going == 1 ? "title to carry on with" : "titles to carry on with") { scroll("continue") }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-            }
-        }
-        .task {
-            if week.isEmpty, let w: [WeekEpisode] = try? await cue.get("/api/watch/this-week") {
-                withAnimation(.cueSettle(0.35)) { week = w }
-            }
-        }
-    }
-
-    private func count(_ key: String) -> Int { rows.first { $0.key == key }?.items.count ?? 0 }
-
-    private func tile(_ icon: String, _ colour: Color, _ n: Int, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                CueIcon(icon, size: 18).foregroundStyle(colour)
-                Text("\(n)").font(CueType.body(20, 700)).foregroundStyle(.white)
-                Text(label).font(CueType.body(16)).foregroundStyle(Color.white.opacity(0.85))
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    static func partOfDay(_ now: Date = Date()) -> String {
-        switch Calendar.current.component(.hour, from: now) {
-        case ..<5: return "Up late"
-        case ..<12: return "Good morning"
-        case ..<17: return "Good afternoon"
-        default: return "Good evening"
-        }
     }
 }
 

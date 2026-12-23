@@ -49,6 +49,7 @@ enum PhoneRoute: Hashable {
     case colours
     case quality
     case manage
+    case notices
     case reports
     case year
 
@@ -110,6 +111,7 @@ struct PhoneShell: View {
     @StateObject private var header = HeaderState()
     @StateObject private var search = SearchText()
     @StateObject private var family = Household()
+    @StateObject private var notices = Notices()
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -159,6 +161,7 @@ struct PhoneShell: View {
         .environmentObject(header)
         .environmentObject(search)
         .environmentObject(family)
+        .environmentObject(notices)
         .onAppear(perform: openShot)
         .task { await family.load(cue) }
         .onChange(of: nav.paths) { _, _ in
@@ -204,6 +207,7 @@ struct PhoneShell: View {
         case .colours: ColoursPage()
         case .quality: QualityPage()
         case .manage: ManageProfiles()
+        case .notices: NoticesPage()
         case .reports: ReportsPage()
         case .year: YearPage()
         }
@@ -232,6 +236,7 @@ struct PhoneShell: View {
         case "colours": nav.go(.colours)
         case "quality": nav.go(.quality)
         case "manage": nav.go(.manage)
+        case "notices": nav.go(.notices)
         case "reports": nav.go(.reports)
         case "year": nav.go(.year)
         case "more": nav.menu = .more
@@ -315,9 +320,12 @@ struct PhoneHeader: View {
             SearchBox()
             Button { nav.menu = nav.menu == .profile ? nil : .profile } label: {
                 ProfileFace(name: cue.profileName, avatar: cue.profileAvatar, size: 34)
+                    .accessibilityLabel("Profile: \(cue.profileName)")
+                    .overlay(alignment: .topTrailing) {
+                        NoticeCount(catalog: cue.catalog).fixedSize().offset(x: 7, y: -6)
+                    }
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("Profile: \(cue.profileName)")
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)
@@ -585,6 +593,7 @@ private struct ProfileMenu: View {
             .padding(.horizontal, 14)
             .frame(height: 48)
             Color.white.opacity(0.1).frame(height: 1).padding(.bottom, 4)
+            item("Notifications", count: true) { nav.go(.notices) }
             if family.several { item("Switch profile") { cue.switchProfile() } }
             item("Settings") { nav.go(.settings) }
             if family.owner { item("Manage profiles") { nav.go(.manage) } }
@@ -597,15 +606,16 @@ private struct ProfileMenu: View {
         .accessibilityAddTraits(.isModal)
     }
 
-    private func item(_ title: String, _ action: @escaping () -> Void) -> some View {
+    private func item(_ title: String, count: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button { nav.menu = nil; action() } label: {
-            Text(title)
-                .font(CueType.body(16))
-                .foregroundStyle(Color.cueText)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                Text(title).font(CueType.body(16)).foregroundStyle(Color.cueText)
+                Spacer(minLength: 0)
+                if count { NoticeCount(catalog: cue.catalog) }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
     }
