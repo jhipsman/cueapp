@@ -195,6 +195,7 @@ export function Card({ card, wide }: { card: WatchCard; wide?: boolean }) {
         {card.soon && <span className="wx-card-new wx-card-soon">{card.outDate ? `Streaming ${shortDate(card.outDate)}` : 'Coming soon'}</span>}
         {/* The Top 10 (the server's mark), when nothing else is up there; a very well rated title's score (docs/DESIGN.md, Badges). */}
         {card.top10 && !card.new && !card.outNow && !card.inTheaters && !card.soon && <span className="wx-card-new">Top 10</span>}
+        {card.notReady && !card.soon && <span className="wx-card-notready">Not ready yet</span>}
         {card.watched && <span className="wx-card-score wx-card-watched">✓ Watched</span>}
         {!card.watched && !wide && card.rating !== undefined && card.rating >= 8 && <span className="wx-card-score">★ {card.rating.toFixed(1)}</span>}
         {card.progress !== undefined && card.progress > 0 && (

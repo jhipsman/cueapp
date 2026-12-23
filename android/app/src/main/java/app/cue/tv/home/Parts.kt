@@ -231,6 +231,8 @@ fun PosterCard(card: Tile, memory: FocusMemory, memKey: String, wide: Boolean = 
                 if (card.outNow) Chip("OUT NOW", Modifier.align(Alignment.TopStart).padding(7.dp), bg = accent, fg = Color.Black)
                 if (card.soon) Chip(card.outDate?.let { "Streaming ${shortDay(it)}" } ?: "COMING SOON", Modifier.align(Alignment.TopStart).padding(7.dp),
                     bg = Color(0xE6FFFFFF), fg = Color.Black)
+                // Checked and nothing plays yet: said, so it isn't picked by surprise.
+                if (card.notReady && !card.soon) Chip("NOT READY YET", Modifier.align(Alignment.BottomEnd).padding(7.dp))
                 Sheen(focused)
             }
         }

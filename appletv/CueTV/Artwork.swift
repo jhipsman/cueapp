@@ -263,7 +263,11 @@ struct PosterCard: View {
             } else if card.soon == true {
                 Chip(text: card.outDate.map { "Streaming " + ComingSoonView.when($0) } ?? "COMING SOON", bg: .white.opacity(0.9), fg: .black)
             }
-            if card.watched == true {
+            if card.notReady == true && card.soon != true {
+                // Checked, and nothing plays yet: said, so it isn't picked by surprise.
+                Chip(text: "NOT READY YET")
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if card.watched == true {
                 // Seen already (a film series' films): a tick, not the score.
                 Chip(text: "✓ WATCHED", bg: .white.opacity(0.9), fg: .black)
                     .frame(maxWidth: .infinity, alignment: .trailing)

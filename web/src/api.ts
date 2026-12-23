@@ -317,6 +317,7 @@ export interface StreamPrefs {
   dolbyVision: 'prefer' | 'allow' | 'avoid'
   efficient: boolean // prefer HEVC and AV1
   lightSound: boolean // prefer Dolby Digital Plus / Atmos over TrueHD and DTS-HD
+  readyOnly?: 'on' | 'off' // rows show only titles found to play (kept ready ahead of time)
   services?: string[] // My services: "netflix", "disney"… (Watch on, and not fetched ahead)
 }
 // A profile's colors in Watch.
@@ -405,6 +406,7 @@ export interface WatchCard {
   logoUrl?: string // logo artwork: on the Home banner and title pages ("" when none)
   quiet?: boolean // horror, anime or adult: kept off the banner, previews and screensaver
   soon?: boolean // a film not released anywhere yet (it's on Coming soon)
+  notReady?: boolean // checked, and no version of it plays yet (rows leave these out)
   inTheaters?: boolean // showing in theaters only: it plays, usually as a camera recording
   outDate?: string // on Coming soon: the day it streams, when known
   reminding?: boolean // this profile asked to be told when it's out

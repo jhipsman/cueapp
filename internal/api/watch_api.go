@@ -58,7 +58,11 @@ type watchCard struct {
 	// "Out now" row, that a title it asked about has come out.
 	OutDate   string `json:"outDate,omitempty"`
 	Reminding bool   `json:"reminding,omitempty"`
-	OutNow    bool   `json:"outNow,omitempty"`
+	// NotReady: checked, and no version of it plays yet (play_ready.go).
+	// Rows leave such titles out; the profile's own rows, search and My
+	// List show them marked.
+	NotReady bool `json:"notReady,omitempty"`
+	OutNow   bool `json:"outNow,omitempty"`
 	// Top10: the title is in a Top 10 today (the apps' TOP 10 badge; not set
 	// on the Top 10 lists themselves, which have their numbers).
 	Top10 bool `json:"top10,omitempty"`
@@ -265,6 +269,9 @@ func (s *Server) handleWatchHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rememberForTonight(r, later)
+	// Only what plays: rows leave out what's been found not to, and the
+	// rest is checked in the background, the first rows soonest.
+	s.readyHome(prof.ID, &home)
 	markTop10(home.Rows, home.Hero, home.Top10)
 	if first != nil {
 		_ = enc.Encode(home)
@@ -993,6 +1000,13 @@ func (s *Server) handleWatchSearch(w http.ResponseWriter, r *http.Request) {
 		s.markSoon(r.Context(), ans.Sections[i].Items) // films not out yet show "Coming soon"
 		if hasProf {
 			ans.Sections[i].Items = s.ageFiltered(r.Context(), prof, ans.Sections[i].Items)
+			// Search shows everything asked for, marking what's been found
+			// not to play yet; its first finds are checked soon after.
+			items := ans.Sections[i].Items
+			if i == 0 {
+				s.keepReady(cardWants(prof.ID, items[:min(8, len(items))], 5))
+			}
+			ans.Sections[i].Items = markNotReady(items, time.Now())
 		}
 	}
 	if v2 {
