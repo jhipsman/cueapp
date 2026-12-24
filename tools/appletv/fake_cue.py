@@ -102,7 +102,14 @@ def png(kind, i):
     rows = []
     for y in range(h):
         offset = 3 * round(w * (h - y) / h)
-        rows.append(b"\0" + strip[offset:offset + 3 * w])
+        row = strip[offset:offset + 3 * w]
+        if kind == "backdrop":
+            # Someone standing with their head near the top edge, as in many
+            # real backdrops: a header drawn over it shows in the screenshots.
+            half = (max(0, 34 ** 2 - (y - 50) ** 2) ** 0.5 if y < 84 else 14 if y < 100 else min(80, 40 + (y - 100) * 2))
+            half = round(half)
+            row = row[:3 * (w // 2 - half)] + bytes((24, 24, 32)) * (2 * half) + row[3 * (w // 2 + half):]
+        rows.append(b"\0" + row)
     raw = zlib.compress(b"".join(rows), 6)
 
     def chunk(tag, data):
