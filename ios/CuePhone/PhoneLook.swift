@@ -505,6 +505,24 @@ enum SoftPicture {
               let made = context.createCGImage(out, from: middle.extent) else { return nil }
         return UIImage(cgImage: made)
     }
+
+    // The top `share` of the picture as it's shown (`shape` is that width
+    // over its height), upside down and blurred.
+    static func top(_ image: UIImage, share: CGFloat, shape: CGFloat) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        let source = CIImage(cgImage: cg), whole = source.extent
+        let width = min(whole.width, whole.height * shape)
+        let height = min(whole.height, width / shape * share)
+        // Core Image counts up from the bottom.
+        let strip = CGRect(x: whole.midX - width / 2, y: whole.maxY - height, width: width, height: height).integral.intersection(whole)
+        let flipped = source.cropped(to: strip).transformed(by: CGAffineTransform(scaleX: 1, y: -1))
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = flipped.clampedToExtent()
+        blur.radius = Float(width / shape * 0.07)
+        guard let out = blur.outputImage?.cropped(to: flipped.extent),
+              let made = context.createCGImage(out, from: flipped.extent) else { return nil }
+        return UIImage(cgImage: made)
+    }
 }
 
 // A title's name: its logo when it has one, or big in Sora.
@@ -532,31 +550,72 @@ struct TitleMark: View {
     }
 }
 
-// A page's big picture, up behind the header, fading into the page.
+// A page's big picture. It starts under the header, so a face at the top of
+// it isn't lost behind the clock and the search box. Above it, the picture's
+// own top edge carries on, blurred, to the top of the screen.
+@MainActor
 struct HeroPicture: View {
     let source: String?
-    var from = 0.5
-    var to = 0.92
-    var sideFade = false
+
+    static var top: CGFloat { ScreenSize.insets.top + 58 } // just under the search box
+    static let height: CGFloat = 300
+    private static let blend: CGFloat = 24 // where the two meet
 
     var body: some View {
-        Art(source: source, edge: 720, card: false, align: .top)
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: from), .init(color: .clear, location: to)],
-                               startPoint: .top, endPoint: .bottom)
-            }
+        let back = Color.cueBackground
+        ZStack(alignment: .top) {
+            HeroGlow(source: source, share: (Self.top + Self.blend) / Self.height)
+                .frame(height: Self.top + Self.blend)
+            Art(source: source, edge: 720, card: false, align: .top)
+                .frame(height: Self.height)
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: Self.blend / Self.height),
+                                           .init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .padding(.top, Self.top)
+            LinearGradient(stops: [.init(color: back.opacity(0.65), location: 0), .init(color: back.opacity(0.35), location: 0.42),
+                                   .init(color: back.opacity(0), location: 0.75)], startPoint: .leading, endPoint: .trailing)
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .frame(height: Self.top + Self.height)
+        .accessibilityHidden(true)
+    }
+}
+
+// The top of a picture, mirrored and blurred, for behind the header. It's
+// made once, small, so scrolling it costs nothing.
+@MainActor
+private struct HeroGlow: View {
+    let source: String?
+    let share: CGFloat // how much of the picture's height it mirrors
+    @State private var soft: UIImage?
+    @State private var softFor: String?
+
+    var body: some View {
+        Color.clear
             .overlay {
-                if sideFade {
-                    let back = Color.cueBackground
-                    LinearGradient(stops: [.init(color: back.opacity(0.9), location: 0), .init(color: back.opacity(0.5), location: 0.42),
-                                           .init(color: back.opacity(0), location: 0.75)], startPoint: .leading, endPoint: .trailing)
-                        .mask {
-                            LinearGradient(stops: [.init(color: .black, location: from), .init(color: .clear, location: to)],
-                                           startPoint: .top, endPoint: .bottom)
-                        }
+                if let soft {
+                    Image(uiImage: soft).resizable().interpolation(.high).transition(.opacity)
                 }
             }
-            .accessibilityHidden(true)
+            .clipped()
+            .allowsHitTesting(false)
+            .task(id: source) {
+                guard let source, softFor != source,
+                      let request = ArtworkRequest(source, edge: 100, scale: 1, card: true),
+                      let image = await ArtworkStore.shared.image(request) else { return }
+                let share = share, shape = ScreenSize.width / HeroPicture.height
+                let made = await Task.detached(priority: .userInitiated) { SoftPicture.top(image, share: share, shape: shape) }.value
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.18)) {
+                    soft = made
+                    softFor = source
+                }
+            }
     }
 }
 

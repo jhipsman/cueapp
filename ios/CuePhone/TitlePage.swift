@@ -28,7 +28,7 @@ struct TitlePage: View {
             } else if !problem.isEmpty {
                 LoadProblem(message: problem) { Task { await load() } }
             } else {
-                Skeleton(radius: 0).frame(height: 400)
+                Skeleton(radius: 0).frame(height: HeroPicture.top + HeroPicture.height)
             }
         }
         .sheet(isPresented: $collecting) {
@@ -87,12 +87,11 @@ struct TitlePage: View {
             actions(t).padding(.top, 16)
         }
         .padding(.horizontal, 16)
-        .padding(.top, ScreenSize.insets.top + 108)
+        .padding(.top, HeroPicture.top + 150)
         .padding(.bottom, 54)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
-            HeroPicture(source: t.backdropUrl ?? t.posterUrl, from: 0.55, to: 1, sideFade: true)
-                .frame(height: (t.kind == "tv" ? 401 : 431) + ScreenSize.insets.top - 12)
+            HeroPicture(source: t.backdropUrl ?? t.posterUrl)
         }
     }
 
