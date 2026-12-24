@@ -223,7 +223,12 @@ func (s *Server) handleBrowseService(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	wg.Wait()
-	for _, row := range rows {
+	prof, hasProfile := s.activeProfile(r)
+	for i, row := range rows {
+		// Only what plays (play_ready.go); the Top 10 stays as it is, a chart.
+		if hasProfile && row.Key != "top" {
+			row.Items = s.readyCards(prof.ID, row.Items, 20+i)
+		}
 		if len(row.Items) >= 4 {
 			out.Rows = append(out.Rows, row)
 		}
@@ -261,6 +266,9 @@ func (s *Server) handleBrowseCollection(w http.ResponseWriter, r *http.Request) 
 			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 			defer cancel()
 			out.Items = s.browseItems(ctx, r, c.query())
+			if prof, ok := s.activeProfile(r); ok {
+				out.Items = s.readyCards(prof.ID, out.Items, 30) // only what plays
+			}
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -297,6 +305,12 @@ func (s *Server) handleBrowseFranchise(w http.ResponseWriter, r *http.Request) {
 	prof, hasProfile := s.activeProfile(r)
 	if hasProfile && prof.MaxRating != "" {
 		items = s.ageFiltered(ctx, prof, items)
+	}
+	if hasProfile {
+		// A film series keeps every film, in order, marking those that
+		// don't play yet.
+		s.keepReady(cardWants(prof.ID, items, 30))
+		items = markNotReady(items, time.Now())
 	}
 	out := map[string]any{
 		"id": col.ID, "name": franchiseName(col.Name), "overview": col.Overview,

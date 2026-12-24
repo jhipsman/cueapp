@@ -6032,6 +6032,20 @@ button.wx-switch.on:hover {
   color: #111;
 }
 
+/* Checked, and nothing plays yet (the server keeps titles ready ahead of
+   time): said in the corner, so it isn't picked by surprise. */
+.wx-card-notready {
+  position: absolute;
+  right: 8px;
+  bottom: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: rgb(0 0 0 / 0.72);
+}
+
 /* Thumbs on a title's page: round, filled once chosen. */
 .wx-btn.wx-round {
   width: 46px;

@@ -77,6 +77,15 @@ Each profile chooses how Cue picks a version when it presses Play, as in apps li
 
 Cue reads all of this from each version's name and size. The server-wide data saver in Settings > Streaming still applies on top, and the Internet Archive and YouTube stay last.
 
+## Ready to play
+
+Cue keeps titles ready the way streaming services do, so picking something plays it without a bad version or a wait:
+
+- **Never a bad version.** Whatever found it (Cue's own search or an add-on such as Comet), Play never picks a camera recording or screener of a film that's out properly, a sample or trailer, an adult video with the same name, or a version someone marked as the wrong video. A film only in theaters still plays its camera recording, tagged **In theaters**.
+- **Checked before it plays.** Before Play hands a version to the TV, Cue reads its first few megabytes (up to 3 seconds) to see that it's video and comes at least half as fast again as its own bitrate (8 Mbps at the least). One that doesn't gives way to the next version; if none does, the fastest plays. A link's result is kept for two hours. The speed is measured from your server, so it catches a link that's dead, slow on Premiumize's side or not video at all, but not a slow connection at home (the [file size](#streaming-quality) Cue aims for covers that).
+- **Kept ready in the background.** Every hour, for each profile watched in the last two weeks, Cue checks what it's most likely to pick: Continue Watching and the next episodes first, then My List. Opening Home, Browse or a search queues what they show, the banner and first rows soonest. Each title is found, its best version opened and read a little, and noted as **ready**, **waiting** (Premiumize doesn't have it yet; up to 10 a day are sent to Premiumize to fetch, as [Get it ready](#what-you-can-do) does) or **nothing to play**. A ready title is checked again after 6 hours, a waiting one after an hour, one with nothing after 12. Pressing Play on a title checked ahead answers at once.
+- **Only what plays.** Home's rows, a service's page in Browse and a collection leave out titles found waiting or with nothing to play, and the banner is never one of them. A title not checked yet still shows. Never left out: Continue Watching, the next episodes, My List, Out now and a film series' films; they, and search, mark such titles **Not ready yet**. A service's Top 10 stays as it is. Turn it off for a profile in **Streaming quality** › **Only show what's ready**; then everything shows, marked.
+
 ## Stream add-ons (Comet, Torrentio, MediaFusion)
 
 Play can ask Stremio add-ons for streams before it searches your own indexers. An add-on like **Comet** (hosted for you on ElfHosted) has its own scrapers and, set up with your Premiumize key, answers with links that play straight away, sorted the way you chose on its page.

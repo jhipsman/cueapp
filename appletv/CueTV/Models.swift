@@ -180,10 +180,11 @@ struct WatchCard: Decodable, Hashable, Identifiable {
     var outNow: Bool? = nil     // on Out now: one this profile asked about
     var top10: Bool? = nil      // in a Top 10 today
     var reminding: Bool? = nil  // this profile asked to be told when it's out
+    var notReady: Bool? = nil   // checked, and no version of it plays yet
 
     enum CodingKeys: String, CodingKey {
         case kind, tmdbId, title, year, overview, posterUrl, backdropUrl, rating, progress, season, episode, episodeTitle, logoUrl
-        case soon, outDate, quiet, finishNudge, part, watched, inTheaters, outNow, top10, reminding
+        case soon, outDate, quiet, finishNudge, part, watched, inTheaters, outNow, top10, reminding, notReady
         case isNew = "new"
     }
 

@@ -154,6 +154,24 @@ func (r *Repo) MovieProgress(profileID int64, ids []int) map[int]Progress {
 	return out
 }
 
+// ActiveProfiles are the profiles that watched something since since.
+func (r *Repo) ActiveProfiles(since time.Time) ([]int64, error) {
+	rows, err := r.db.Query(`SELECT DISTINCT profile_id FROM watch_progress WHERE updated_at >= ?`, since.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, fmt.Errorf("active profiles: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // Recent is the latest progress per title for profileID, newest first: for a
 // show, its most recently watched episode.
 func (r *Repo) Recent(profileID int64, limit int) ([]Progress, error) {

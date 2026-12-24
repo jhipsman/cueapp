@@ -30,6 +30,9 @@ type StreamPrefs struct {
 	// LightSound: prefer Dolby Digital Plus and Atmos over TrueHD and DTS-HD
 	// (much bigger, and most TVs can't send them to speakers anyway).
 	LightSound bool `json:"lightSound"`
+	// ReadyOnly: "on" (rows show only titles that have been found to play,
+	// as on Netflix; play_ready.go) or "off" (every title, as found).
+	ReadyOnly string `json:"readyOnly"`
 	// Services are the streaming services this profile pays for
 	// ("netflix", "disney"…): their titles get a button that opens the
 	// service's own app, and Cue doesn't fetch them ahead of time.
@@ -41,7 +44,7 @@ type StreamPrefs struct {
 var ServiceKeys = []string{"netflix", "prime", "disney", "max", "hulu", "peacock", "paramount", "appletv"}
 
 // DefaultStreamPrefs: 4K at the size streaming services use, no Remux.
-var DefaultStreamPrefs = StreamPrefs{Quality: "4k", Size: "smart", Remux: "avoid", HDR: "prefer", DolbyVision: "allow", Efficient: true, LightSound: true}
+var DefaultStreamPrefs = StreamPrefs{Quality: "4k", Size: "smart", Remux: "avoid", HDR: "prefer", DolbyVision: "allow", Efficient: true, LightSound: true, ReadyOnly: "on"}
 
 var (
 	prefQualities = map[string]bool{"4k": true, "1080p": true, "720p": true}
@@ -65,6 +68,9 @@ func (p StreamPrefs) Clean() StreamPrefs {
 	}
 	if p.DolbyVision != "prefer" && p.DolbyVision != "allow" && p.DolbyVision != "avoid" {
 		p.DolbyVision = d.DolbyVision
+	}
+	if p.ReadyOnly != "on" && p.ReadyOnly != "off" {
+		p.ReadyOnly = d.ReadyOnly
 	}
 	known := map[string]bool{}
 	for _, k := range ServiceKeys {

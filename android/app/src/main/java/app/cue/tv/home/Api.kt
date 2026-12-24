@@ -512,6 +512,9 @@ data class Tile(
     // In a film series' films: its place in the series, and watched already.
     val part: Int? = null,
     val watched: Boolean = false,
+    // Checked, and no version of it plays yet (the server keeps titles ready
+    // ahead of time; rows leave such titles out): marked NOT READY YET.
+    val notReady: Boolean = false,
 ) {
     val key get() = "$kind-$tmdbId-${season ?: 0}-${episode ?: 0}"
     // Being watched (Continue Watching, new episodes): its page offers Resume.
@@ -533,6 +536,7 @@ data class Tile(
             reminding = o.optBoolean("reminding"),
             recap = o.str("recap"),
             top10 = o.optBoolean("top10"),
+            notReady = o.optBoolean("notReady"),
             finishNudge = o.str("finishNudge"),
             part = o.int("part"),
             watched = o.optBoolean("watched"),

@@ -219,6 +219,13 @@ func (s *Server) StartPush() (stop func()) {
 
 // pushRound queues and sends what each profile with alerts on should hear.
 func (s *Server) pushRound(ctx context.Context) {
+	// What each profile is watching and has saved, kept ready to play
+	// (play_ready.go); in the background, so the alerts don't wait.
+	go func() {
+		rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		s.readyRound(rctx)
+	}()
 	// Episodes asked about that play now go on Out now for every profile,
 	// phone alerts on or not (episode_alerts.go).
 	told := s.episodeAlertRound(ctx, time.Now())

@@ -545,10 +545,17 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		}
 	}
 	// Never an adult video with the same name (add-ons and sites both list
-	// them), nor a version someone said is the wrong video for this title.
-	entry.candidates = s.withoutWrong(withoutAdult(entry.candidates), t)
+	// them), a version someone said is the wrong video for this title, a
+	// camera recording of a film that's out properly, or a sample
+	// (play_check.go).
+	found := len(entry.candidates)
+	entry.candidates = s.watchableCandidates(entry.candidates, t)
 	if len(entry.candidates) == 0 {
-		writeError(w, http.StatusNotFound, entry.nothing)
+		msg := entry.nothing
+		if found > 0 {
+			msg = fmt.Sprintf("The versions of %s found so far are camera recordings, samples or the wrong video, so none is played. Try again later.", t.label)
+		}
+		writeError(w, http.StatusNotFound, msg)
 		return
 	}
 	// The profile's streaming preferences (the picture to aim for, how big
@@ -638,6 +645,14 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		slog.Info("play: a version's length is far from the title's; trying the next", "title", t.label, "minutes", int(info.Duration/60), "want", int(expect/60))
 		return true
 	}
+	// Each version opened is also read a little, to see it's video that
+	// comes fast enough (play_check.go); one that doesn't gives way to the
+	// next.
+	var pc pickCheck
+	secs := expect
+	if secs <= 0 {
+		secs = targetSeconds(t)
+	}
 	for i := option - 1; i < len(entry.candidates); i++ {
 		c := entry.candidates[i]
 		if c.YouTube != "" || c.Direct {
@@ -654,13 +669,17 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 			// everywhere, so it goes first, with the file itself behind it.
 			if files, err := pm.DirectDL(ctx, "magnet:?xt=urn:btih:"+c.Hash); err == nil {
 				if f, ok := pickPlayFile(files, t, s.releaseMapperFor(t)); ok && f.StreamLink != "" && !wrongLength(f.Link) {
-					writeJSON(w, http.StatusOK, s.withConvert(web, playAnswer{
+					a := playAnswer{
 						Title: t.label, URL: f.Link, StreamURL: f.StreamLink,
 						FileName: path.Base(f.Path), SizeBytes: f.Size,
 						Release: c.Release, Quality: string(c.Tier), Source: c.Source,
 						Option: i + 1, Options: len(entry.candidates),
-					}))
-					return
+					}
+					if pc.passes(ctx, t.label, f.StreamLink, c, secs, a) {
+						writeJSON(w, http.StatusOK, s.withConvert(web, a))
+						return
+					}
+					continue
 				}
 			}
 		}
@@ -676,11 +695,15 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 			if wrongLength(file) {
 				continue
 			}
-			writeJSON(w, http.StatusOK, s.withConvert(web, playAnswer{
+			a := playAnswer{
 				Title: t.label, URL: file, FileName: c.Release, SizeBytes: c.Size,
 				Release: c.Release, Quality: string(c.Tier), Source: c.Source,
 				Option: i + 1, Options: len(entry.candidates),
-			}))
+			}
+			if !pc.passes(ctx, t.label, file, c, secs, a) {
+				continue
+			}
+			writeJSON(w, http.StatusOK, s.withConvert(web, a))
 			return
 		}
 		if pm == nil {
@@ -698,12 +721,23 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		if !ok || wrongLength(f.Link) {
 			continue
 		}
-		writeJSON(w, http.StatusOK, s.withConvert(web, playAnswer{
+		a := playAnswer{
 			Title: t.label, URL: f.Link, StreamURL: f.StreamLink,
 			FileName: path.Base(f.Path), SizeBytes: f.Size,
 			Release: c.Release, Quality: string(c.Tier), Source: c.Source,
 			Option: i + 1, Options: len(entry.candidates),
-		}))
+		}
+		if !pc.passes(ctx, t.label, f.Link, c, secs, a) {
+			continue
+		}
+		writeJSON(w, http.StatusOK, s.withConvert(web, a))
+		return
+	}
+	// Every version opened came too slowly: the fastest of them plays,
+	// rather than nothing.
+	if pc.fallback != nil {
+		slog.Info("play: no version passed its check; playing the fastest", "title", t.label, "mbps", int(pc.bestMbps))
+		writeJSON(w, http.StatusOK, s.withConvert(web, *pc.fallback))
 		return
 	}
 	// None of them opened: the Internet Archive's and YouTube's finds.

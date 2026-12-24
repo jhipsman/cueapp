@@ -18,6 +18,7 @@ const DEFAULTS: StreamPrefs = {
   dolbyVision: "allow",
   efficient: true,
   lightSound: true,
+  readyOnly: "on",
 };
 
 // The services a profile can say it has (the server's watch.ServiceKeys).
@@ -169,6 +170,18 @@ export default function StreamingPage() {
         How Cue picks a version when you press Play, on every device. Other
         versions are still there with Other version.
       </p>
+
+      <section>
+        <h2>Ready to play</h2>
+        <div className="wx-theme-options">
+          {toggle(
+            "Only show what's ready",
+            "Cue checks titles ahead of time and leaves out of the rows any it can't play well yet, as streaming services do. Search, Continue Watching and My List still show them, marked Not ready yet.",
+            prefs.readyOnly !== "off",
+            () => set({ readyOnly: prefs.readyOnly === "off" ? "on" : "off" }),
+          )}
+        </div>
+      </section>
 
       <section>
         <h2>Picture</h2>
