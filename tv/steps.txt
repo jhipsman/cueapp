@@ -1,0 +1,73 @@
+         1798294513.764  4673  4693 I CueWalkThrough: step 01 home
+         1798294514.138  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294514.586  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294514.967  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294515.390  4673  4693 I CueWalkThrough: step 02 side-menu
+         1798294515.688  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294516.868  4673  4693 I CueWalkThrough: step 03 movies
+         1798294517.221  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294518.246  4673  4693 I CueWalkThrough: step 04 shows
+         1798294518.585  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294520.290  4673  4693 I CueWalkThrough: step 05 live-tv
+         1798294520.511  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294521.548  4673  4693 I CueWalkThrough: step 06 browse
+         1798294521.811  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_RIGHT
+         1798294522.603  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294522.983  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294523.368  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294523.750  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294524.148  4673  4693 I CueWalkThrough: step 07 browse-in
+         1798294524.419  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294524.817  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294525.385  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_CENTER
+         1798294527.090  4673  4693 I CueWalkThrough: step 08 service-page
+         1798294527.596  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_CENTER
+         1798294529.422  4673  4693 I CueWalkThrough: step 09 title
+         1798294529.703  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294530.653  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294531.409  4673  4693 I CueWalkThrough: step 10 back-to-browse
+         1798294531.684  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294532.085  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294532.800  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294533.432  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294533.857  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294534.355  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294535.855  4673  4693 I CueWalkThrough: step 11 search
+         1798294536.202  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_RIGHT
+         1798294536.621  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_CENTER
+         1798294537.355  4673  4693 I CueWalkThrough: step 12 ask-cue
+         1798294537.600  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_CENTER
+         1798294538.607  4673  4693 I CueWalkThrough: step 13 ask-cue-answer
+         1798294538.911  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294539.718  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294540.138  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294541.152  4673  4693 I CueWalkThrough: step 14 home-again
+         1798294541.466  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294541.859  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294542.233  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294542.623  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294543.179  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294543.725  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294544.697  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294545.275  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294545.858  4673  4693 I CueWalkThrough: step 15 settings
+         1798294546.091  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_CENTER
+         1798294546.535  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294547.253  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_RIGHT
+         1798294547.724  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294548.504  4673  4693 I CueWalkThrough: step 16 settings-playback
+         1798294548.742  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294549.508  4673  4693 I CueWalkThrough: step 17 settings-problems
+         1798294549.724  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294550.430  4673  4693 I CueWalkThrough: step 18 settings-about
+         1798294550.656  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294551.060  4673  4693 I CueWalkThrough: press KEYCODE_BACK
+         1798294554.745  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294555.149  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294555.538  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_LEFT
+         1798294555.926  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_DOWN
+         1798294556.504  4673  4693 I CueWalkThrough: step 19 light-movies
+         1798294556.876  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_UP
+         1798294557.678  4673  4693 I CueWalkThrough: press KEYCODE_DPAD_RIGHT
+         1798294558.169  4673  4693 I CueWalkThrough: step 20 light-home
+         1798294559.098  4673  4693 I CueWalkThrough: unknown requests: [GET /api/screens/listen, GET /tv.version, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/play/tmdb/movie/101, GET /api/watch/providers/movie/101, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/screens/listen, GET /api/play/tmdb/movie/100]
