@@ -15,14 +15,15 @@ struct Logo: View {
         let request = ArtworkRequest(path, edge: 120, scale: scale, session: cue.sessionID)
         ZStack {
             RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
-            if let loaded, loaded.request == request {
-                Image(uiImage: loaded.image).resizable().scaledToFit().padding(8)
+            if let image = loaded?.request == request ? loaded?.image : ArtworkStore.cached(request) {
+                Image(uiImage: image).resizable().scaledToFit().padding(8)
             } else {
                 Text(String(channel.name.prefix(3)).uppercased()).font(.caption.weight(.heavy)).foregroundStyle(.white)
             }
         }
         .task(id: request) {
             guard let request, request.session == cue.sessionID else { loaded = nil; return }
+            if let hit = ArtworkStore.cached(request) { loaded = (request, hit); return }
             if let image = await ArtworkStore.shared.image(request, headers: cue.headers),
                !Task.isCancelled, request.session == cue.sessionID {
                 loaded = (request, image)
@@ -46,9 +47,12 @@ struct ArtworkImage<Content: View>: View {
 
     var body: some View {
         let request = ArtworkRequest(url, edge: edge, scale: scale, card: card)
+        // A picture decoded before (a row scrolled back into view, a title
+        // opened again) draws in this frame instead of after a placeholder.
+        let ready = loaded?.request == request ? loaded?.image : ArtworkStore.cached(request)
         ZStack {
-            if let loaded, loaded.request == request {
-                content(Image(uiImage: loaded.image))
+            if let ready {
+                content(Image(uiImage: ready))
             } else {
                 content(nil)
             }
@@ -57,6 +61,13 @@ struct ArtworkImage<Content: View>: View {
         .task(id: request) {
             guard let request else { loaded = nil; return }
             guard request != loaded?.request else { return }
+            if let hit = ArtworkStore.cached(request) {
+                // Already on screen from the cache: no fade.
+                var quiet = Transaction()
+                quiet.disablesAnimations = true
+                withTransaction(quiet) { loaded = (request, hit) }
+                return
+            }
             loaded = nil
             if let image = await ArtworkStore.shared.image(request), !Task.isCancelled {
                 loaded = (request, image)
@@ -381,6 +392,17 @@ struct CardRow: View {
             }
         }
         .focusSection()
+    }
+}
+
+// Each move along a row updates Home's remembered spot, which redraws Home.
+// The other rows haven't changed, so they skip rebuilding their posters.
+// onFocus is left out: every Home redraw makes a new one that does the same.
+extension CardRow: Equatable {
+    nonisolated static func == (a: CardRow, b: CardRow) -> Bool {
+        a.title == b.title && a.wide == b.wide && a.removable == b.removable
+            && a.releaseReminder == b.releaseReminder && a.remembered == b.remembered
+            && a.restore == b.restore && a.items == b.items
     }
 }
 

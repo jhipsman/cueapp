@@ -169,6 +169,7 @@ private struct HomeShelves: View {
                                         restore: restore?.row == row.id ? restore?.item : nil) { item in
                                     select(ShelfPosition(row: row.id, item: item))
                                 }
+                                .equatable()
                             }
                         }
                         if catalog.problem != nil {
