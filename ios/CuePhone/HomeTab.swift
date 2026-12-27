@@ -93,12 +93,12 @@ struct HomeHero: View {
     let card: WatchCard
     @State private var logo: String?
 
-    // The web's 362, below a header 12 lower than the clock.
-    static var height: CGFloat { 350 + ScreenSize.insets.top - 12 }
+    static var height: CGFloat { HeroPicture.top + 330 }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            HeroPicture(source: card.backdropUrl, sideFade: true)
+            HeroPicture(source: card.backdropUrl)
+                .frame(maxHeight: .infinity, alignment: .top)
             VStack(alignment: .leading, spacing: 0) {
                 TitleMark(title: card.title, logo: card.logoUrl ?? logo)
                 HStack(spacing: 12) {
