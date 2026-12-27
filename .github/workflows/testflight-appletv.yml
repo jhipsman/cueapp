@@ -7,6 +7,12 @@ name: Apple TV to TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "GitHub Mac to build on (Intel is easier to get; Arm is faster when free)"
+        type: choice
+        options: [macos-26-intel, macos-latest]
+        default: macos-26-intel
   schedule:
     - cron: "0 14 1 * *"
 
@@ -46,7 +52,9 @@ jobs:
 
   upload:
     needs: secrets
-    runs-on: macos-latest
+    # Hosted Arm Macs are often full ("not acquired by Runner"), so the
+    # monthly run and the default use the Intel pool, which has the same Xcode.
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
