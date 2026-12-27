@@ -16,7 +16,7 @@ struct MainTabs: View {
     @State private var showsHistory = ShelfHistory()
     // Only the picture watches this, so a settled highlight on Home
     // redraws the backdrop, not the menu and every shelf on the page.
-    @StateObject private var backdrop = BackdropModel()
+    @State private var backdropURL: String?
     @FocusState private var menu: Page?
     @Namespace private var scope
     @Environment(\.resetFocus) private var resetFocus
@@ -31,7 +31,7 @@ struct MainTabs: View {
     var body: some View {
         NavigationStack(path: $nav.path) {
             ZStack(alignment: .leading) {
-                PageBackdrop(model: backdrop, shown: page == .home || page == .movies || page == .shows)
+                Backdrop(url: page == .home || page == .movies || page == .shows ? backdropURL : nil)
                 pageView
                 // Open, the page dims behind the menu.
                 Look.background.opacity(menu != nil ? 0.35 : 0)
@@ -129,8 +129,8 @@ struct MainTabs: View {
                 pages.enableMenu()
                 menu = page
             }
-            .environment(\.setBackdrop, { [owner = pages.visit, backdrop] url in
-                if owner == pages.visit, backdrop.url != url { backdrop.url = url }
+            .environment(\.setBackdrop, { [owner = pages.visit] url in
+                if owner == pages.visit { backdropURL = url }
             })
             .environment(\.pageReady, { [owner = pages.visit] in
                 pages.appeared(owner, highlight: menu, active: active)
@@ -171,7 +171,7 @@ struct MainTabs: View {
 
     private func show(_ next: Page) {
         guard page != next else { return }
-        backdrop.url = nil
+        backdropURL = nil
         pages.preview(next)
     }
 
