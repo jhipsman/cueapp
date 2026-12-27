@@ -180,6 +180,17 @@ export default function TitlePage({ kind }: { kind: WatchKind }) {
             {/* On a service this profile has (My services): there, in one click. */}
             {!title.notOut && <WatchOnService kind={kind} tmdbId={tmdbId} />}
             {!title.notOut && <PlayOnTV kind={kind} tmdbId={tmdbId} season={title.resumeSeason} episode={title.resumeEpisode} />}
+            {/* Every version found, to pick the one to play (the player opens on the list). */}
+            {!title.notOut && (
+              <button
+                className="wx-btn wx-round"
+                onClick={() => navigate(`${playHref(kind, tmdbId, title.resumeSeason, title.resumeEpisode)}?choose=1`)}
+                aria-label="Choose a version"
+                title="Choose a version"
+              >
+                <Icon name="list" size={20} />
+              </button>
+            )}
             {/* The rest: icons only, named when pointed at. */}
             <button
               className={`wx-btn wx-round${inList ? ' on' : ''}`}

@@ -35,7 +35,7 @@ func (s *Server) answerKey(r *http.Request, t playTarget, option int) string {
 			profile = p.ID
 		}
 	}
-	return fmt.Sprintf("%s|%d|%s|%s|%d|%d", t.key, option, q.Get("client"), q.Get("safari"), user, profile)
+	return fmt.Sprintf("%s|%d|%s|%s|%s|%d|%d", t.key, option, q.Get("pick"), q.Get("client"), q.Get("safari"), user, profile)
 }
 
 // answerRecorder keeps an answer as pickPlay writes it, to keep and to send.

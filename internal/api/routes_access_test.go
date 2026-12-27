@@ -140,6 +140,8 @@ var memberRoutes = []string{
 	"GET /api/play/series/{id}/{season}/{episode}",
 	"GET /api/play/tmdb/movie/{tmdbId}",
 	"POST /api/play/wrong",
+	"GET /api/play/versions/movie/{tmdbId}",
+	"GET /api/play/versions/tv/{tmdbId}/{season}/{episode}",
 	"POST /api/play/crash",
 	"POST /api/play/frames",
 	"GET /api/watch/browse",

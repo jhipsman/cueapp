@@ -213,10 +213,21 @@ func (s *Server) handlePutStreamPrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := s.activeProfile(r)
-	var prefs watch.StreamPrefs
-	if err := decodeJSON(r, &prefs); err != nil {
+	var body struct {
+		watch.StreamPrefs
+		// Only to tell whether it was sent: apps from before the setting
+		// send the rest without it, which keeps the one saved.
+		PickVersion *string `json:"pickVersion"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "That request couldn't be read.")
 		return
+	}
+	prefs := body.StreamPrefs
+	if body.PickVersion != nil {
+		prefs.PickVersion = *body.PickVersion
+	} else {
+		prefs.PickVersion = p.StreamPrefs.PickVersion
 	}
 	saved, err := s.WatchRepo.SetStreamPrefs(p.UserID, p.ID, prefs)
 	if err != nil {

@@ -319,6 +319,7 @@ export interface StreamPrefs {
   lightSound: boolean // prefer Dolby Digital Plus / Atmos over TrueHD and DTS-HD
   readyOnly?: 'on' | 'off' // rows show only titles found to play (kept ready ahead of time)
   services?: string[] // My services: "netflix", "disney"… (Watch on, and not fetched ahead)
+  pickVersion?: 'auto' | 'list' // list: Play shows every version found to pick from
 }
 // A profile's colors in Watch.
 export interface WatchTheme {
@@ -736,6 +737,28 @@ export interface PlayAnswer {
   youtube?: string // a YouTube video's id: it plays in YouTube's own player
   convert?: string // a token for /api/play/convert: the file converted for a browser as it plays
   thumbs?: string // a token for /api/thumb: frames for the time bar
+}
+
+// One version in the version list (GET /api/play/versions/...), in Play's
+// order: option 1 is what Play picks by itself. Play it with pick=id.
+export interface VersionRow {
+  option: number
+  id: string
+  release: string
+  sizeBytes?: number
+  source: string // the add-on ("Comet"), "Cue", the Internet Archive or YouTube
+  resolution?: string // "4K", "1080p"…
+  hdr?: string // "Dolby Vision", "HDR10+", "HDR"
+  audio?: string // "DD+ Atmos 5.1", "TrueHD 7.1"…
+  video?: string // "HEVC", "AV1", "H.264"
+  kind?: string // "WEB-DL", "BluRay", "Remux"…
+  edition?: string
+  languages?: string[]
+  youtube?: boolean
+}
+export interface VersionList {
+  title: string
+  versions: VersionRow[]
 }
 
 // A Stremio add-on Play asks for streams (Comet, Torrentio...). The full
@@ -2679,9 +2702,16 @@ export const api = {
   // web: a browser is playing it (not the TV app), so versions with sound a
   // browser can play come first.
   // party: in a watch party, its code (everyone gets the party's version).
-  playTMDB: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, option = 1, fresh = false, web = false, party = '', signal?: AbortSignal) =>
+  playTMDB: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, option = 1, fresh = false, web = false, party = '', signal?: AbortSignal, pick = '') =>
     request<PlayAnswer>(
-      `/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?option=${option}${fresh ? '&fresh=1' : ''}${web ? `&client=web${safari() ? '&safari=1' : ''}` : ''}${party ? `&party=${encodeURIComponent(party)}` : ''}`,
+      `/play/tmdb/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?option=${option}${fresh ? '&fresh=1' : ''}${web ? `&client=web${safari() ? '&safari=1' : ''}` : ''}${party ? `&party=${encodeURIComponent(party)}` : ''}${pick ? `&pick=${encodeURIComponent(pick)}` : ''}`,
+      { signal },
+    ),
+  // Every version found, in Play's order for this kind of player (web: a
+  // browser, as playTMDB's web), to pick from.
+  playVersions: (kind: WatchKind, tmdbId: number, season = 0, episode = 0, web = false, fresh = false, signal?: AbortSignal) =>
+    request<VersionList>(
+      `/play/versions/${kind}/${tmdbId}${kind === 'tv' ? `/${season}/${episode}` : ''}?x=1${fresh ? '&fresh=1' : ''}${web ? `&client=web${safari() ? '&safari=1' : ''}` : ''}`,
       { signal },
     ),
   // Get it ready: a new release not in Premiumize's cloud yet, fetched there

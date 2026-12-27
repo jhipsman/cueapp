@@ -102,6 +102,12 @@ async function open(path, options = {}, { stream = false, overrides = {} } = {})
         previews.push(p)
         json = { url: '/sample.webm' }
       }
+      if (p.startsWith('/api/play/versions/')) {
+        json = { title: 'Test movie (2020)', versions: [
+          { option: 1, id: 'aaa111', release: 'Test.Movie.2020.2160p.WEB-DL.DDP5.1.Atmos.DV.HEVC-GRP', sizeBytes: 18.4 * 2 ** 30, source: 'Comet', resolution: '4K', hdr: 'Dolby Vision', audio: 'DD+ Atmos 5.1', video: 'HEVC', kind: 'WEB-DL' },
+          { option: 2, id: 'bbb222', release: 'Test.Movie.2020.1080p.BluRay.x264.DTS-HD.MA.5.1-GRP', sizeBytes: 12.1 * 2 ** 30, source: 'Cue', resolution: '1080p', audio: 'DTS-HD MA 5.1', video: 'H.264', kind: 'BluRay' },
+        ] }
+      }
       if (p.startsWith('/api/play/tmdb/')) {
         json = { title: 'Test movie', option: 1, options: 1, url: '/sample.webm', fileName: 'sample.webm', thumbs: 'sample' }
       }
@@ -386,6 +392,21 @@ try {
   if (process.env.CUE_SHOTS) await feed.screenshot({ path: process.env.CUE_SHOTS + '/web-trailers.png' })
   await feed.context().close()
   console.log('Trailer feed flips, keeps its place, drops Not interested and switches mix')
+
+  // The version list: ?choose=1 (a title page's Choose a version) opens on
+  // it, and the one picked is the one asked for.
+  const chooser = await open('/watch/play/movie/7000?choose=1')
+  const asked = []
+  chooser.page.on('request', r => { if (r.url().includes('/api/play/tmdb/')) asked.push(new URL(r.url()).search) })
+  await chooser.page.locator('.wx-versions .wx-version').nth(1).waitFor()
+  assert.equal(await chooser.page.locator('.wx-versions .wx-version').count(), 2)
+  assert.equal(asked.length, 0, 'nothing plays before a version is picked')
+  if (process.env.CUE_SHOTS) await chooser.page.screenshot({ path: process.env.CUE_SHOTS + '/web-versions.png' })
+  await chooser.page.locator('.wx-version[data-option="2"]').click()
+  await chooser.page.locator('.wx-player video').waitFor()
+  assert(asked.some(q => q.includes('option=2') && q.includes('pick=bbb222')), asked.join(' '))
+  await chooser.page.context().close()
+  console.log('Version list opens first and plays the one picked')
 
   await checkEntryRoutes()
   assert.deepEqual(errors, [])

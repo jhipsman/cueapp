@@ -6,6 +6,7 @@ import Icon from '../components/Icon'
 import { useDocumentTitle } from '../documentTitle'
 import { epCode, playHref, Spinner } from './parts'
 import { ReportSheet } from './reports'
+import { pickVersionYourself, VersionSheet } from './versions'
 import { FindLine } from './findLine'
 import { loadSubsPrefs, saveSubsPrefs, type SubsPrefs } from './subsPrefs'
 import { savedTheme } from './theme'
@@ -230,10 +231,13 @@ export default function PlayerPage() {
   const hideNote = useRef<number | undefined>(undefined)
   // The watch party this player is in, for asking for the party's version.
   const inParty = useRef(search.get('party') ?? '')
+  // The version list showing (versions.tsx); ?choose=1 opens with it.
+  const [choosing, setChoosing] = useState(false)
+  const chooseFirst = useRef(search.get('choose') === '1')
   useDocumentTitle(answer?.title ?? 'Playing')
 
   const load = useCallback(
-    async (option: number, fresh = false) => {
+    async (option: number, fresh = false, pick = '') => {
       if (loading.current) return
       loading.current = true
       const signal = loads.begin()
@@ -241,7 +245,7 @@ export default function PlayerPage() {
       window.clearTimeout(hideNote.current)
       setError('')
       try {
-        const a = await api.playTMDB(kind, tmdbId, season, episode, option, fresh, !onTV(), inParty.current, signal)
+        const a = await api.playTMDB(kind, tmdbId, season, episode, option, fresh, !onTV(), inParty.current, signal, pick)
         if (signal.aborted) return
         if (!a.url && !a.streamUrl && !a.youtube && !a.convert) throw new Error('No playable stream was found for this title.')
         setSelection({ key: titleKey, answer: a })
@@ -296,7 +300,19 @@ export default function PlayerPage() {
         setResumeReady(true)
       })
     }
-    void load(1)
+    // Pick version myself (or a title page's Choose a version): the version
+    // list first. Not in a party, which plays the party's version.
+    setChoosing(false)
+    const listFirst = chooseFirst.current
+    chooseFirst.current = false
+    if (!partyCode && listFirst) setChoosing(true)
+    else if (partyCode) void load(1)
+    else
+      void pickVersionYourself().then((on) => {
+        if (signal.aborted) return
+        if (on) setChoosing(true)
+        else void load(1)
+      })
     return () => {
       loads.cancel()
       conversions.cancel()
@@ -1023,14 +1039,31 @@ export default function PlayerPage() {
             <Icon name="x" size={20} />
           </button>
           <div className="wx-player-title">
-            {answer?.title ?? 'Finding the best version…'}
+            {answer?.title ?? (choosing ? 'Choosing a version' : 'Finding the best version…')}
             {note && <small role="status">{note}</small>}
           </div>
         </div>
       )}
 
       {!answer && !error && arrivedStill && <img className="wx-player-still" src={arrivedStill} alt="" />}
-      {(!answer || !resumeReady) && !error && <Spinner label="Finding the best version to play…" />}
+      {(!answer || !resumeReady) && !error && !choosing && <Spinner label="Finding the best version to play…" />}
+      {choosing && (
+        <VersionSheet
+          of={{ kind, tmdbId, season: kind === 'tv' ? season : undefined, episode: kind === 'tv' ? episode : undefined }}
+          current={answer?.option}
+          web={!onTV()}
+          onPick={(v) => {
+            setChoosing(false)
+            if (answer) resumeAt.current = Math.floor((conv?.offset ?? 0) + (video.current?.currentTime ?? 0))
+            loading.current = false
+            void load(v.option, false, v.id)
+          }}
+          onClose={() => {
+            setChoosing(false)
+            if (!answer && !loading.current) leave()
+          }}
+        />
+      )}
       {error && (
         <div className="wx-player-center">
           <p className="wx-error">{error}</p>
@@ -1218,6 +1251,11 @@ export default function PlayerPage() {
                       },
                     ]
                   : []),
+                {
+                  label: 'All versions',
+                  hint: answer.options > 1 ? `Pick from the ${answer.options} found` : 'See what was found',
+                  onClick: () => setChoosing(true),
+                },
                 {
                   label: 'Try another version',
                   hint: answer.option < answer.options ? `Version ${answer.option + 1} of ${answer.options}` : 'This is the last one found',
