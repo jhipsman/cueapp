@@ -67,7 +67,7 @@ class HomeActivity : ComponentActivity() {
         })
         api = CueApi(this, server)
         lifecycleScope.launch { CrashLog.sendSaved(this@HomeActivity, api) }
-        playback = Playback(api, lifecycleScope) { json ->
+        playback = Playback(api, lifecycleScope, warm = { url, size, resuming -> app.cue.tv.StartCache.warm(this, url, size, resuming) }) { json ->
             player.launch(
                 Intent(this, PlayerActivity::class.java)
                     .putExtra(PlayerActivity.EXTRA_JSON, json)
