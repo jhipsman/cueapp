@@ -303,9 +303,11 @@ struct LiveView: View {
                                 onFocus: { spot = (ch, nil) }
                                 onHide: { Task { await toggleHidden(ch) } }
                                 onMove: { by in Task { await moveFavorite(ch, by: by) } }
+                                .equatable()
                                 .frame(width: LiveView.tileWidth, height: LiveView.rowHeight)
                             GuideRow(channel: ch, shows: guide[ch.id] ?? [], start: viewStart, end: viewEnd, now: now,
                                      focus: $focusedShow) { play(ch) }
+                                .equatable()
                                 .frame(width: timeline, height: LiveView.rowHeight, alignment: .leading)
                         }
                     }
@@ -502,6 +504,21 @@ func channelColor(_ id: String) -> Color {
     h = h &* 0x2C1B3C6D
     h ^= h >> 12
     return Color(hue: Double(h % 360) / 360, saturation: 0.55, brightness: 0.36)
+}
+
+// Moving the highlight through the guide changes the banner above it.
+// Rows whose channel and shows are unchanged skip laying out again. The
+// actions are left out: each redraw makes new ones that do the same.
+extension ChannelTile: Equatable {
+    nonisolated static func == (a: ChannelTile, b: ChannelTile) -> Bool {
+        a.channel == b.channel && a.inFavorites == b.inFavorites
+    }
+}
+
+extension GuideRow: Equatable {
+    nonisolated static func == (a: GuideRow, b: GuideRow) -> Bool {
+        a.channel == b.channel && a.start == b.start && a.end == b.end && a.now == b.now && a.shows == b.shows
+    }
 }
 
 // A channel down the guide's left: its number, logo and name; white with

@@ -34,11 +34,32 @@ struct ArtworkRequest: Hashable {
     var key: NSString { "\(session?.uuidString ?? ""):\(pixels):\(url.absoluteString)" as NSString }
 }
 
-// URLCache keeps encoded responses. This small second cache lets a row
-// scroll back into view without decoding the same posters again. One actor
+// NSCache is safe to read from any thread. Views read it while they draw,
+// so a picture already decoded shows in the same frame, with no placeholder.
+final class DecodedArtwork: @unchecked Sendable {
+    let cache = NSCache<NSString, UIImage>()
+
+    init() {
+        // Room for a few screens of posters and backdrops at 4K (a 4K poster
+        // is about 1.5 MB decoded), scaled to the device and capped.
+        let share = Int(min(max(ProcessInfo.processInfo.physicalMemory / 24, 64 << 20), 192 << 20))
+        cache.totalCostLimit = share
+        cache.countLimit = 400
+    }
+}
+
+// URLCache keeps encoded responses. This second cache lets a row scroll
+// back into view without decoding the same posters again. One actor
 // serializes ImageIO work away from the main actor, with up to four fetches.
 actor ArtworkStore {
     static let shared = ArtworkStore()
+    private static let ready = DecodedArtwork()
+
+    // A picture already decoded at this size, without waiting.
+    static func cached(_ request: ArtworkRequest?) -> UIImage? {
+        guard let request else { return nil }
+        return ready.cache.object(forKey: request.key)
+    }
 
     private struct Load {
         let headers: [String: String]
@@ -46,15 +67,12 @@ actor ArtworkStore {
         var task: Task<Void, Never>?
     }
 
-    private let decoded = NSCache<NSString, UIImage>()
+    private var decoded: NSCache<NSString, UIImage> { Self.ready.cache }
     private var loads: [ArtworkRequest: Load] = [:]
     private var waiting: [ArtworkRequest] = []
     private var active = 0
 
-    private init() {
-        decoded.totalCostLimit = 48 << 20
-        decoded.countLimit = 128
-    }
+    private init() {}
 
     func image(_ request: ArtworkRequest, headers: [String: String] = [:]) async -> UIImage? {
         if let hit = decoded.object(forKey: request.key) { return hit }

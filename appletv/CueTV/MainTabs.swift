@@ -14,7 +14,9 @@ struct MainTabs: View {
     @State private var homeHistory = ShelfHistory()
     @State private var moviesHistory = ShelfHistory()
     @State private var showsHistory = ShelfHistory()
-    @State private var backdrop: String?
+    // Only the picture watches this, so a settled highlight on Home
+    // redraws the backdrop, not the menu and every shelf on the page.
+    @StateObject private var backdrop = BackdropModel()
     @FocusState private var menu: Page?
     @Namespace private var scope
     @Environment(\.resetFocus) private var resetFocus
@@ -29,7 +31,7 @@ struct MainTabs: View {
     var body: some View {
         NavigationStack(path: $nav.path) {
             ZStack(alignment: .leading) {
-                Backdrop(url: page == .home || page == .movies || page == .shows ? backdrop : nil)
+                PageBackdrop(model: backdrop, shown: page == .home || page == .movies || page == .shows)
                 pageView
                 // Open, the page dims behind the menu.
                 Look.background.opacity(menu != nil ? 0.35 : 0)
@@ -127,8 +129,8 @@ struct MainTabs: View {
                 pages.enableMenu()
                 menu = page
             }
-            .environment(\.setBackdrop, { [owner = pages.visit] url in
-                if owner == pages.visit { backdrop = url }
+            .environment(\.setBackdrop, { [owner = pages.visit, backdrop] url in
+                if owner == pages.visit, backdrop.url != url { backdrop.url = url }
             })
             .environment(\.pageReady, { [owner = pages.visit] in
                 pages.appeared(owner, highlight: menu, active: active)
@@ -169,7 +171,7 @@ struct MainTabs: View {
 
     private func show(_ next: Page) {
         guard page != next else { return }
-        backdrop = nil
+        backdrop.url = nil
         pages.preview(next)
     }
 
@@ -190,5 +192,20 @@ struct MainTabs: View {
         case .browse: CollectionsView()
         case .profile: SettingsView()
         }
+    }
+}
+
+@MainActor
+final class BackdropModel: ObservableObject {
+    @Published var url: String?
+}
+
+@MainActor
+private struct PageBackdrop: View {
+    @ObservedObject var model: BackdropModel
+    let shown: Bool
+
+    var body: some View {
+        Backdrop(url: shown ? model.url : nil)
     }
 }
