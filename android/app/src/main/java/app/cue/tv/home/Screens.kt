@@ -1078,11 +1078,12 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
             modifier = Modifier.focusRequester(memory.requester("featured/play")).onFocusChanged {
                 if (!it.isFocused) return@onFocusChanged
                 memory.key = "featured/play"
+                val resumingAt = (info?.resumePosition ?: 0.0) > 30 || (t.progress ?: 0.0) > 0.01
                 // Resume highlighted: what it will start, made ready now.
                 when {
-                    t.kind == "movie" -> playback.lookAhead("movie", t.tmdbId, 0, 0)
-                    t.season != null && t.episode != null -> playback.lookAhead("tv", t.tmdbId, t.season, t.episode)
-                    info?.resumeEpisode != null -> playback.lookAhead("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1)
+                    t.kind == "movie" -> playback.lookAhead("movie", t.tmdbId, 0, 0, resumingAt)
+                    t.season != null && t.episode != null -> playback.lookAhead("tv", t.tmdbId, t.season, t.episode, resumingAt)
+                    info?.resumeEpisode != null -> playback.lookAhead("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1, resumingAt)
                     info != null -> playback.lookAhead("tv", t.tmdbId, 1, 1)
                 }
             }
@@ -1248,8 +1249,8 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
             // What Play will start, found and opened on the server now (in
             // Light mode too, where no preview asks for it), so it starts at once.
             if (t.notOut == null) {
-                if (card.kind == "tv") playback.lookAhead("tv", card.tmdbId, t.resumeSeason ?: season.takeIf { it > 0 } ?: 1, t.resumeEpisode ?: 1)
-                else playback.lookAhead("movie", card.tmdbId, 0, 0)
+                if (card.kind == "tv") playback.lookAhead("tv", card.tmdbId, t.resumeSeason ?: season.takeIf { it > 0 } ?: 1, t.resumeEpisode ?: 1, (t.resumePosition ?: 0.0) > 30)
+                else playback.lookAhead("movie", card.tmdbId, 0, 0, (t.resumePosition ?: 0.0) > 30)
             }
         } catch (e: Exception) {
             problem = e.message ?: "Couldn't load this title."

@@ -428,6 +428,7 @@ fun StartingScreen(api: CueApi, s: Playback.Starting, note: String, back: () -> 
 // TextureView, which is clipped, rounded and layered like the rest of the
 // screen (a SurfaceView would cut a hole through the app instead), cropped
 // to fill its box whatever the video's shape.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun ClipLayer(api: CueApi, tile: Tile, modifier: Modifier = Modifier, sound: Boolean = false, stop: Boolean = false, onShown: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
@@ -459,7 +460,11 @@ fun ClipLayer(api: CueApi, tile: Tile, modifier: Modifier = Modifier, sound: Boo
     if (ended) return
     val crop = remember(u) { VideoCrop() }
     val player = remember(u) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
+        // Over the client the player uses too, so Play finds the connection
+        // to the file's server already open.
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app.cue.tv.StartCache.previewSource("CueTV/1")))
+            .build().apply {
             volume = 0f
             // The English sound, where the file has several.
             trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredAudioLanguage("en").build()

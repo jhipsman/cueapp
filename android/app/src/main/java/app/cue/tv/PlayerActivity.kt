@@ -1605,7 +1605,9 @@ class PlayerActivity : Activity() {
         val p = ExoPlayer.Builder(this, renderers)
             .setLoadControl(load)
             .setTrackSelector(selector)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            // Films and episodes: what the title page fetched ahead from the
+            // TV, the rest over the connection it already opened (StartCache).
+            .setMediaSourceFactory(DefaultMediaSourceFactory(if (live) http else StartCache.playerSource(this, "CueTV/1")))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
@@ -2512,6 +2514,8 @@ class PlayerActivity : Activity() {
                 .put("about", n.optString("overview")).put("still", n.optString("stillUrl"))
             val a = getJson("/api/play/tmdb/tv/$id/$ns/$ne?option=1" + (if (partyCode.isNotEmpty()) "&party=$partyCode" else "")) ?: return@Thread
             if (a.optString("url").isEmpty() || a.optString("youtube").isNotEmpty()) return@Thread
+            // Its start fetched onto the TV too, so it starts at once.
+            StartCache.warm(this, a.optString("url"), a.optLong("sizeBytes", 0L), resuming = false)
             val label = "S$ns:E$ne"
             val sub = listOf(label, a.optString("quality"), a.optString("source").takeIf { it.isNotEmpty() }?.let { "via $it" } ?: "")
                 .filter { it.isNotEmpty() }.joinToString(" · ")
