@@ -395,17 +395,6 @@ struct CardRow: View {
     }
 }
 
-// Each move along a row updates Home's remembered spot, which redraws Home.
-// The other rows haven't changed, so they skip rebuilding their posters.
-// onFocus is left out: every Home redraw makes a new one that does the same.
-extension CardRow: Equatable {
-    nonisolated static func == (a: CardRow, b: CardRow) -> Bool {
-        a.title == b.title && a.wide == b.wide && a.removable == b.removable
-            && a.releaseReminder == b.releaseReminder && a.remembered == b.remembered
-            && a.restore == b.restore && a.items == b.items
-    }
-}
-
 // Show the title immediately. Reserve the same space while its logo loads
 // so Play and the other controls stay put even on a slow connection.
 @MainActor
