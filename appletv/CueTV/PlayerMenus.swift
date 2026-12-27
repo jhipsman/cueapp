@@ -519,9 +519,9 @@ private struct VersionLine: View {
 }
 
 private struct VersionLineStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
+    func makeBody(configuration: Configuration) -> some View { LineBody(configuration: configuration) }
 
-    private struct Body: View {
+    private struct LineBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isFocused) private var focused
         @Environment(\.accessibilityReduceMotion) private var still
