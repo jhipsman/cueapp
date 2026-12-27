@@ -61,6 +61,10 @@ struct PlayerScreen: View {
                 }
                 if let panel { popover(panel, g) }
                 finding
+                if playback.choosing, let r = playback.request {
+                    VersionSheet(request: r, current: playback.player == nil ? 0 : playback.option,
+                                 pick: { playback.play($0) }, close: { playback.closeVersions() })
+                }
                 if reporting, let r = playback.request {
                     ReportSheet(request: r, release: playback.releaseName) { sent in
                         reporting = false
@@ -396,6 +400,7 @@ struct PlayerScreen: View {
                 let marked = playback.skips?.intro != nil || playback.skips?.recap != nil
                 MenuRow(marked ? "Skip intro is on" : "Skip intro: no times yet", off: true) {}
             }
+            MenuRow("All versions", hint: playback.options > 1 ? "Pick from the \(playback.options) found" : "See what was found") { pick { playback.choosing = true } }
             MenuRow("Try another version", hint: playback.option < playback.options ? "Version \(playback.option + 1) of \(playback.options)" : "This is the last one found",
                     off: playback.option >= playback.options) { pick { playback.otherVersion() } }
             if !playback.releaseName.isEmpty {

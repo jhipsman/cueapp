@@ -47,6 +47,10 @@ final class PhonePlayback: ObservableObject {
         didSet { player?.defaultRate = speed; if playing { player?.rate = speed } }
     }
     @Published var fill = false
+    // The version list showing (VersionSheet); chooseFirst opens on it.
+    @Published var choosing = false
+    var chooseFirst = false
+    private var pick = ""
 
     private(set) weak var cue: Cue?
     let channels: [Channel]
@@ -110,7 +114,16 @@ final class PhonePlayback: ObservableObject {
 
     func start() {
         switch source {
-        case .title: load()
+        case .title:
+            // Pick version myself (Streaming quality), or a title page's
+            // Choose a version: the version list first.
+            status = "Finding a version…"
+            Task { [weak self] in
+                guard let self, let cue = self.cue else { return }
+                let list = self.chooseFirst ? true : await cue.pickVersionList()
+                guard !self.closed else { return }
+                if list { self.choosing = true; self.status = "Choose a version" } else { self.load() }
+            }
         case .live(let ch): tune(ch)
         }
     }
@@ -175,6 +188,24 @@ final class PhonePlayback: ObservableObject {
         option += 1
         retries = 0
         load()
+    }
+
+    // A version picked from the list, from where you are.
+    func play(_ v: VersionRow) {
+        guard request != nil else { return }
+        choosing = false
+        if player != nil { resumeAt = position }
+        option = v.option
+        pick = v.id
+        retries = 0
+        load()
+    }
+
+    // The list closed without a pick: before anything played, the player
+    // closes too.
+    func closeVersions() {
+        choosing = false
+        if player == nil && loading == nil { close() }
     }
 
     // This isn't the title at all: Cue never uses this version for it again.
@@ -320,8 +351,9 @@ final class PhonePlayback: ObservableObject {
     private func open(_ request: PlayRequest, at start: Double) async {
         guard let cue, !closed else { return }
         do {
-            let a = try await cue.playAnswer(request, option: option)
+            let a = try await cue.playAnswer(request, option: option, pick: pick)
             guard !Task.isCancelled, !closed else { return }
+            pick = ""
             option = max(option, a.option ?? option)
             options = max(option, a.options ?? 1)
             quality = a.quality ?? ""
@@ -760,9 +792,12 @@ struct PlayRequests: ViewModifier {
         content.onChange(of: cue.playing?.id) { _, id in
             guard let request = cue.playing, request.id == id else { return }
             let owner = cue
-            PlayerHost.shared.show(PhonePlayback(.title(request), cue: owner) { [weak owner] in
+            let playback = PhonePlayback(.title(request), cue: owner) { [weak owner] in
                 if owner?.playing?.id == id { owner?.playing = nil }
-            })
+            }
+            playback.chooseFirst = owner.chooseVersion
+            owner.chooseVersion = false
+            PlayerHost.shared.show(playback)
         }
     }
 }

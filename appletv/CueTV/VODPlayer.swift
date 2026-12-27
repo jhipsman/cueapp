@@ -31,6 +31,12 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private var options = 1
     var hasOtherVersion: Bool { options > 1 }
     var versionLabel: String { "Other version · Playing \(option) of \(options)" }
+    // The version list showing (VersionPickerView in PlayerMenus.swift): with Pick
+    // version myself on, Play opens on it, and Other version opens it.
+    @Published var choosing = false
+    private var pick = ""
+    private var choseFirst = false
+    var playingOption: Int { player == nil ? 0 : option }
     private var offset: Double = 0 // where a conversion started: its time 0
     private var knownDuration: Double = 0
     private let monitor = PlayerMonitor()
@@ -88,7 +94,43 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
             advance()
             return
         }
+        if choosing { return }
+        if !choseFirst && player == nil {
+            choseFirst = true
+            let asked = cue.chooseVersion
+            cue.chooseVersion = false
+            status = "Finding a version…"
+            Task { [weak self] in
+                let list = asked ? true : await cue.pickVersionList()
+                guard let self, self.active else { return }
+                if list { self.choosing = true; self.status = "Choose a version" } else { self.load() }
+            }
+            return
+        }
         load()
+    }
+
+    // A version picked from the list, from where you are.
+    func play(_ v: VersionRow) {
+        guard active, !advancing else { return }
+        choosing = false
+        if let player {
+            resumeAt = position
+            paused = player.timeControlStatus == .paused
+            save(refresh: true)
+        }
+        retries = 0
+        refreshedSource = false
+        option = v.option
+        pick = v.id
+        load()
+    }
+
+    // The list closed without a pick: before anything played, the player
+    // closes too.
+    func closeVersions() {
+        choosing = false
+        if player == nil, problem.isEmpty, let cue, cue.playing?.id == presentationID { cue.playing = nil }
     }
 
     private func belongsTo(_ cue: Cue) -> Bool {
@@ -156,8 +198,9 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
     private func open(at start: Double) async {
         guard let cue, belongsTo(cue), cue.playing?.id == presentationID else { return }
         do {
-            let a = try await cue.playAnswer(request, option: option)
+            let a = try await cue.playAnswer(request, option: option, pick: pick)
             guard !Task.isCancelled, belongsTo(cue), cue.playing?.id == presentationID else { return }
+            pick = ""
             // The server can skip unavailable versions before replying.
             option = max(option, a.option ?? option)
             options = max(option, a.options ?? 1)
@@ -631,6 +674,10 @@ final class Playback: NSObject, ObservableObject, AVPlayerViewControllerDelegate
 
     func otherVersion() {
         guard active, !advancing else { return }
+        if cue?.pickVersionListKnown == true {
+            choosing = true
+            return
+        }
         if let player {
             resumeAt = position
             paused = player.timeControlStatus == .paused
@@ -839,7 +886,11 @@ struct VODPlayerScreen: View {
             if playback.player != nil && playback.problem.isEmpty {
                 ShiftedSubtitles(shifter: playback.subtitleShifter)
             }
-            PinnedScoreView(playing: true, visible: panel == nil)
+            if playback.choosing {
+                VersionPickerView(request: playback.request, current: playback.playingOption,
+                            pick: { playback.play($0) }, close: { playback.closeVersions() })
+            }
+            PinnedScoreView(playing: true, visible: panel == nil && !playback.choosing)
         }
         .onChange(of: playback.player) { _, _ in panel = nil }
         .onAppear { if phase == .active { playback.start(cue: cue) } }

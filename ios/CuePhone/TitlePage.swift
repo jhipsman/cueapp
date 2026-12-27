@@ -155,6 +155,9 @@ struct TitlePage: View {
             }
             RoundIcon(icon: inList ? "check" : "plus", on: inList, line: 2.5, label: inList ? "In My List" : "Add to My List") { toggleList(t) }
             RoundIcon(icon: "layers", size: 19, label: "Add to a collection") { collecting = true }
+            if (t.notOut ?? "").isEmpty {
+                RoundIcon(icon: "list", size: 19, label: "Choose a version") { cue.chooseVersion = true; play(t) }
+            }
             if t.theaterNote?.isEmpty == false {
                 RoundIcon(icon: reminding ? "check" : "clock", on: reminding, size: 18, label: "Remind me when it streams") { remind(t) }
             }

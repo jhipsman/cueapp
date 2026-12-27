@@ -734,6 +734,8 @@ struct StreamPrefs: Codable, Equatable {
     var efficient: Bool
     var lightSound: Bool
     var services: [String]?
+    var readyOnly: String?
+    var pickVersion: String? // "list": Play shows every version found to pick from
 }
 
 @MainActor
@@ -749,6 +751,9 @@ struct QualityPage: View {
                 PageTitle(text: "Streaming quality")
                 DimText("How \(cue.profileName) wants a version picked on Play, on every device.")
                 if let p = prefs {
+                    SectionTitle(text: "Choosing a version", size: 18).padding(.top, 18).padding(.bottom, 2)
+                    toggle("Pick version myself", "Play shows every version Cue found, with its picture, sound, size and where it came from, and you pick one. Off, Play picks the best by the choices below.",
+                           p.pickVersion == "list") { prefs?.pickVersion = p.pickVersion == "list" ? "auto" : "list" }
                     choices("Picture", p.quality, [("4k", "4K", "The sharpest, on a 4K TV"), ("1080p", "1080p", "Full HD, lighter on the connection"),
                                                    ("720p", "720p", "For a slow connection or a small screen")]) { prefs?.quality = $0 }
                     choices("File size", p.size, [("smart", "Smart", "The size streaming services use: as sharp, starts fast, no stutter"), ("10", "Up to 10 GB", "For a two-hour film"),
@@ -770,7 +775,8 @@ struct QualityPage: View {
                     HStack(spacing: 12) {
                         Button("Save", action: save).buttonStyle(PhonePill(primary: true))
                         Button("Cue’s recommended") {
-                            prefs = StreamPrefs(quality: "4k", size: "smart", remux: "avoid", hdr: "prefer", dolbyVision: "allow", efficient: true, lightSound: true, services: p.services)
+                            prefs = StreamPrefs(quality: "4k", size: "smart", remux: "avoid", hdr: "prefer", dolbyVision: "allow", efficient: true, lightSound: true, services: p.services,
+                                                readyOnly: p.readyOnly, pickVersion: p.pickVersion)
                         }
                         .buttonStyle(PhonePill())
                     }
@@ -810,6 +816,7 @@ struct QualityPage: View {
         Task {
             do {
                 let _: Empty? = try await cue.send("PUT", "/api/profile/streaming", body: body)
+                cue.keepPickVersion(prefs.pickVersion == "list")
                 nav.back()
             } catch { problem = error.localizedDescription }
         }

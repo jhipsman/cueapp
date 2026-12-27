@@ -176,6 +176,10 @@ struct TitleView: View {
                     .sheet(isPresented: $collecting) {
                         CollectionPicker(kind: t.kind, tmdbId: t.tmdbId, title: t.title).environmentObject(cue)
                     }
+                // Every version found, to pick the one to play.
+                if (t.notOut ?? "").isEmpty {
+                    round("Choose a version", "list.bullet", on: false) { cue.chooseVersion = true; play(t) }
+                }
                 if let n = t.nextEpisode {
                     // Notify Me: told once the next episode can be watched here.
                     round(nextNotify ? "We’ll tell you when S\(n.season):E\(n.episode) is ready to watch" : "Notify me when S\(n.season):E\(n.episode) is ready to watch",

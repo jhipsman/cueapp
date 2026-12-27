@@ -497,6 +497,41 @@ struct PlayAnswer: Decodable {
     var thumbs: String? = nil // a token for /api/thumb: frames for the time bar
 }
 
+// One version in the version list (GET /api/play/versions/...), in Play's
+// order: option 1 is the one Play picks by itself. Played with pick=id.
+struct VersionRow: Decodable, Identifiable, Hashable, Sendable {
+    let option: Int
+    let id: String
+    let release: String
+    var sizeBytes: Int64? = nil
+    let source: String
+    var resolution: String? = nil // "4K", "1080p"…
+    var hdr: String? = nil // "Dolby Vision", "HDR10+", "HDR"
+    var audio: String? = nil // "DD+ Atmos 5.1"…
+    var video: String? = nil // "HEVC", "AV1", "H.264"
+    var kind: String? = nil // "WEB-DL", "BluRay", "Remux"…
+    var edition: String? = nil
+    var languages: [String]? = nil
+    var youtube: Bool? = nil
+
+    // "WEB-DL · HEVC · DD+ Atmos 5.1 · Extended"
+    var details: String {
+        [kind, video, audio, edition, languages?.joined(separator: ", ")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    // "18.4 GB", "740 MB"
+    var size: String {
+        guard let b = sizeBytes, b > 0 else { return "" }
+        let gb = Double(b) / 1_073_741_824
+        return gb >= 1 ? String(format: "%.1f GB", gb) : "\(b / 1_048_576) MB"
+    }
+}
+
+struct VersionList: Decodable, Sendable {
+    let title: String
+    let versions: [VersionRow]
+}
+
 struct ConvertInfo: Decodable {
     let duration: Double
     let hls: String
