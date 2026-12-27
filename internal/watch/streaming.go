@@ -37,6 +37,9 @@ type StreamPrefs struct {
 	// ("netflix", "disney"…): their titles get a button that opens the
 	// service's own app, and Cue doesn't fetch them ahead of time.
 	Services []string `json:"services"`
+	// PickVersion: "auto" (Play picks the best version by itself) or
+	// "list" (Play shows every version found to pick from, as in Omni).
+	PickVersion string `json:"pickVersion"`
 }
 
 // ServiceKeys are the services a profile can say it has, in the order
@@ -44,7 +47,7 @@ type StreamPrefs struct {
 var ServiceKeys = []string{"netflix", "prime", "disney", "max", "hulu", "peacock", "paramount", "appletv"}
 
 // DefaultStreamPrefs: 4K at the size streaming services use, no Remux.
-var DefaultStreamPrefs = StreamPrefs{Quality: "4k", Size: "smart", Remux: "avoid", HDR: "prefer", DolbyVision: "allow", Efficient: true, LightSound: true, ReadyOnly: "on"}
+var DefaultStreamPrefs = StreamPrefs{Quality: "4k", Size: "smart", Remux: "avoid", HDR: "prefer", DolbyVision: "allow", Efficient: true, LightSound: true, ReadyOnly: "on", PickVersion: "auto"}
 
 var (
 	prefQualities = map[string]bool{"4k": true, "1080p": true, "720p": true}
@@ -71,6 +74,9 @@ func (p StreamPrefs) Clean() StreamPrefs {
 	}
 	if p.ReadyOnly != "on" && p.ReadyOnly != "off" {
 		p.ReadyOnly = d.ReadyOnly
+	}
+	if p.PickVersion != "auto" && p.PickVersion != "list" {
+		p.PickVersion = d.PickVersion
 	}
 	known := map[string]bool{}
 	for _, k := range ServiceKeys {

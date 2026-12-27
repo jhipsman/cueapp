@@ -12,6 +12,9 @@ func (s *Server) watchRoutes(member, admin, releases, manage, play, subs routeGr
 	// Watch: browse and stream anything (watch_api.go, play.go).
 	play.HandleFunc("GET /api/play/tmdb/movie/{tmdbId}", s.handlePlayTMDBMovie)
 	play.HandleFunc("POST /api/play/wrong", s.handleWrongVersion)
+	// Every version found, to pick from (play_versions.go).
+	play.HandleFunc("GET /api/play/versions/movie/{tmdbId}", s.handleVersionsMovie)
+	play.HandleFunc("GET /api/play/versions/tv/{tmdbId}/{season}/{episode}", s.handleVersionsEpisode)
 	play.HandleFunc("POST /api/play/crash", s.handleTVCrash)
 	play.HandleFunc("POST /api/play/frames", s.handleTVFrames)
 	// Browse: services, collections, film series (browse.go).

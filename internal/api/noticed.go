@@ -83,7 +83,7 @@ func (t *noticedTally) filedAs(k noticedKey, id int64) {
 // past the first (not a look-ahead) counts as moving on.
 func (s *Server) noteVersionMove(r *http.Request, kind string, tmdbID, season, episode int) {
 	opt, _ := strconv.Atoi(r.URL.Query().Get("option"))
-	if opt < 2 || r.URL.Query().Get("prefetch") != "" || r.URL.Query().Get("party") != "" || s.WatchRepo == nil {
+	if opt < 2 || r.URL.Query().Get("prefetch") != "" || r.URL.Query().Get("pick") != "" || r.URL.Query().Get("party") != "" || s.WatchRepo == nil {
 		return
 	}
 	prof, ok := s.activeProfile(r)

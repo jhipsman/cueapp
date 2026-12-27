@@ -152,6 +152,27 @@ class CueApi(ctx: Context, val server: String) {
         }
     }
 
+    // This profile's Pick version myself (Settings > Playback): asked once a
+    // few minutes, so Play doesn't wait on it each time.
+    private var pickList: Triple<String, Boolean, Long>? = null
+
+    suspend fun pickVersionList(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        pickList?.takeIf { it.first == profileToken && now - it.third < 5 * 60_000L }?.let { return it.second }
+        val on = kotlinx.coroutines.withTimeoutOrNull(2000) {
+            runCatching { obj("/api/profile/streaming").optString("pickVersion") == "list" }.getOrNull()
+        } ?: return pickList?.second ?: false
+        pickList = Triple(profileToken, on, now)
+        return on
+    }
+
+    suspend fun setPickVersionList(on: Boolean) {
+        // The rest of the preferences go back as they are.
+        val prefs = obj("/api/profile/streaming").put("pickVersion", if (on) "list" else "auto")
+        request("PUT", "/api/profile/streaming", prefs)
+        pickList = Triple(profileToken, on, android.os.SystemClock.elapsedRealtime())
+    }
+
     suspend fun obj(path: String): JSONObject = 
         withContext(Dispatchers.IO) { JSONObject(request("GET", path).ifEmpty { "{}" }) }
     suspend fun arr(path: String): JSONArray = 

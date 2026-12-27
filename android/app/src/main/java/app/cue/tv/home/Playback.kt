@@ -51,6 +51,16 @@ class Playback(
     var opening by mutableStateOf(false)
         private set
 
+    // The version list (Settings > Playback > Pick version myself): every
+    // version found, to pick from, as Play is pressed and from the player's
+    // Other version (VersionPicker in Versions.kt). rows is null while
+    // they're found.
+    data class Picker(val title: String, val rows: List<VersionRow>?, val current: Int, val problem: String = "")
+    var picker by mutableStateOf<Picker?>(null)
+        private set
+    private var pickVod: Vod? = null
+    private var pickStart: Double? = null
+
     fun cancelStarting() {
         startJob?.cancel()
         starting = null
@@ -69,18 +79,30 @@ class Playback(
         upNext = null
     }
 
-    private data class Vod(val kind: String, val id: Int, var season: Int, var episode: Int, var option: Int = 1, var options: Int = 1, var silent: Int = 0, var party: String = "")
+    private data class Vod(val kind: String, val id: Int, var season: Int, var episode: Int, var option: Int = 1, var options: Int = 1, var silent: Int = 0, var party: String = "", var pick: String = "")
 
     private var vod: Vod? = null
     private var upNextParty = ""
     private var live: Channel? = null
     private var liveList: List<Channel> = emptyList()
 
-    fun play(card: Tile) = playTitle(card.kind, card.tmdbId, card.season ?: 1, card.episode ?: 1)
+    // The version list for a title, whatever the setting (the title page's
+    // Choose a version).
+    fun chooseVersion(kind: String, id: Int, season: Int, episode: Int, startSec: Double? = null) {
+        startJob?.cancel()
+        val v = Vod(kind, id, if (kind == "tv") season else 0, if (kind == "tv") episode else 0)
+        live = null
+        startJob = scope.launch { showPicker(v, startSec) }
+    }
+
+    fun play(card: Tile) = playTitle(card.kind, card.tmdbId, card.season ?: 1, card.episode ?: 1, choose = true)
 
     // party: a watch party's code (joined from Home, or carried on to the next episode).
-    fun playTitle(kind: String, id: Int, season: Int, episode: Int, startSec: Double? = null, party: String = "") {
+    // choose: pressed by someone (not the next episode playing on), so with
+    // Pick version myself on, the version list comes first.
+    fun playTitle(kind: String, id: Int, season: Int, episode: Int, startSec: Double? = null, party: String = "", choose: Boolean = false) {
         startJob?.cancel()
+        picker = null
         // The player has the connection to itself from now.
         app.cue.tv.StartCache.stopWarming()
         val v = Vod(kind, id, if (kind == "tv") season else 0, if (kind == "tv") episode else 0, party = party)
@@ -89,6 +111,10 @@ class Playback(
         opening = true
         startJob = scope.launch {
             try {
+                if (choose && party.isEmpty() && api.pickVersionList()) {
+                    showPicker(v, startSec)
+                    return@launch
+                }
                 openVod(v, startSec)
             } finally {
                 if (vod === v) opening = false
@@ -150,7 +176,8 @@ class Playback(
                 }
                 val picture = async { withTimeoutOrNull(1500) { runCatching { api.title(v.kind, v.id).card.backdrop }.getOrNull() } ?: "" }
                 // In a party: the party's version, the same for everyone.
-                val answer = api.obj("$path?option=${v.option}" + (if (v.party.isNotEmpty()) "&party=${v.party}" else ""))
+                val answer = api.obj("$path?option=${v.option}" + (if (v.party.isNotEmpty()) "&party=${v.party}" else "") +
+                    (if (v.pick.isNotEmpty()) "&pick=${v.pick}" else ""))
                 android.util.Log.i(START_TAG, "answer ${android.os.SystemClock.elapsedRealtime() - pressed} ms (${v.kind} ${v.id} option ${v.option})")
                 if (answer.optString("youtube").isNotEmpty()) {
                     startAt.cancel(); skipTimes.cancel(); picture.cancel()
@@ -158,6 +185,9 @@ class Playback(
                 } else Opened(answer, startAt.await(), skipTimes.await(), picture.await())
             }
             v.options = maxOf(a.optInt("options", 1), 1)
+            // The one picked may not have opened: the one after it played.
+            v.option = maxOf(a.optInt("option", v.option), 1)
+            v.pick = ""
             if (a.optString("youtube").isNotEmpty()) {
                 if (v.option < v.options) {
                     v.option++
@@ -369,7 +399,9 @@ class Playback(
                     }
                 }
             }
-            "other" -> nextVersion(v, position.toDouble(), "")
+            "other" -> startJob = scope.launch {
+                if (v.party.isEmpty() && api.pickVersionList()) showPicker(v, position.toDouble()) else nextVersion(v, position.toDouble(), "")
+            }
             // The wrong video for this title: never this version again; the
             // same number is now the next one.
             "wrong" -> startJob = scope.launch {
@@ -388,6 +420,50 @@ class Playback(
             }
             "error" -> nextVersion(v, position.toDouble(), "Version ${v.option} wouldn't play.")
         }
+    }
+
+    // The version list for v, then the one picked plays from start.
+    private suspend fun showPicker(v: Vod, start: Double?) {
+        pickVod = v
+        pickStart = start
+        opening = false
+        val title = if (v.kind == "tv") "S${v.season}:E${v.episode}" else ""
+        picker = Picker(title, null, if (vod === v && v.options > 1) v.option else 0)
+        val path = if (v.kind == "tv") "/api/play/versions/tv/${v.id}/${v.season}/${v.episode}" else "/api/play/versions/movie/${v.id}"
+        try {
+            val a = api.obj(path)
+            val rows = VersionRow.list(a.optJSONArray("versions") ?: JSONArray())
+            if (pickVod !== v) return
+            picker = picker?.copy(title = a.optString("title").ifEmpty { title }, rows = rows,
+                problem = if (rows.isEmpty()) "No versions were found." else "")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (pickVod === v) picker = picker?.copy(rows = emptyList(), problem = e.message ?: "Couldn't find the versions.")
+        }
+    }
+
+    fun pickVersion(row: VersionRow) {
+        val v = pickVod ?: return
+        picker = null
+        pickVod = null
+        v.option = row.option
+        v.pick = row.id
+        vod = v
+        opening = true
+        startJob?.cancel()
+        startJob = scope.launch {
+            try {
+                openVod(v, pickStart)
+            } finally {
+                if (vod === v) opening = false
+            }
+        }
+    }
+
+    fun closePicker() {
+        picker = null
+        pickVod = null
     }
 
     private fun nextVersion(v: Vod, position: Double, why: String) {

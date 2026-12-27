@@ -396,3 +396,143 @@ private struct EpisodeMenu: View {
         }
     }
 }
+
+// ---- The version list ----
+//
+// Every version Cue found for a film or an episode, in the order Play tries
+// them (the first is what Play picks by itself), each with its picture,
+// HDR, sound, size and where it came from, to pick the one to play. Opened
+// by Play with Streaming quality > Pick version myself on (Other version
+// then too), and from a title page's Choose a version.
+struct VersionPickerView: View {
+    @EnvironmentObject var cue: Cue
+    let request: PlayRequest
+    let current: Int // the option playing now; 0 before anything plays
+    let pick: (VersionRow) -> Void
+    let close: () -> Void
+    @State private var list: VersionList?
+    @State private var problem = ""
+    @FocusState private var focus: String?
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(0.75).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Choose a version").font(.system(size: 44, weight: .bold))
+                Text([list?.title ?? request.title, count].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 26)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                if let rows = list?.versions {
+                    if rows.isEmpty {
+                        Text(problem.isEmpty ? "No versions were found." : problem).font(.system(size: 26)).foregroundStyle(.white.opacity(0.8))
+                        Button("Back", action: close).buttonStyle(PillStyle(primary: true)).focused($focus, equals: "back")
+                    } else {
+                        ScrollViewReader { reader in
+                            ScrollView {
+                                LazyVStack(spacing: 14) {
+                                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, v in
+                                        Button { pick(v) } label: { VersionLine(v: v, best: i == 0, playing: v.option == current) }
+                                            .buttonStyle(VersionLineStyle())
+                                            .focused($focus, equals: v.id)
+                                            .id(v.id)
+                                    }
+                                }
+                                .padding(.vertical, 12).padding(.horizontal, 16)
+                            }
+                            .scrollClipDisabled()
+                            .onAppear {
+                                let at = rows.first(where: { $0.option == current }) ?? rows[0]
+                                reader.scrollTo(at.id, anchor: .center)
+                                focus = at.id
+                            }
+                        }
+                    }
+                } else if problem.isEmpty {
+                    HStack(spacing: 20) {
+                        LoadingMark()
+                        Text("Finding every version…").font(.system(size: 26)).foregroundStyle(.white.opacity(0.8))
+                    }
+                } else {
+                    Text(problem).font(.system(size: 26)).foregroundStyle(.white.opacity(0.8))
+                    Button("Back", action: close).buttonStyle(PillStyle(primary: true)).focused($focus, equals: "back")
+                }
+            }
+            .padding(48)
+            .frame(width: 1100, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color(rgb: 0x1B1D22).opacity(0.97), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.vertical, 60).padding(.trailing, 80)
+            .focusSection()
+        }
+        .onExitCommand(perform: close)
+        .task {
+            do {
+                list = try await cue.versions(request)
+                if list?.versions.isEmpty == true { focus = "back" }
+            } catch is CancellationError {
+            } catch {
+                problem = error.localizedDescription
+                focus = "back"
+            }
+        }
+    }
+
+    private var count: String {
+        guard let n = list?.versions.count else { return "" }
+        return n == 1 ? "1 version found" : "\(n) versions found"
+    }
+}
+
+private struct VersionLine: View {
+    let v: VersionRow
+    let best: Bool
+    let playing: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 24) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    if let r = v.resolution ?? (v.youtube == true ? "YouTube" : nil), !r.isEmpty { tag(r) }
+                    if let h = v.hdr, !h.isEmpty { tag(h) }
+                    if best { mark("BEST MATCH") }
+                    if playing { mark("PLAYING") }
+                }
+                if !v.details.isEmpty { Text(v.details).font(.system(size: 26, weight: .semibold)).lineLimit(1) }
+                Text(v.release).font(.system(size: 20)).opacity(0.65).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 6) {
+                if !v.size.isEmpty { Text(v.size).font(.system(size: 28, weight: .bold)) }
+                Text(v.source).font(.system(size: 20)).opacity(0.7)
+            }
+        }
+    }
+
+    private func tag(_ s: String) -> some View {
+        Text(s).font(.system(size: 18, weight: .bold))
+            .padding(.horizontal, 10).padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.primary.opacity(0.5), lineWidth: 2))
+    }
+
+    private func mark(_ s: String) -> some View {
+        Text(s).font(.system(size: 18, weight: .bold)).tracking(1.2).foregroundStyle(CueLook.accent)
+    }
+}
+
+private struct VersionLineStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { LineBody(configuration: configuration) }
+
+    private struct LineBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 26).padding(.vertical, 18)
+                .foregroundStyle(focused ? Look.ink : .white)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(focused ? Color.white : Color.white.opacity(0.06)))
+                .scaleEffect(focused && !still ? 1.02 : 1)
+                .animation(still ? nil : Look.settle, value: focused)
+        }
+    }
+}

@@ -108,7 +108,7 @@ fun SettingsScreen(api: CueApi, switchProfile: () -> Unit, changeServer: () -> U
                 when (showing) {
                     SettingsSection.Home -> HomeSettings()
                     SettingsSection.Account -> AccountSettings(api, switchProfile, changeServer, openWeb) { managing = true }
-                    SettingsSection.Playback -> PlaybackSettings()
+                    SettingsSection.Playback -> PlaybackSettings(api)
                     SettingsSection.Problems -> ProblemsSettings(api)
                     SettingsSection.About -> AboutSettings(api)
                 }
@@ -217,8 +217,11 @@ private fun AccountSettings(api: CueApi, switchProfile: () -> Unit, changeServer
 private val subtitleChoices = listOf("" to "As in Watch", "en" to "English", "off" to "Off")
 
 @Composable
-private fun PlaybackSettings() {
+private fun PlaybackSettings(api: CueApi) {
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var pickList by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { pickList = runCatching { api.pickVersionList() }.getOrNull() }
     val player = remember { ctx.getSharedPreferences("player", Context.MODE_PRIVATE) }
     var subs by remember { mutableStateOf(player.getString("subs", "") ?: "") }
     var surround by remember { mutableStateOf(player.getBoolean("surround", true)) }
@@ -249,6 +252,19 @@ private fun PlaybackSettings() {
         ) {
             light = !light
             LightMode.set(ctx, light)
+        }
+        Gap(12.dp)
+        Heading("THIS PROFILE")
+        SettingRow(
+            "Pick version myself",
+            if (pickList == true) "Play shows every version found (picture, sound, size) to pick from." else "Play picks the best version by itself. Turn on to pick from every version found.",
+            when (pickList) { true -> "On"; false -> "Off"; null -> "" },
+        ) {
+            val next = pickList != true
+            pickList = next
+            scope.launch {
+                if (runCatching { api.setPickVersionList(next) }.isFailure) pickList = !next
+            }
         }
     }
 }

@@ -48,6 +48,9 @@ final class Cue: ObservableObject {
     }
     // What's playing full screen (a film or an episode); Root shows it.
     @Published var playing: PlayRequest?
+    // Set with playing by a title page's Choose a version: the player opens
+    // on the version list.
+    var chooseVersion = false
     // Goes up when what Home shows has changed here (a title taken off
     // Continue Watching, a thumb): Home loads again.
     @Published var homeChanges = 0
@@ -353,10 +356,42 @@ final class Cue: ObservableObject {
 
     // The version to play. client=web asks for the conversion token too, for
     // files Apple's player can't open (MKV), which Cue converts as it plays.
-    func playAnswer(_ r: PlayRequest, option: Int) async throws -> PlayAnswer {
+    // pick: a version picked from the version list (its id), played even if
+    // the list was searched again since.
+    func playAnswer(_ r: PlayRequest, option: Int, pick: String = "") async throws -> PlayAnswer {
         let path = r.kind == "tv" ? "/api/play/tmdb/tv/\(r.tmdbId)/\(r.season)/\(r.episode)" : "/api/play/tmdb/movie/\(r.tmdbId)"
-        return try await get("\(path)?option=\(option)&client=web")
+        return try await get("\(path)?option=\(option)&client=web" + (pick.isEmpty ? "" : "&pick=\(pick)"))
     }
+
+    // Every version found, in Play's order for this player, to pick from.
+    func versions(_ r: PlayRequest, fresh: Bool = false) async throws -> VersionList {
+        let path = r.kind == "tv" ? "/api/play/versions/tv/\(r.tmdbId)/\(r.season)/\(r.episode)" : "/api/play/versions/movie/\(r.tmdbId)"
+        return try await get("\(path)?client=web" + (fresh ? "&fresh=1" : ""))
+    }
+
+    // This profile's Pick version myself (Streaming quality): Play shows the
+    // version list first. Asked once every few minutes, so Play doesn't wait
+    // on it each time.
+    private var pickList: (profile: String, on: Bool, at: Date)?
+    func pickVersionList() async -> Bool {
+        if let k = pickList, k.profile == profileToken, Date().timeIntervalSince(k.at) < 120 { return k.on }
+        struct Prefs: Decodable, Sendable { let pickVersion: String? }
+        let asked = Task { () -> Bool? in
+            guard let p: Prefs = try? await self.get("/api/profile/streaming") else { return nil }
+            return p.pickVersion == "list"
+        }
+        let timeout = Task { try? await Task.sleep(for: .seconds(2)); asked.cancel() }
+        let on = await asked.value
+        timeout.cancel()
+        guard let on else { return pickList?.on ?? false }
+        pickList = (profileToken, on, Date())
+        return on
+    }
+
+    func keepPickVersion(_ on: Bool) { pickList = (profileToken, on, Date()) }
+
+    // The setting as last asked (no waiting): false when it hasn't been.
+    var pickVersionListKnown: Bool { pickList?.profile == profileToken && pickList?.on == true }
 
     // A title's page looks ahead: the server finds the version Play will
     // use and opens its link now (for this player, as playAnswer asks), so

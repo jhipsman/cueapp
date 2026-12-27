@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -470,26 +471,9 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 	ctx, cancel := context.WithTimeout(base, 90*time.Second)
 	defer cancel()
 
-	listFrom := "kept"
-	entry, ok := playCache.get(t.key)
-	if !ok || fresh {
-		listFrom = "searched"
-		var err error
-		entry, err = playLookups.do(t.key, func() (playEntry, error) { return s.findStreamable(ctx, pm, t) })
-		if errors.Is(err, premiumize.ErrBadKey) {
-			writeError(w, http.StatusBadGateway, premiumizeKeyError().Error())
-			return
-		}
-		if err != nil {
-			slog.Warn("play: find streams", "title", t.label, "err", err)
-			writeError(w, http.StatusBadGateway, "Couldn't look for something to play right now. Try again in a moment.")
-			return
-		}
-		if len(entry.candidates) > 0 {
-			// "Nothing yet" isn't kept: after adding an indexer, or once
-			// Premiumize has it, pressing Play again looks again.
-			playCache.put(t.key, entry)
-		}
+	entry, listFrom, ok := s.playList(ctx, w, t, pm, fresh)
+	if !ok {
+		return
 	}
 	if q.Get("prefetch") == "1" {
 		// Only looking ahead (a card highlighted, the next episode is
@@ -531,9 +515,40 @@ func (s *Server) servePlay(w http.ResponseWriter, r *http.Request, t playTarget)
 	rec.copyTo(w)
 }
 
-// pickPlay picks the version to play from entry and writes the answer: its
-// link, opened and checked, or why there's nothing to play.
-func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Request, t playTarget, pm *premiumize.Client, entry playEntry, option int) {
+// playList is the versions found for t: kept from a search a moment ago,
+// or searched for now (fresh: always). False when the search failed; the
+// error is written.
+func (s *Server) playList(ctx context.Context, w http.ResponseWriter, t playTarget, pm *premiumize.Client, fresh bool) (playEntry, string, bool) {
+	listFrom := "kept"
+	entry, ok := playCache.get(t.key)
+	if !ok || fresh {
+		listFrom = "searched"
+		var err error
+		entry, err = playLookups.do(t.key, func() (playEntry, error) { return s.findStreamable(ctx, pm, t) })
+		if errors.Is(err, premiumize.ErrBadKey) {
+			writeError(w, http.StatusBadGateway, premiumizeKeyError().Error())
+			return entry, listFrom, false
+		}
+		if err != nil {
+			slog.Warn("play: find streams", "title", t.label, "err", err)
+			writeError(w, http.StatusBadGateway, "Couldn't look for something to play right now. Try again in a moment.")
+			return entry, listFrom, false
+		}
+		if len(entry.candidates) > 0 {
+			// "Nothing yet" isn't kept: after adding an indexer, or once
+			// Premiumize has it, pressing Play again looks again.
+			playCache.put(t.key, entry)
+		}
+	}
+	return entry, listFrom, true
+}
+
+// orderCandidates is entry's versions as Play tries them for this request,
+// best first: the ones that can't be watched left out, ranked by the
+// profile's preferences and then by what the device plays. A status and
+// message instead when none is left. The version list (play_versions.go)
+// shows them in this order, so its numbers are Play's options.
+func (s *Server) orderCandidates(ctx context.Context, r *http.Request, t playTarget, pm *premiumize.Client, entry playEntry) (playEntry, int, string) {
 	if len(entry.candidates) == 0 {
 		// Nothing from the add-ons or the torrent sites: the Internet
 		// Archive and YouTube, for old and little-known shows.
@@ -555,8 +570,7 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		if found > 0 {
 			msg = fmt.Sprintf("The versions of %s found so far are camera recordings, samples or the wrong video, so none is played. Try again later.", t.label)
 		}
-		writeError(w, http.StatusNotFound, msg)
-		return
+		return entry, http.StatusNotFound, msg
 	}
 	// The profile's streaming preferences (the picture to aim for, how big
 	// a file may be, what to prefer), then the server's playback quality
@@ -566,12 +580,10 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 	if s.englishOnly() {
 		var other bool
 		if entry.candidates, other = keepEnglish(entry.candidates); other {
-			writeError(w, http.StatusNotFound, fmt.Sprintf("Only versions of %s in other languages were found. Try again later, or allow every language in Settings > Streaming.", t.label))
-			return
+			return entry, http.StatusNotFound, fmt.Sprintf("Only versions of %s in other languages were found. Try again later, or allow every language in Settings > Streaming.", t.label)
 		}
 	}
-	web := r.URL.Query().Get("client") == "web"
-	if web {
+	if r.URL.Query().Get("client") == "web" {
 		// A web browser: versions it can play with sound first.
 		// The picture counts more than the sound: a sound the browser can't
 		// play is converted quickly, a picture slowly.
@@ -592,6 +604,25 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		// looks the same in a 720p clip is several times quicker to cut on
 		// a small server than a 4K one.
 		entry.candidates = clipFriendlyFirst(entry.candidates)
+	}
+	return entry, 0, ""
+}
+
+// pickPlay picks the version to play from entry and writes the answer: its
+// link, opened and checked, or why there's nothing to play.
+func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Request, t playTarget, pm *premiumize.Client, entry playEntry, option int) {
+	entry, status, msg := s.orderCandidates(ctx, r, t, pm, entry)
+	if status != 0 {
+		writeError(w, status, msg)
+		return
+	}
+	web := r.URL.Query().Get("client") == "web"
+	if id := r.URL.Query().Get("pick"); id != "" {
+		// A version picked from the list (play_versions.go): found by what
+		// it is, so a list searched again since still plays the one picked.
+		if i := slices.IndexFunc(entry.candidates, func(c playCandidate) bool { return versionID(c) == id }); i >= 0 {
+			option = i + 1
+		}
 	}
 	if option > len(entry.candidates) {
 		// Past every version found (none would play here): the Internet

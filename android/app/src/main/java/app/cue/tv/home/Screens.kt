@@ -239,6 +239,7 @@ fun CueRoot(api: CueApi, playback: Playback, openWeb: (String) -> Unit, changeSe
             }
             playback.upNext?.let { u -> UpNextScreen(api, u, play = { playback.playUpNext() }, dismiss = { playback.dismissUpNext() }) }
             playback.starting?.let { st -> StartingScreen(api, st, playback.note) { playback.cancelStarting() } }
+            playback.picker?.let { p -> VersionPicker(p, pick = { playback.pickVersion(it) }, close = { playback.closePicker() }) }
             AppUpdate.offer?.takeIf { AppUpdate.showing && playback.upNext == null && stage == Stage.Ready }?.let { o ->
                 UpdateCard(api, o, later = { AppUpdate.later() })
             }
@@ -1088,10 +1089,10 @@ private fun FeaturedActions(api: CueApi, t: Tile, playback: Playback, memory: Fo
             }
                 .focusProperties { menu?.let { m -> left = m } }) {
             when {
-                t.kind == "movie" -> playback.playTitle("movie", t.tmdbId, 0, 0, info?.resumePosition)
+                t.kind == "movie" -> playback.playTitle("movie", t.tmdbId, 0, 0, info?.resumePosition, choose = true)
                 t.season != null && t.episode != null -> playback.play(t)
-                info?.resumeEpisode != null -> playback.playTitle("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1, info?.resumePosition)
-                info != null -> playback.playTitle("tv", t.tmdbId, 1, 1)
+                info?.resumeEpisode != null -> playback.playTitle("tv", t.tmdbId, info?.resumeSeason ?: 1, info?.resumeEpisode ?: 1, info?.resumePosition, choose = true)
+                info != null -> playback.playTitle("tv", t.tmdbId, 1, 1, choose = true)
                 else -> openTitle(t)
             }
         }
@@ -1343,7 +1344,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                                 HGap(12.dp)
                                 Pill(t.seriesContinueLabel, icon = app.cue.tv.R.drawable.ic_cue_play,
                                     modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }) {
-                                    playback.playTitle("movie", next.tmdbId, 0, 0)
+                                    playback.playTitle("movie", next.tmdbId, 0, 0, choose = true)
                                 }
                             }
                         }
@@ -1388,9 +1389,9 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                         ) {
                             if (c.kind == "tv") {
                                 val s = t.resumeSeason ?: season.takeIf { it > 0 } ?: 1
-                                playback.playTitle("tv", c.tmdbId, s, t.resumeEpisode ?: 1)
+                                playback.playTitle("tv", c.tmdbId, s, t.resumeEpisode ?: 1, choose = true)
                             } else {
-                                playback.playTitle("movie", c.tmdbId, 0, 0)
+                                playback.playTitle("movie", c.tmdbId, 0, 0, choose = true)
                             }
                         }
                         // On a service this profile has: its own app, one press.
@@ -1423,6 +1424,12 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                             }
                         }
                         IconAction("Add to a collection", icon = app.cue.tv.R.drawable.ic_cue_collection, modifier = Modifier.focusRequester(pickFocus), onFocus = say) { picking = true }
+                        // Every version found, to pick the one to play (as Play does with
+                        // Settings > Playback > Pick version myself on).
+                        if (notOut == null) IconAction("Choose a version", icon = app.cue.tv.R.drawable.ic_cue_versions, onFocus = say) {
+                            if (c.kind == "tv") playback.chooseVersion("tv", c.tmdbId, t.resumeSeason ?: season.takeIf { it > 0 } ?: 1, t.resumeEpisode ?: 1)
+                            else playback.chooseVersion("movie", c.tmdbId, 0, 0)
+                        }
                         // Thumbs: "Not for me" keeps it off Home.
                         var thumb by remember(t) { mutableStateOf(t.thumb) }
                         IconAction(if (thumb == "up") "Liked" else "Like", icon = app.cue.tv.R.drawable.ic_cue_like, on = thumb == "up", onFocus = say) {
@@ -1482,7 +1489,7 @@ fun TitleScreen(api: CueApi, playback: Playback, card: Tile, memory: FocusMemory
                                 episodes = episodes.map { x -> if (same(x)) x.copy(finished = on, progress = if (on) 1.0 else null) else x }
                                 scope.launch { runCatching { api.setEpisodeWatched(c.tmdbId, e.season, e.episode, e.runtime, on) } }
                             }) {
-                                if (e.aired) playback.playTitle("tv", c.tmdbId, e.season, e.episode)
+                                if (e.aired) playback.playTitle("tv", c.tmdbId, e.season, e.episode, choose = true)
                                 else {
                                     // Not out yet: OK is Notify me (here at once, undone if Cue says no).
                                     val on = !e.notify

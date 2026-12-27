@@ -4,6 +4,7 @@ import { api, type StreamPrefs } from "../api";
 import Icon from "../components/Icon";
 import { useDocumentTitle } from "../documentTitle";
 import { Spinner } from "./parts";
+import { keepPickVersion } from "./versions";
 import { useProfiles } from "./profiles";
 
 // Streaming quality: how the profile on this device wants a version picked
@@ -103,7 +104,8 @@ export default function StreamingPage() {
     setBusy(true);
     setError("");
     try {
-      await api.saveStreamPrefs(prefs);
+      const saved = await api.saveStreamPrefs(prefs);
+      keepPickVersion(saved.pickVersion === "list");
       navigate(-1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -167,8 +169,8 @@ export default function StreamingPage() {
         </h1>
       </div>
       <p className="wx-dim">
-        How Cue picks a version when you press Play, on every device. Other
-        versions are still there with Other version.
+        How Cue picks a version when you press Play, on every device. Every
+        version found is in the player's Versions menu, under All versions.
       </p>
 
       <section>
@@ -179,6 +181,18 @@ export default function StreamingPage() {
             "Cue checks titles ahead of time and leaves out of the rows any it can't play well yet, as streaming services do. Search, Continue Watching and My List still show them, marked Not ready yet.",
             prefs.readyOnly !== "off",
             () => set({ readyOnly: prefs.readyOnly === "off" ? "on" : "off" }),
+          )}
+        </div>
+      </section>
+
+      <section>
+        <h2>Choosing a version</h2>
+        <div className="wx-theme-options">
+          {toggle(
+            "Pick version myself",
+            "Play shows every version Cue found, with its picture, sound, size and where it came from, and you pick one. Off, Play picks the best by the choices below.",
+            prefs.pickVersion === "list",
+            () => set({ pickVersion: prefs.pickVersion === "list" ? "auto" : "list" }),
           )}
         </div>
       </section>
