@@ -25,6 +25,8 @@ private data class Opened(val answer: JSONObject, val start: Double, val skips: 
 class Playback(
     private val api: CueApi,
     private val scope: CoroutineScope,
+    // Fetches the start and end of a file onto the TV ahead of Play (StartCache.warm).
+    private val warm: (url: String, sizeBytes: Long, resuming: Boolean) -> Unit = { _, _, _ -> },
     private val open: (json: String) -> Unit,
 ) {
     var note by mutableStateOf("") // shown over the screens while a version is found
@@ -79,6 +81,8 @@ class Playback(
     // party: a watch party's code (joined from Home, or carried on to the next episode).
     fun playTitle(kind: String, id: Int, season: Int, episode: Int, startSec: Double? = null, party: String = "") {
         startJob?.cancel()
+        // The player has the connection to itself from now.
+        app.cue.tv.StartCache.stopWarming()
         val v = Vod(kind, id, if (kind == "tv") season else 0, if (kind == "tv") episode else 0, party = party)
         vod = v
         live = null
@@ -95,13 +99,21 @@ class Playback(
     // A title's page looks ahead: the version Play will use is found and its
     // link opened on the server now, so Play answers at once.
     // Asked once every few minutes per title (the server keeps it for ten).
-    fun lookAhead(kind: String, id: Int, season: Int, episode: Int) {
+    // The answer's file then has its start (or, resuming, its header) and its
+    // end fetched onto the TV (warm), so Play reads those from here.
+    fun lookAhead(kind: String, id: Int, season: Int, episode: Int, resuming: Boolean = false) {
         val path = if (kind == "tv") "/api/play/tmdb/tv/$id/$season/$episode" else "/api/play/tmdb/movie/$id"
         val now = android.os.SystemClock.elapsedRealtime()
         if ((lookedAhead[path] ?: Long.MIN_VALUE / 2) > now - 5 * 60_000L) return
         if (lookedAhead.size > 64) lookedAhead.clear()
         lookedAhead[path] = now
-        scope.launch { runCatching { api.request("GET", "$path?prefetch=answer") } }
+        scope.launch {
+            // The same answer Play gets (the server works it out once and
+            // keeps it), so the file warmed is the one Play opens.
+            val a = runCatching { api.obj("$path?option=1") }.getOrNull() ?: return@launch
+            if (opening || a.optString("youtube").isNotEmpty()) return@launch
+            warm(a.optString("url"), a.optLong("sizeBytes", 0L), resuming)
+        }
     }
     private val lookedAhead = HashMap<String, Long>()
 

@@ -126,6 +126,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // Films and episodes over one shared OkHttp client (kept connections,
+    // HTTP/2) and the start of the file fetched ahead (StartCache.kt).
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
     // FFmpeg's audio decoders (Jellyfin's build of Media3's extension): Dolby
     // (AC3, E-AC3, TrueHD) and DTS play as ordinary sound on any TV, instead
     // of silence where the TV or box can't take them.
