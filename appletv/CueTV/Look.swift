@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Cue's look on Apple TV, the same as on Fire TV / Google TV (android/app/
 // src/main/java/app/cue/tv/home/Look.kt and Parts.kt): graphite greys, the
@@ -220,19 +221,12 @@ struct Backdrop: View {
                     RadialGradient(colors: [cue.accentColor.opacity(min(0.18 * CueLook.glowAmount * (url == nil ? 1 : 0.75), 1)), .clear],
                                    center: UnitPoint(x: 0.12, y: 0), startRadius: 0, endRadius: g.size.width * 0.6)
                 }
-                ZStack {
-                    if let url {
-                        Artwork(url: url, quiet: true)
-                            .id(url)
-                            .transition(.opacity)
-                    }
-                }
-                .frame(width: g.size.width * width, height: g.size.height * height)
-                .clipped()
-                // The picture's own left edge fades out, so no line shows where it starts.
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)],
-                                     startPoint: .leading, endPoint: .trailing))
-                .animation(still ? nil : .easeInOut(duration: 0.3), value: url)
+                BackdropPicture(url: url, size: CGSize(width: g.size.width * width, height: g.size.height * height))
+                    .frame(width: g.size.width * width, height: g.size.height * height)
+                    .clipped()
+                    // The picture's own left edge fades out, so no line shows where it starts.
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)],
+                                         startPoint: .leading, endPoint: .trailing))
                 LinearGradient(stops: [.init(color: Look.background, location: 0.16),
                                        .init(color: Look.background.opacity(0.7), location: 0.45),
                                        .init(color: .clear, location: 0.72)],
@@ -246,6 +240,44 @@ struct Backdrop: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+// The picture behind Backdrop. The one showing stays until the next one
+// has loaded, then they cross-fade, so moving between titles never dips to
+// the bare background while a picture downloads.
+@MainActor
+private struct BackdropPicture: View {
+    let url: String?
+    let size: CGSize
+    @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var shown: (url: String, image: UIImage)?
+
+    var body: some View {
+        let request = ArtworkRequest(url, edge: max(size.width, size.height), scale: scale)
+        ZStack {
+            if let shown {
+                Image(uiImage: shown.image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .id(shown.url)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: request) {
+            guard let request, let url else {
+                withAnimation(still ? nil : .easeInOut(duration: 0.25)) { shown = nil }
+                return
+            }
+            guard shown?.url != url else { return }
+            let image: UIImage?
+            if let hit = ArtworkStore.cached(request) { image = hit } else { image = await ArtworkStore.shared.image(request) }
+            guard let image, !Task.isCancelled else { return }
+            withAnimation(still ? nil : .easeInOut(duration: 0.35)) { shown = (url, image) }
+        }
+        .onDisappear { shown = nil }
     }
 }
 
