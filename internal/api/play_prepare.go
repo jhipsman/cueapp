@@ -110,7 +110,9 @@ func (s *Server) startPrepare(ctx context.Context, t playTarget, pid int64, link
 	}
 	if len(entry.candidates) > 0 {
 		// It's in Premiumize's cloud already: Play has it.
-		playCache.put(t.key, entry)
+		if !entry.limited {
+			playCache.put(t.key, entry)
+		}
 		return prepareStatus{State: "ready"}, nil
 	}
 	if len(entry.uncached) == 0 {

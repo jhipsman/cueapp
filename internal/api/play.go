@@ -81,6 +81,10 @@ type playEntry struct {
 	// first (a new release on its first day): what Get it ready sends there
 	// (play_prepare.go).
 	uncached []playCandidate
+	// limited: an add-on wasn't asked, or said its limit is used up
+	// (stream_addon_limit.go), so this isn't the title's whole list and
+	// isn't kept as its result.
+	limited bool
 }
 
 // playLists keeps the streamable releases per title ("movie:12", "ep:4:1:2"),
@@ -534,9 +538,10 @@ func (s *Server) playList(ctx context.Context, w http.ResponseWriter, t playTarg
 			writeError(w, http.StatusBadGateway, "Couldn't look for something to play right now. Try again in a moment.")
 			return entry, listFrom, false
 		}
-		if len(entry.candidates) > 0 {
+		if len(entry.candidates) > 0 && !entry.limited {
 			// "Nothing yet" isn't kept: after adding an indexer, or once
-			// Premiumize has it, pressing Play again looks again.
+			// Premiumize has it, pressing Play again looks again. Nor is
+			// a list an add-on's limit cut short.
 			playCache.put(t.key, entry)
 		}
 	}
@@ -552,6 +557,11 @@ func (s *Server) orderCandidates(ctx context.Context, r *http.Request, t playTar
 	if len(entry.candidates) == 0 {
 		// Nothing from the add-ons or the torrent sites: the Internet
 		// Archive and YouTube, for old and little-known shows.
+		if entry.limited {
+			// An add-on's limit is used up: say so, rather than play
+			// YouTube's or the Internet Archive's finds instead.
+			return entry, http.StatusServiceUnavailable, entry.nothing
+		}
 		if cands := s.fallbackCandidates(ctx, t); len(cands) > 0 {
 			entry.candidates = cands
 			playCache.put(t.key, entry)
@@ -657,6 +667,9 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		if d := time.Since(took); d > time.Second {
 			slog.Info("play: length check was slow", "title", t.label, "took", d.Round(time.Millisecond), "ok", err == nil)
 		}
+		if err != nil && ctx.Err() != nil {
+			return false // the press was given up: says nothing about the file
+		}
 		if err != nil {
 			// Plays without the check; and Play pressed again doesn't wait
 			// for it again.
@@ -685,6 +698,9 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		secs = targetSeconds(t)
 	}
 	for i := option - 1; i < len(entry.candidates); i++ {
+		if stoppedWaiting(ctx, w, r, t) {
+			return
+		}
 		c := entry.candidates[i]
 		if c.YouTube != "" || c.Direct {
 			writeJSON(w, http.StatusOK, s.withConvert(web, playAnswer{
@@ -764,6 +780,9 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusOK, s.withConvert(web, a))
 		return
 	}
+	if stoppedWaiting(ctx, w, r, t) {
+		return
+	}
 	// Every version opened came too slowly: the fastest of them plays,
 	// rather than nothing.
 	if pc.fallback != nil {
@@ -783,6 +802,24 @@ func (s *Server) pickPlay(ctx context.Context, w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeError(w, http.StatusNotFound, fmt.Sprintf("None of the remaining versions of %s could be played. %s", t.label, s.fallbackTried()))
+}
+
+// stoppedWaiting says whether the press of Play behind ctx is over: the
+// device gave up on it (it closed the player, or asked for another version),
+// or it ran out of time. Then the versions left aren't opened and checked:
+// with ctx over each would fail at once and be noted as not answering in
+// time, which a later press would believe (checkLink). Nothing is written
+// to a device that's gone.
+func stoppedWaiting(ctx context.Context, w http.ResponseWriter, r *http.Request, t playTarget) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	if r.Context().Err() != nil {
+		slog.Info("play: the device stopped waiting; the rest of the versions aren't checked", "title", t.label)
+		return true
+	}
+	writeError(w, http.StatusGatewayTimeout, fmt.Sprintf("Finding a version of %s took too long. Try again.", t.label))
+	return true
 }
 
 // addFallbacks puts the Internet Archive's and YouTube's finds after the
@@ -819,11 +856,12 @@ func (s *Server) findStreamable(ctx context.Context, pm *premiumize.Client, t pl
 		links, hashes []playCandidate
 		asked         int
 		failed        []string
+		limited       []string
 	}
 	addonCh := make(chan addonAnswer, 1)
 	go func() {
 		var a addonAnswer
-		a.links, a.hashes, a.asked, a.failed = s.addonStreams(ctx, t)
+		a.links, a.hashes, a.asked, a.failed, a.limited = s.addonStreams(ctx, t)
 		addonCh <- a
 	}()
 	type searchAnswer struct {
@@ -839,13 +877,20 @@ func (s *Server) findStreamable(ctx context.Context, pm *premiumize.Client, t pl
 	}
 	addon := <-addonCh
 	addonsTook := time.Since(started)
+	limited := len(addon.limited) > 0
 	if len(addon.links) > 0 {
 		slog.Info("play: streams from add-ons", "title", t.label, "links", len(addon.links), "took", addonsTook.Round(time.Millisecond))
-		return playEntry{candidates: addon.links}, nil
+		return playEntry{candidates: addon.links, limited: limited}, nil
 	}
 	addonHashes := addon.hashes
 	addonNote := addonsNote(t.label, addon.asked, addon.failed, len(addonHashes))
+	if limited {
+		addonNote = strings.TrimSpace(addonLimitNote(addon.limited) + " " + addonNote)
+	}
 	if pm == nil {
+		if limited {
+			return playEntry{nothing: addonNote, limited: true}, nil
+		}
 		return playEntry{nothing: strings.TrimSpace(addonNote + " Add your Premiumize key in Settings > Downloading > Usenet and torrents so Cue can search too.")}, nil
 	}
 	found := <-searchCh
@@ -931,7 +976,7 @@ func (s *Server) findStreamable(ctx context.Context, pm *premiumize.Client, t pl
 		items = append(items, h)
 		cands = append(cands, playCandidate{Release: res.Title, Hash: h, Size: res.SizeBytes, Tier: quality.Classify(parser.Parse(res.Title)), NotEnglish: notEnglish(res.Title)})
 	}
-	entry := playEntry{}
+	entry := playEntry{limited: limited}
 	if len(items) == 0 {
 		entry.nothing = strings.TrimSpace(addonNote + " " + st.message(t.label, 0))
 		return entry, nil
