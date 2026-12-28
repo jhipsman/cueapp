@@ -132,6 +132,12 @@ func checkLinkBytes(ctx context.Context, link string, need float64, bytes int) l
 	}
 	v := readLink(ctx, link, need, bytes)
 	v.at = time.Now()
+	if ctx.Err() != nil && !v.ok {
+		// Whoever asked gave up (the device closed the player or asked for
+		// another version): that says nothing about the link, so it's not
+		// kept. Otherwise every version would fail the next press too.
+		return v
+	}
 	keepLinkVerdict(link, v)
 	return v
 }
@@ -207,6 +213,9 @@ func (pc *pickCheck) passes(ctx context.Context, label string, link string, c pl
 	pc.spent += time.Since(started)
 	if v.ok {
 		return true
+	}
+	if ctx.Err() != nil {
+		return false // given up: pickPlay stops (stoppedWaiting)
 	}
 	slog.Info("play: a version didn't pass its check; trying the next", "title", label, "release", c.Release, "why", v.why, "mbps", int(v.mbps))
 	if v.mbps > 0 && (pc.fallback == nil || v.mbps > pc.bestMbps) {

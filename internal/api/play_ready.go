@@ -41,6 +41,9 @@ const (
 	readyYes     readyState = "ready"
 	readyWaiting readyState = "waiting"
 	readyNone    readyState = "none"
+	// readyUnknown: not found out, because a stream add-on's allowance is
+	// kept for Play (stream_addon_limit.go); nothing is noted.
+	readyUnknown readyState = ""
 )
 
 const (
@@ -243,11 +246,18 @@ func (s *Server) readyWorker() {
 			<-keeper.wake
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), readyCheckFor)
+		ctx, cancel := context.WithTimeout(inBackground(context.Background()), readyCheckFor)
 		state := s.checkReady(ctx, w)
 		cancel()
-		keeper.note(w.key(), state, time.Now())
 		keeper.done(w.key())
+		if state == readyUnknown {
+			// An add-on's allowance is Play's for now: this title waits
+			// its turn again, and the keeper slows to the add-on's pace.
+			keeper.want([]readyWant{w}, time.Now())
+			time.Sleep(addonPublicRefill)
+			continue
+		}
+		keeper.note(w.key(), state, time.Now())
 		// Gently: the add-ons and Premiumize are shared with everyone.
 		time.Sleep(time.Second)
 	}
@@ -282,6 +292,9 @@ func (s *Server) checkReady(ctx context.Context, w readyWant) readyState {
 		entry, err = playLookups.do(t.key, func() (playEntry, error) { return s.findStreamable(ctx, pm, t) })
 		if err != nil {
 			return readyWaiting // couldn't look: looked again within the hour
+		}
+		if entry.limited {
+			return readyUnknown
 		}
 		if len(entry.candidates) > 0 {
 			playCache.put(t.key, entry)

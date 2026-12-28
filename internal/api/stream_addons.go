@@ -61,21 +61,26 @@ func (s *Server) saveAddons(list []savedAddon) error {
 
 // addonStreams asks every saved add-on for t's streams, in parallel, and
 // returns them add-on by add-on in the saved order: links to play, and info
-// hashes to check with Premiumize. failed names the add-ons that didn't answer.
-func (s *Server) addonStreams(ctx context.Context, t playTarget) (links, hashes []playCandidate, asked int, failed []string) {
+// hashes to check with Premiumize. failed names the add-ons that didn't answer;
+// limited, the ones not asked or that said their limit is used up
+// (stream_addon_limit.go).
+func (s *Server) addonStreams(ctx context.Context, t playTarget) (links, hashes []playCandidate, asked int, failed, limited []string) {
 	saved := s.savedAddons()
 	if len(saved) == 0 {
-		return nil, nil, 0, nil
+		return nil, nil, 0, nil, nil
 	}
 	kind, id, ok := s.stremioID(ctx, t)
 	if !ok {
-		return nil, nil, 0, nil
+		return nil, nil, 0, nil, nil
 	}
+	background := isBackground(ctx)
 	type answer struct {
 		streams []stremio.Stream
 		err     error
 	}
 	answers := make([]answer, len(saved))
+	skipped := make([]bool, len(saved))
+	hosts := make([]string, len(saved))
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -83,6 +88,11 @@ func (s *Server) addonStreams(ctx context.Context, t playTarget) (links, hashes 
 		addon, err := stremio.New(a.URL)
 		if err != nil {
 			answers[i].err = err
+			continue
+		}
+		hosts[i] = addon.Name()
+		if !addonMayAsk(hosts[i], background, time.Now()) {
+			skipped[i] = true
 			continue
 		}
 		wg.Add(1)
@@ -96,13 +106,31 @@ func (s *Server) addonStreams(ctx context.Context, t playTarget) (links, hashes 
 	seen := map[string]bool{}
 	for i, ans := range answers {
 		name := saved[i].Name
+		if skipped[i] {
+			limited = append(limited, name)
+			continue
+		}
 		if ans.err != nil {
 			slog.Info("play: stream add-on", "addon", name, "err", ans.err)
 			failed = append(failed, name)
 			continue
 		}
-		asked++
+		var real []stremio.Stream
 		for _, st := range ans.streams {
+			if addonLimitMessage(st) {
+				continue
+			}
+			real = append(real, st)
+		}
+		if len(real) < len(ans.streams) && len(real) == 0 {
+			// Only the add-on's "limit exceeded" entry: not a version.
+			slog.Info("play: a stream add-on's limit is used up for now", "addon", name, "title", t.label)
+			addonLimitHit(hosts[i], time.Now())
+			limited = append(limited, name)
+			continue
+		}
+		asked++
+		for _, st := range real {
 			if notCached(st.Name, st.Title, st.Description) {
 				continue // it would play the add-on's "not ready yet" video
 			}
@@ -134,7 +162,7 @@ func (s *Server) addonStreams(ctx context.Context, t playTarget) (links, hashes 
 			}
 		}
 	}
-	return links, hashes, asked, failed
+	return links, hashes, asked, failed, limited
 }
 
 // stremioID is the add-on id of t: "tt…" for a movie, "tt…:season:episode"

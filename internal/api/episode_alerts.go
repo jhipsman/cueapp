@@ -243,7 +243,7 @@ var episodePlaysFn = func(s *Server, ctx context.Context, a watch.EpisodeAlert, 
 	if e, ok := playCache.get(t.key); ok && len(e.candidates) > 0 {
 		return true, false
 	}
-	lctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	lctx, cancel := context.WithTimeout(inBackground(ctx), 90*time.Second)
 	defer cancel()
 	pm := s.premiumizeClient()
 	if pm != nil {
@@ -257,7 +257,7 @@ var episodePlaysFn = func(s *Server, ctx context.Context, a watch.EpisodeAlert, 
 		return false, false
 	}
 	entry, err := playLookups.do(t.key, func() (playEntry, error) { return s.findStreamable(lctx, nil, t) })
-	if err != nil || len(entry.candidates) == 0 {
+	if err != nil || len(entry.candidates) == 0 || entry.limited {
 		return false, false
 	}
 	playCache.put(t.key, entry)
