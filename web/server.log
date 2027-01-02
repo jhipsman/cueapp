@@ -1,0 +1,3 @@
+2027/01/02 14:28:15 WARN first-run setup: no administrator account exists yet. Open Cue in a browser to create it. From the home network no code is needed. From anywhere else (for example through a reverse proxy) enter the one-time setup code shown here setup_code=SVT9-9TYX-2Z93
+2027/01/02 14:28:15 Safe mode: CUE_PAUSE_AUTOMATION is set, so automatic searching, downloading and refreshing are switched off until you remove it.
+2027/01/02 14:28:15 Cue listening on :8264 (db: /tmp/cue/data/app.db)

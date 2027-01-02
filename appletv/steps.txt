@@ -1,0 +1,83 @@
+1798900538.324 CueWalkThrough: step 01 sign-in
+1798900547.127 CueWalkThrough: step 02 home
+1798900547.317 CueWalkThrough: press left
+1798900548.032 CueWalkThrough: press left
+1798900548.611 CueWalkThrough: press left
+1798900549.801 CueWalkThrough: step 03 side-menu
+1798900550.097 CueWalkThrough: press up
+1798900552.350 CueWalkThrough: step 04 Search
+1798900552.526 CueWalkThrough: press down
+1798900554.399 CueWalkThrough: step 05 Home
+1798900554.576 CueWalkThrough: press down
+1798900556.501 CueWalkThrough: step 06 Movies
+1798900556.645 CueWalkThrough: press down
+1798900558.485 CueWalkThrough: step 07 Shows
+1798900558.653 CueWalkThrough: press down
+1798900560.586 CueWalkThrough: step 08 Live TV
+1798900560.720 CueWalkThrough: press down
+1798900562.543 CueWalkThrough: step 09 Sports
+1798900562.668 CueWalkThrough: press down
+1798900564.511 CueWalkThrough: step 10 Browse
+1798900564.657 CueWalkThrough: press down
+1798900566.485 CueWalkThrough: step 11 profile
+1798900566.597 CueWalkThrough: press down
+1798900567.201 CueWalkThrough: menu: ["Search", "Home", "Movies", "Shows", "Live TV", "Sports", "Browse", "Profile, Sam"]
+1798900567.239 CueWalkThrough: press right
+1798900568.821 CueWalkThrough: step 12 profile-in
+1798900568.922 CueWalkThrough: press back
+1798900569.537 CueWalkThrough: press up
+1798900570.145 CueWalkThrough: press right
+1798900571.727 CueWalkThrough: press up
+1798900572.299 CueWalkThrough: press up
+1798900572.862 CueWalkThrough: press up
+1798900573.429 CueWalkThrough: press up
+1798900573.996 CueWalkThrough: step 13 browse-in
+1798900574.115 CueWalkThrough: press down
+1798900574.687 CueWalkThrough: press select
+1798900577.408 CueWalkThrough: step 14 service-page
+1798900577.531 CueWalkThrough: press select
+1798900580.118 CueWalkThrough: step 15 title
+1798900580.300 CueWalkThrough: press down
+1798900580.871 CueWalkThrough: press down
+1798900581.453 CueWalkThrough: press down
+1798900582.831 CueWalkThrough: step 16 title-more
+1798900582.953 CueWalkThrough: press back
+1798900584.532 CueWalkThrough: step 17 back-to-service
+1798900584.637 CueWalkThrough: press back
+1798900586.215 CueWalkThrough: step 18 back-to-browse
+1798900586.339 CueWalkThrough: press back
+1798900587.027 CueWalkThrough: press up
+1798900587.744 CueWalkThrough: press up
+1798900588.506 CueWalkThrough: press up
+1798900589.230 CueWalkThrough: press up
+1798900590.027 CueWalkThrough: press up
+1798900592.272 CueWalkThrough: step 19 home-again
+1798900592.484 CueWalkThrough: press right
+1798900593.059 CueWalkThrough: press down
+1798900593.641 CueWalkThrough: press down
+1798900595.026 CueWalkThrough: step 20 home-rows
+1798900595.263 CueWalkThrough: press select
+1798900597.840 CueWalkThrough: step 21 title-from-home
+1798900598.349 CueWalkThrough: press back
+1798900599.944 CueWalkThrough: press back
+1798900601.372 CueWalkThrough: press down
+1798900602.399 CueWalkThrough: press down
+1798900603.281 CueWalkThrough: press down
+1798900604.106 CueWalkThrough: press down
+1798900604.880 CueWalkThrough: press down
+1798900605.739 CueWalkThrough: press down
+1798900606.627 CueWalkThrough: press down
+1798900607.542 CueWalkThrough: step 22 unreached-Live TV
+1798900608.055 CueWalkThrough: never reached "Live TV"; focused: "Copper Sky"
+1798900608.408 CueWalkThrough: press up
+1798900609.293 CueWalkThrough: press up
+1798900610.088 CueWalkThrough: press up
+1798900611.105 CueWalkThrough: press up
+1798900611.938 CueWalkThrough: press up
+1798900612.668 CueWalkThrough: press up
+1798900613.398 CueWalkThrough: press up
+1798900614.098 CueWalkThrough: press up
+1798900614.798 CueWalkThrough: press up
+1798900615.506 CueWalkThrough: step 23 unreached-Search
+1798900615.883 CueWalkThrough: never reached "Search"; focused: "In My List"
+1798900616.894 CueWalkThrough: end, app state 4

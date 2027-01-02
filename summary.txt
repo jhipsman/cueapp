@@ -1,0 +1,8 @@
+commit e554f58139c74c785581fc48e9c7a8b2f092e7d3
+tv walkthrough: 0  (0 = passed)
+tv crashes: none
+apple tv walkthrough: 0  (0 = passed, 2 = did not build)
+apple tv crashes: none
+apple tv requests the stand-in server doesn't answer: 1
+web errors: 0
+tv frames: 100% janky overall, worst search 100% (90th 200 ms), missing samples: side-menu, same code as last night (not compared)

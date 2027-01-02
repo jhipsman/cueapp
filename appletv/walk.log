@@ -1,0 +1,297 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj -scheme CueTVWalk -destination id=BF99F288-D927-439F-B0B2-55DF4AB92A9A -derivedDataPath /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:tvOS Simulator, arch:arm64, id:BF99F288-D927-439F-B0B2-55DF4AB92A9A, OS:26.5, name:polish }
+{ platform:tvOS Simulator, arch:x86_64, id:BF99F288-D927-439F-B0B2-55DF4AB92A9A, OS:26.5, name:polish }
+2027-01-02 14:35:22.978998+0000 CueTVWalk-Runner[4531:17351] [Default] Running tests...
+Test Suite 'All tests' started at 2027-01-02 14:35:25.973.
+Test Suite 'CueTVWalk.xctest' started at 2027-01-02 14:35:25.974.
+Test Suite 'WalkThroughTests' started at 2027-01-02 14:35:25.974.
+Test Case '-[CueTVWalk.WalkThroughTests testWalkThroughTheApp]' started.
+    t =     0.00s Start Test at 2027-01-02 14:35:25.976
+    t =     0.11s Set Up
+    t =     0.12s Open me.cuetv.appletv
+    t =     0.12s     Launch me.cuetv.appletv
+2027-01-02 14:35:27.038 xcodebuild[3637:15027] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2027-01-02 14:35:27.039 xcodebuild[3637:15027] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.54s         Setting up automation session
+2027-01-02 14:35:29.124478+0000 CueTVWalk-Runner[4531:17876] [Common] Snapshot request 0x600000c29bc0 complete with error: <NSError: 0x600000c26880; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+    NSLocalizedDescription = an error occurred during a scene snapshotting operation;
+}
+2027-01-02 14:35:29.141187+0000 CueTVWalk-Runner[4531:17876] [Common] Snapshot request 0x600000c233c0 complete with error: <NSError: 0x600000c26df0; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+    NSLocalizedDescription = an error occurred during a scene snapshotting operation;
+}
+    t =     4.91s         Wait for me.cuetv.appletv to idle
+1798900538.324 CueWalkThrough: step 01 sign-in
+    t =    12.64s Added attachment named '01-sign-in'
+    t =    12.64s Terminate me.cuetv.appletv:4865
+    t =    13.73s Open me.cuetv.appletv
+    t =    13.74s     Launch me.cuetv.appletv
+2027-01-02 14:35:39.723 xcodebuild[3637:15027] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2027-01-02 14:35:39.723 xcodebuild[3637:15027] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    14.57s         Setting up automation session
+    t =    17.04s         Wait for me.cuetv.appletv to idle
+    t =    18.39s Waiting 20.0s for Any (First Match) to exist
+    t =    19.42s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    19.42s         Checking existence of `Any (First Match)`
+1798900547.127 CueWalkThrough: step 02 home
+    t =    21.34s Added attachment named '02-home'
+1798900547.317 CueWalkThrough: press left
+    t =    21.35s Pressing Left button
+1798900548.032 CueWalkThrough: press left
+    t =    22.06s Pressing Left button
+1798900548.611 CueWalkThrough: press left
+    t =    22.64s Pressing Left button
+1798900549.801 CueWalkThrough: step 03 side-menu
+    t =    24.02s Added attachment named '03-side-menu'
+    t =    24.02s Checking existence of `Any (First Match)`
+    t =    24.08s Find the Any (First Match)
+1798900550.097 CueWalkThrough: press up
+    t =    24.12s Pressing Up button
+    t =    24.71s Checking existence of `Any (First Match)`
+    t =    24.94s Find the Any (First Match)
+    t =    25.06s Checking existence of `Any (First Match)`
+    t =    25.11s Find the Any (First Match)
+1798900552.350 CueWalkThrough: step 04 Search
+    t =    26.55s Added attachment named '04-Search'
+1798900552.526 CueWalkThrough: press down
+    t =    26.55s Pressing Down button
+    t =    27.13s Checking existence of `Any (First Match)`
+    t =    27.17s Find the Any (First Match)
+1798900554.399 CueWalkThrough: step 05 Home
+    t =    28.60s Added attachment named '05-Home'
+1798900554.576 CueWalkThrough: press down
+    t =    28.60s Pressing Down button
+    t =    29.18s Checking existence of `Any (First Match)`
+    t =    29.27s Find the Any (First Match)
+1798900556.501 CueWalkThrough: step 06 Movies
+    t =    30.67s Added attachment named '06-Movies'
+1798900556.645 CueWalkThrough: press down
+    t =    30.67s Pressing Down button
+    t =    31.24s Checking existence of `Any (First Match)`
+    t =    31.27s Find the Any (First Match)
+1798900558.485 CueWalkThrough: step 07 Shows
+    t =    32.67s Added attachment named '07-Shows'
+1798900558.653 CueWalkThrough: press down
+    t =    32.68s Pressing Down button
+    t =    33.26s Checking existence of `Any (First Match)`
+    t =    33.32s Find the Any (First Match)
+1798900560.586 CueWalkThrough: step 08 Live TV
+    t =    34.74s Added attachment named '08-Live TV'
+1798900560.720 CueWalkThrough: press down
+    t =    34.75s Pressing Down button
+    t =    35.32s Checking existence of `Any (First Match)`
+    t =    35.34s Find the Any (First Match)
+1798900562.543 CueWalkThrough: step 09 Sports
+    t =    36.69s Added attachment named '09-Sports'
+1798900562.668 CueWalkThrough: press down
+    t =    36.69s Pressing Down button
+    t =    37.27s Checking existence of `Any (First Match)`
+    t =    37.30s Find the Any (First Match)
+1798900564.511 CueWalkThrough: step 10 Browse
+    t =    38.68s Added attachment named '10-Browse'
+1798900564.657 CueWalkThrough: press down
+    t =    38.68s Pressing Down button
+    t =    39.25s Checking existence of `Any (First Match)`
+    t =    39.27s Find the Any (First Match)
+1798900566.485 CueWalkThrough: step 11 profile
+    t =    40.62s Added attachment named '11-profile'
+1798900566.597 CueWalkThrough: press down
+    t =    40.62s Pressing Down button
+    t =    41.19s Checking existence of `Any (First Match)`
+    t =    41.21s Find the Any (First Match)
+1798900567.201 CueWalkThrough: menu: ["Search", "Home", "Movies", "Shows", "Live TV", "Sports", "Browse", "Profile, Sam"]
+    t =    41.23s Checking existence of `Any (First Match)`
+    t =    41.25s Find the Any (First Match)
+1798900567.239 CueWalkThrough: press right
+    t =    41.26s Pressing Right button
+1798900568.821 CueWalkThrough: step 12 profile-in
+    t =    42.95s Added attachment named '12-profile-in'
+1798900568.922 CueWalkThrough: press back
+    t =    42.95s Pressing Menu button
+    t =    43.52s Checking existence of `Any (First Match)`
+    t =    43.54s Find the Any (First Match)
+1798900569.537 CueWalkThrough: press up
+    t =    43.56s Pressing Up button
+    t =    44.14s Checking existence of `Any (First Match)`
+    t =    44.15s Find the Any (First Match)
+1798900570.145 CueWalkThrough: press right
+    t =    44.17s Pressing Right button
+1798900571.727 CueWalkThrough: press up
+    t =    45.75s Pressing Up button
+1798900572.299 CueWalkThrough: press up
+    t =    46.32s Pressing Up button
+1798900572.862 CueWalkThrough: press up
+    t =    46.89s Pressing Up button
+1798900573.429 CueWalkThrough: press up
+    t =    47.46s Pressing Up button
+1798900573.996 CueWalkThrough: step 13 browse-in
+    t =    48.14s Added attachment named '13-browse-in'
+1798900574.115 CueWalkThrough: press down
+    t =    48.14s Pressing Down button
+1798900574.687 CueWalkThrough: press select
+    t =    48.71s Pressing Select button
+    t =    49.28s Waiting 8.0s for Any (First Match) to exist
+    t =    50.37s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    50.37s         Checking existence of `Any (First Match)`
+1798900577.408 CueWalkThrough: step 14 service-page
+    t =    51.55s Added attachment named '14-service-page'
+1798900577.531 CueWalkThrough: press select
+    t =    51.56s Pressing Select button
+1798900580.118 CueWalkThrough: step 15 title
+    t =    54.32s Added attachment named '15-title'
+1798900580.300 CueWalkThrough: press down
+    t =    54.33s Pressing Down button
+1798900580.871 CueWalkThrough: press down
+    t =    54.90s Pressing Down button
+1798900581.453 CueWalkThrough: press down
+    t =    55.48s Pressing Down button
+1798900582.831 CueWalkThrough: step 16 title-more
+    t =    56.98s Added attachment named '16-title-more'
+1798900582.953 CueWalkThrough: press back
+    t =    56.98s Pressing Menu button
+1798900584.532 CueWalkThrough: step 17 back-to-service
+    t =    58.66s Added attachment named '17-back-to-service'
+1798900584.637 CueWalkThrough: press back
+    t =    58.66s Pressing Menu button
+1798900586.215 CueWalkThrough: step 18 back-to-browse
+    t =    60.36s Added attachment named '18-back-to-browse'
+1798900586.339 CueWalkThrough: press back
+    t =    60.37s Pressing Menu button
+    t =    60.93s Checking existence of `Any (First Match)`
+    t =    61.00s Find the Any (First Match)
+1798900587.027 CueWalkThrough: press up
+    t =    61.05s Pressing Up button
+    t =    61.68s Checking existence of `Any (First Match)`
+    t =    61.73s Find the Any (First Match)
+1798900587.744 CueWalkThrough: press up
+    t =    61.77s Pressing Up button
+    t =    62.34s Checking existence of `Any (First Match)`
+    t =    62.43s Find the Any (First Match)
+1798900588.506 CueWalkThrough: press up
+    t =    62.53s Pressing Up button
+    t =    63.11s Checking existence of `Any (First Match)`
+    t =    63.17s Find the Any (First Match)
+1798900589.230 CueWalkThrough: press up
+    t =    63.26s Pressing Up button
+    t =    63.84s Checking existence of `Any (First Match)`
+    t =    63.98s Find the Any (First Match)
+1798900590.027 CueWalkThrough: press up
+    t =    64.05s Pressing Up button
+    t =    64.64s Checking existence of `Any (First Match)`
+    t =    65.11s Find the Any (First Match)
+1798900592.272 CueWalkThrough: step 19 home-again
+    t =    66.49s Added attachment named '19-home-again'
+1798900592.484 CueWalkThrough: press right
+    t =    66.51s Pressing Right button
+1798900593.059 CueWalkThrough: press down
+    t =    67.09s Pressing Down button
+1798900593.641 CueWalkThrough: press down
+    t =    67.67s Pressing Down button
+1798900595.026 CueWalkThrough: step 20 home-rows
+    t =    69.29s Added attachment named '20-home-rows'
+1798900595.263 CueWalkThrough: press select
+    t =    69.29s Pressing Select button
+1798900597.840 CueWalkThrough: step 21 title-from-home
+    t =    72.37s Added attachment named '21-title-from-home'
+1798900598.349 CueWalkThrough: press back
+    t =    72.38s Pressing Menu button
+1798900599.944 CueWalkThrough: press back
+    t =    73.97s Pressing Menu button
+    t =    74.56s Checking existence of `Any (First Match)`
+1798900601.372 CueWalkThrough: press down
+    t =    75.40s Pressing Down button
+    t =    76.01s Checking existence of `Any (First Match)`
+    t =    76.25s Find the Any (First Match)
+1798900602.399 CueWalkThrough: press down
+    t =    76.42s Pressing Down button
+    t =    77.00s Checking existence of `Any (First Match)`
+    t =    77.14s Find the Any (First Match)
+1798900603.281 CueWalkThrough: press down
+    t =    77.31s Pressing Down button
+    t =    77.90s Checking existence of `Any (First Match)`
+    t =    78.03s Find the Any (First Match)
+1798900604.106 CueWalkThrough: press down
+    t =    78.13s Pressing Down button
+    t =    78.71s Checking existence of `Any (First Match)`
+    t =    78.80s Find the Any (First Match)
+1798900604.880 CueWalkThrough: press down
+    t =    78.91s Pressing Down button
+    t =    79.48s Checking existence of `Any (First Match)`
+    t =    79.61s Find the Any (First Match)
+1798900605.739 CueWalkThrough: press down
+    t =    79.77s Pressing Down button
+    t =    80.35s Checking existence of `Any (First Match)`
+    t =    80.50s Find the Any (First Match)
+1798900606.627 CueWalkThrough: press down
+    t =    80.65s Pressing Down button
+    t =    81.23s Checking existence of `Any (First Match)`
+    t =    81.40s Find the Any (First Match)
+1798900607.542 CueWalkThrough: step 22 unreached-Live TV
+    t =    81.84s Added attachment named '22-unreached-Live TV'
+    t =    81.84s Checking existence of `Any (First Match)`
+    t =    81.96s Find the Any (First Match)
+1798900608.055 CueWalkThrough: never reached "Live TV"; focused: "Copper Sky"
+    t =    82.08s Checking existence of `Any (First Match)`
+    t =    82.23s Find the Any (First Match)
+1798900608.408 CueWalkThrough: press up
+    t =    82.43s Pressing Up button
+    t =    83.05s Checking existence of `Any (First Match)`
+    t =    83.18s Find the Any (First Match)
+1798900609.293 CueWalkThrough: press up
+    t =    83.32s Pressing Up button
+    t =    83.92s Checking existence of `Any (First Match)`
+    t =    84.03s Find the Any (First Match)
+1798900610.088 CueWalkThrough: press up
+    t =    84.11s Pressing Up button
+    t =    84.69s Checking existence of `Any (First Match)`
+    t =    84.95s Find the Any (First Match)
+1798900611.105 CueWalkThrough: press up
+    t =    85.13s Pressing Up button
+    t =    85.70s Checking existence of `Any (First Match)`
+    t =    85.84s Find the Any (First Match)
+1798900611.938 CueWalkThrough: press up
+    t =    85.96s Pressing Up button
+    t =    86.55s Checking existence of `Any (First Match)`
+    t =    86.61s Find the Any (First Match)
+1798900612.668 CueWalkThrough: press up
+    t =    86.69s Pressing Up button
+    t =    87.26s Checking existence of `Any (First Match)`
+    t =    87.35s Find the Any (First Match)
+1798900613.398 CueWalkThrough: press up
+    t =    87.42s Pressing Up button
+    t =    87.99s Checking existence of `Any (First Match)`
+    t =    88.05s Find the Any (First Match)
+1798900614.098 CueWalkThrough: press up
+    t =    88.12s Pressing Up button
+    t =    88.69s Checking existence of `Any (First Match)`
+    t =    88.76s Find the Any (First Match)
+1798900614.798 CueWalkThrough: press up
+    t =    88.82s Pressing Up button
+    t =    89.39s Checking existence of `Any (First Match)`
+    t =    89.46s Find the Any (First Match)
+1798900615.506 CueWalkThrough: step 23 unreached-Search
+    t =    89.74s Added attachment named '23-unreached-Search'
+    t =    89.75s Checking existence of `Any (First Match)`
+    t =    89.84s Find the Any (First Match)
+1798900615.883 CueWalkThrough: never reached "Search"; focused: "In My List"
+1798900616.894 CueWalkThrough: end, app state 4
+    t =    90.92s Tear Down
+Test Case '-[CueTVWalk.WalkThroughTests testWalkThroughTheApp]' passed (91.313 seconds).
+Test Suite 'WalkThroughTests' passed at 2027-01-02 14:36:57.289.
+	 Executed 1 test, with 0 failures (0 unexpected) in 91.313 (91.315) seconds
+Test Suite 'CueTVWalk.xctest' passed at 2027-01-02 14:36:57.290.
+	 Executed 1 test, with 0 failures (0 unexpected) in 91.313 (91.316) seconds
+Test Suite 'All tests' passed at 2027-01-02 14:36:57.290.
+	 Executed 1 test, with 0 failures (0 unexpected) in 91.313 (91.317) seconds
+2027-01-02 14:36:58.242 xcodebuild[3637:15027] [MT] IDETestOperationsObserverDebug: 112.832 elapsed -- Testing started completed.
+2027-01-02 14:36:58.242 xcodebuild[3637:15027] [MT] IDETestOperationsObserverDebug: 0.001 sec, +0.001 sec -- start
+2027-01-02 14:36:58.242 xcodebuild[3637:15027] [MT] IDETestOperationsObserverDebug: 112.832 sec, +112.831 sec -- end
+
+Test session results, code coverage, and logs:
+	/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Logs/Test/Test-CueTVWalk-2027.01.02_14-35-00-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

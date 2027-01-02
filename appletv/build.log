@@ -1,0 +1,838 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj -scheme CueTVWalk -destination id=BF99F288-D927-439F-B0B2-55DF4AB92A9A -derivedDataPath /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:tvOS Simulator, arch:arm64, id:BF99F288-D927-439F-B0B2-55DF4AB92A9A, OS:26.5, name:polish }
+{ platform:tvOS Simulator, arch:x86_64, id:BF99F288-D927-439F-B0B2-55DF4AB92A9A, OS:26.5, name:polish }
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (2 targets)
+    Target 'CueTVWalk' in project 'CueTVWalk'
+        ➜ Explicit dependency on target 'CueTV' in project 'CueTVWalk'
+    Target 'CueTV' in project 'CueTVWalk' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+Build description signature: 27534ac09b21637def674ab09c4b3e79
+Build description path: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/XCBuildData/27534ac09b21637def674ab09c4b3e79.xcbuilddata
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex
+
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products
+
+ClangStatCache /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache
+
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk-90249bc0743a2daddf139e23c511fd6a-VFS-appletvsimulator/all-product-headers.yaml
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk-90249bc0743a2daddf139e23c511fd6a-VFS-appletvsimulator/all-product-headers.yaml
+
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv/CueTVWalk.xcodeproj
+    builtin-create-build-directory /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/empty-CueTVWalk.plist (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/empty-CueTVWalk.plist
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/ProductTypeInfoPlistAdditions.plist (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/ProductTypeInfoPlistAdditions.plist
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_const_extract_protocols.json (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_const_extract_protocols.json
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftConstValuesFileList (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.LinkFileList (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.LinkFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-OutputFileMap.json (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-OutputFileMap.json
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/Entitlements-Simulated.plist (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/Entitlements-Simulated.plist
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyStaticMetadataFileList (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyMetadataFileList (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyMetadataFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-project-headers.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-project-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-own-target-headers.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-own-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-generated-files.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-generated-files.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-target-headers.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-non-framework-target-headers.hmap (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV_const_extract_protocols.json (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV_const_extract_protocols.json
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV-OutputFileMap.json (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV-OutputFileMap.json
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftConstValuesFileList (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.LinkFileList (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.LinkFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/Entitlements-Simulated.plist (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/Entitlements-Simulated.plist
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyStaticMetadataFileList (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyMetadataFileList (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyMetadataFileList
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-project-headers.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-project-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-own-target-headers.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-own-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-generated-files.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-generated-files.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-target-headers.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-non-framework-target-headers.hmap (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibPath-normal-arm64.txt (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibInstallName-normal-arm64.txt (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    write-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibInstallName-normal-arm64.txt
+
+MkDir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /bin/mkdir -p /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest
+
+MkDir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /bin/mkdir -p /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app
+
+ProcessProductPackaging "" /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "FAKETEAMID.me.cuetv.appletv";
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent
+
+ProcessProductPackagingDER /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent.der (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /usr/bin/derq query -f xml -i /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent.der --raw
+
+Ld /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/__preview.dylib normal (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-tvos17.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -O0 -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -install_name @rpath/Cue.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue_dependency_info.dat -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/__preview.dylib
+
+MkDir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/unthinned (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /bin/mkdir -p /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/unthinned
+
+MkDir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/thinned (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /bin/mkdir -p /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets --compile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app --output-format human-readable-text --notices --warnings --export-dependency-info /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_dependencies --output-partial-info-plist /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist --app-icon App\ Icon\ \&\ Top\ Shelf\ Image --launch-image LaunchImage --compress-pngs --enable-on-demand-resources YES --development-region en --leaderboard-identifier-prefix Cue.game-center.leaderboard. --leaderboard-set-identifier-prefix Cue.game-center.leaderboard-set. --target-device tv --minimum-deployment-target 17.0 --platform appletvsimulator --bundle-identifier me.cuetv.appletv --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.h
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CompileAssetCatalogVariant thinned /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets --compile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_dependencies_thinned --output-partial-info-plist /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist_thinned --app-icon App\ Icon\ \&\ Top\ Shelf\ Image --launch-image LaunchImage --compress-pngs --enable-on-demand-resources YES --filter-for-thinning-device-configuration AppleTV6,2 --filter-for-device-os-version 26.5 --development-region en --leaderboard-identifier-prefix Cue.game-center.leaderboard. --leaderboard-set-identifier-prefix Cue.game-center.leaderboard-set. --target-device tv --minimum-deployment-target 17.0 --platform appletvsimulator
+/* com.apple.actool.compilation-results */
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist_thinned
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriver CueTV normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Cue -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_float-8TO81WJ39OKIHTYI3VBB3LMEH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/ptrcheck-5WMD37T7ZD42JEIQCOB8DUKK7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_stdbool-301T5E4MDO5F0I5VCO6GS3570.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_AvailabilityInternal-5VJYTNC5PDWH4ALJ9PC66Q18C.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/ptrauth-CHRWCLUS5RZ10YIOSP3QBYW6A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_stdarg-6LOMLW8ZGPCOJJG8Q7423WM28.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/SwiftShims-C4JH4EJFXE1QEVJX6IJHPC03H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_DarwinFoundation1-4X6XKDEB487NZYFD92CZ629VJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_SwiftConcurrencyShims-3UTQMF0O0LHNWQSR0U6ARVLT3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/DeveloperToolsSupport-6UB92HMBCKANBPGZL4L8Z94YG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_limits-5UH0V8BU5K0I9F6ZK5ISY2ES.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_stddef-BSLNS047XGF7Y9LEHAOECMEQW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_DarwinFoundation2-6FHYHKQMHE0GEEJ1LW81WJXRH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_stdint-8TFBLEOZOJ1W53HBSFUZKG81R.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_tgmath-9BVV5AG7YE1ASQ4QZBRTFE090.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/sys_types-ATSVK88EBYZ5T4B4C9DLTK7LB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_stdatomic-CY2VOLJT4N8FRDYNCXCXD43WI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_intrinsics-DVFA74ZTVG8EXM8T2Y8Y0ZCEC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_DarwinFoundation3-EN1LJ5RSANPASKP2WRWMLMJNJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/_Builtin_inttypes-19NT3XJ4NCVXXPRSSJ0J5T625.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Darwin-56548K7NTTCW8R0NGQFYT7OZ1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/simd-AOVZOJT2T9J2O7Y7AEEXZZ1XH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/ObjectiveC-77JPKDN9F6HTPY4YKP0WQFSE7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/MachO-2A6B0MZZOIZ6P4PL1GQBFCN7N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/os_object-D58F0Y15SWMAIEKAE8G2PAQVM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/os_workgroup-6FVL4B5BXS7WST8KOIRKREV5P.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Spatial-9MUGTOC18BF8ETKIP7UMD7HA3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Dispatch-CV3QN5R5MG4F1F5TNXAKVAMRJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreFoundation-86JDS3XK37EM63XMMERGN3U2A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/dnssd-5MWMHXMJJL5NT42QHA38W4GT4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/XPC-EGMNH8B9PJEOBM5411U9J5VUK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Security-5JO8JQQJXAFJMI78755LO87W1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CFNetwork-1VY6BT3P5UH5UBHMNAKEMK06Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreAudioTypes-EX2A003VWZWXT1ZS4W6QHZVNS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreGraphics-2C6DMNDGA5JPBEBUAXDY0NT3I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreAudio-B94NOBN6EC39OE5W63MKIEDD4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Foundation-DGMSL55TUH9L5X57U5OO11US2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/os-6LAFEVTTJDT5DQ66ORKTITKU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreText-2R03J4K3PGRKVMIV8AMGZVFE7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/ImageIO-AU8KJAIERBPMQIG52HDDVIRB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/DataDetection-3YID2CJM2D8ZB7AIYXET0MY2N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/UserNotifications-2K30ZROJZA7BTVVP4RQ34JAGD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreTransferable-DKFX4LZ6FP8R8S22ARBRGSHZA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Symbols-ELLAN0B125C6BFM7MKJ8IZQ4G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/IOSurface-DJLI3QD3O879O0XY9APQ0NE22.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Network-B55XQ09K23VHZF8T3PV92IBJX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreData-2IG6VBV1Q619U60RGAL74FFAM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Metal-B07YOSOOQJR1BE3B49JL0VGLH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/AVRouting-9IT4E20GXLS21K2U1OBLKPTHV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/UIUtilities-B3K509S3OJVJZNHIEGX8N2EAZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreMIDI-D354CHAK3CCOUI8Z5UBQDHGC0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/OSLog-4YFXMQJ5NTY58VE5ZZ9U5MRYX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/MediaAccessibility-DJM86PUK06QTFI4B8NVJFV532.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/AudioToolbox-EHA1IQYVJYMQC9IIBU5Z1MQG3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/UniformTypeIdentifiers-EVM3TC68AFW6ZUVZTFTSXU9T0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Accessibility-AM9UFHNZJOL1LTT3SB4FE8E9X.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/OpenGLES-CKC76JVY28S85VL5TUP94AOQ2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreVideo-BQSEK77084RRGWPEMAF0CZW54.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreImage-9VR0R4G5RZ8DU7DABPXWBJGZD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/QuartzCore-9ETPDUUVPDU3C4OHYJNH3URPZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/CoreMedia-EM84U0PRFVDPBYNYPUW2HW16G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/UIKit-AH91WTJ261FKJATPJRK6B8AIR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/SwiftUICore-1EU7FKR5FYZ8SBWXA3AG562M2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/AVFAudio-EZM3L64NCHLB1L8LLBDR37ND6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/MediaToolbox-38P6GF9J029CN4YPGS2WWPH15.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/AVFoundation-AYDHWC7A6ICYS7YXDI0PGCFM0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/SwiftUI-98B9FA0XMGLVN2COT76OVCMVC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/AVKit-2RE34BUF8BMN3TLABPGKN0MU0.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ Cue (in target 'CueTV' from project 'CueTVWalk')
+EmitSwiftModule normal arm64 (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 Compiling\ Artwork.swift,\ ArtworkStore.swift,\ AskView.swift,\ Browse.swift,\ CollectionsView.swift,\ Cue.swift,\ CueApp.swift,\ CueMarkShape.swift,\ Diagnostics.swift,\ Discover.swift,\ HomeStream.swift,\ LivePlaybackSupport.swift,\ LiveReminders.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Artwork.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/ArtworkStore.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/AskView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Browse.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/CollectionsView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Cue.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/CueApp.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/CueMarkShape.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Diagnostics.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Discover.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/HomeStream.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/LivePlaybackSupport.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/LiveReminders.swift (in target 'CueTV' from project 'CueTVWalk')
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Artwork.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/ArtworkStore.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/AskView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Browse.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/CollectionsView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Cue.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/CueApp.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/CueMarkShape.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Diagnostics.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Discover.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/HomeStream.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/LivePlaybackSupport.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/LiveReminders.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 Compiling\ LiveView.swift,\ Look.swift,\ MainTabs.swift,\ Models.swift,\ Multiview.swift,\ PageNavigation.swift,\ Planner.swift,\ PlayerControls.swift,\ PlayerMenus.swift,\ PlayerScreen.swift,\ PlayerTimeline.swift,\ ProfilesView.swift,\ Screensaver.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/LiveView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Look.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/MainTabs.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Models.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Multiview.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/PageNavigation.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Planner.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerControls.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerMenus.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerScreen.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerTimeline.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/ProfilesView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Screensaver.swift (in target 'CueTV' from project 'CueTVWalk')
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/LiveView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Look.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/MainTabs.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+/Users/runner/work/cueapp/cueapp/appletv/CueTV/MainTabs.swift:46:118: warning: 'appendInterpolation' is deprecated: Localized string interpolation produces an unlocalized, debug description for this type of value. Use a type supported by LocalizedStringKey.StringInterpolation or initialize a LocalizedStringResource instead with an interpolated value that conforms to CustomLocalizedStringResourceConvertible.
+                Text("phase \(pages.debugPhase), menu \(menu.map { $0.name } ?? "none"), page \(page.name), enabled \(enabled), active \(active)")
+                                                                                                                     ^
+/Users/runner/work/cueapp/cueapp/appletv/CueTV/MainTabs.swift:46:137: warning: 'appendInterpolation' is deprecated: Localized string interpolation produces an unlocalized, debug description for this type of value. Use a type supported by LocalizedStringKey.StringInterpolation or initialize a LocalizedStringResource instead with an interpolated value that conforms to CustomLocalizedStringResourceConvertible.
+                Text("phase \(pages.debugPhase), menu \(menu.map { $0.name } ?? "none"), page \(page.name), enabled \(enabled), active \(active)")
+                                                                                                                                        ^
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Models.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Multiview.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/PageNavigation.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Planner.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerControls.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+/Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerControls.swift:557:17: warning: capture of 'generator' with non-Sendable type 'AVAssetImageGenerator' in a '@Sendable' closure
+                generator.cancelAllCGImageGeneration()
+                ^
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVAssetImageGenerator.h:87:12: note: class 'AVAssetImageGenerator' does not conform to the 'Sendable' protocol
+@interface AVAssetImageGenerator : NSObject
+           ^
+/Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerControls.swift:1:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'AVFoundation'
+import AVKit
+^
+@preconcurrency 
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerMenus.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerScreen.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/PlayerTimeline.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/ProfilesView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Screensaver.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+LinkAssetCatalog /Users/runner/work/cueapp/cueapp/appletv/CueTV/Assets.xcassets (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-linkAssetCatalog --thinned /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/thinned --thinned-dependencies /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist_thinned --unthinned /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_output/unthinned --unthinned-dependencies /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist_unthinned --output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app --plist-output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist
+note: Emplaced /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Assets.car (in target 'CueTV' from project 'CueTVWalk')
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for Cue (in target 'CueTV' from project 'CueTVWalk')
+
+SwiftDriver\ Compilation\ Requirements CueTV normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Cue -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+ProcessInfoPlistFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Info.plist /Users/runner/work/cueapp/cueapp/appletv/CueTV/Info.plist (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-infoPlistUtility /Users/runner/work/cueapp/cueapp/appletv/CueTV/Info.plist -producttype com.apple.product-type.application -genpkginfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/PkgInfo -expandbuildsettings -format binary -platform appletvsimulator -additionalcontentfile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/assetcatalog_generated_info.plist -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Info.plist
+
+SwiftMergeGeneratedHeaders /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/Cue-Swift.h /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-Swift.h (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-swiftHeaderTool -arch arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-Swift.h -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/Cue-Swift.h
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.swiftmodule /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.swiftmodule
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.swiftdoc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftdoc (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftdoc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.swiftdoc
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.abi.json /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.abi.json (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.abi.json /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/arm64-apple-tvos-simulator.abi.json
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/Project/arm64-apple-tvos-simulator.swiftsourceinfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftsourceinfo (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftsourceinfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.swiftmodule/Project/arm64-apple-tvos-simulator.swiftsourceinfo
+
+SwiftCompile normal arm64 Compiling\ SettingsView.swift,\ Shots.swift,\ SideMenu.swift,\ SignInView.swift,\ SportsView.swift,\ SubtitleLook.swift,\ Theme.swift,\ TitleView.swift,\ Tour.swift,\ Trailers.swift,\ UpNext.swift,\ VODPlayer.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/SettingsView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Shots.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/SideMenu.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/SignInView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/SportsView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/SubtitleLook.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Theme.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/TitleView.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Tour.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/Trailers.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/UpNext.swift /Users/runner/work/cueapp/cueapp/appletv/CueTV/VODPlayer.swift /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CueTV' from project 'CueTVWalk')
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/SettingsView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Shots.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/SideMenu.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/SignInView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/SportsView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/SubtitleLook.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Theme.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/TitleView.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Tour.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/Trailers.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/UpNext.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/appletv/CueTV/VODPlayer.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling Artwork.swift, ArtworkStore.swift, AskView.swift, Browse.swift, CollectionsView.swift, Cue.swift, CueApp.swift, CueMarkShape.swift, Diagnostics.swift, Discover.swift, HomeStream.swift, LivePlaybackSupport.swift, LiveReminders.swift (in target 'CueTV' from project 'CueTVWalk')
+
+ProcessProductPackaging "" /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "FAKETEAMID.me.cuetv.appletv.walk.xctrunner";
+    "keychain-access-groups" =     (
+        "FAKETEAMID.me.cuetv.appletv.walk.xctrunner"
+    );
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent
+
+ProcessProductPackagingDER /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent.der (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /usr/bin/derq query -f xml -i /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent.der --raw
+
+SwiftDriver CueTVWalk normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueTVWalk -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling SettingsView.swift, Shots.swift, SideMenu.swift, SignInView.swift, SportsView.swift, SubtitleLook.swift, Theme.swift, TitleView.swift, Tour.swift, Trailers.swift, UpNext.swift, VODPlayer.swift, GeneratedAssetSymbols.swift (in target 'CueTV' from project 'CueTVWalk')
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-79G73QDHY1GWZFTLSOOD9VKLD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-DFSKT42AVGCVUSYL2R48BQ89J.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-2OI13SA8GAN9L.swiftmodule
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-3CTT6RN3KGJMJ.swiftmodule
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ CueTVWalk (in target 'CueTVWalk' from project 'CueTVWalk')
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/tools/polish/appletv/Walk/WalkThroughTests.swift (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftCompile normal arm64 Compiling\ WalkThroughTests.swift /Users/runner/work/cueapp/cueapp/tools/polish/appletv/Walk/WalkThroughTests.swift (in target 'CueTVWalk' from project 'CueTVWalk')
+
+SwiftCompile normal arm64 /Users/runner/work/cueapp/cueapp/tools/polish/appletv/Walk/WalkThroughTests.swift (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for CueTVWalk (in target 'CueTVWalk' from project 'CueTVWalk')
+
+SwiftDriver\ Compilation\ Requirements CueTVWalk normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueTVWalk -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/CueTVWalk-Swift.h /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-Swift.h (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-swiftHeaderTool -arch arm64 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-Swift.h -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/CueTVWalk-Swift.h
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.swiftmodule /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.swiftmodule
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.swiftdoc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftdoc (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftdoc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.swiftdoc
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.abi.json /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.abi.json (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.abi.json /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/arm64-apple-tvos-simulator.abi.json
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/Project/arm64-apple-tvos-simulator.swiftsourceinfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftsourceinfo (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftsourceinfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk.swiftmodule/Project/arm64-apple-tvos-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling WalkThroughTests.swift (in target 'CueTVWalk' from project 'CueTVWalk')
+
+SwiftDriver\ Compilation CueTVWalk normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueTVWalk -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling LiveView.swift, Look.swift, MainTabs.swift, Models.swift, Multiview.swift, PageNavigation.swift, Planner.swift, PlayerControls.swift, PlayerMenus.swift, PlayerScreen.swift, PlayerTimeline.swift, ProfilesView.swift, Screensaver.swift (in target 'CueTV' from project 'CueTVWalk')
+
+SwiftDriver\ Compilation CueTV normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Cue -Onone @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -target arm64-apple-tvos17.0-simulator -g -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/SDKStatCaches.noindex/appletvsimulator26.5-23L470-688ef53f1462e2c8f657fdc38a81448f2da59ca6260f0e6f5d96208c7095788e.sdkstatcache -output-file-map /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -sdk-module-cache-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/ModuleCache.noindex/Session.modulevalidation -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/CueTV_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-generated-files.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-own-target-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-project-headers.hmap -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/include -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources/arm64 -Xcc -I/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-Swift.h -working-directory /Users/runner/work/cueapp/cueapp/tools/polish/appletv -experimental-emit-module-separately -disable-cmo
+
+Ld /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib normal (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-tvos17.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -O0 -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -filelist /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.LinkFileList -install_name @rpath/Cue.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/appletvsimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.swiftmodule @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib
+
+ConstructStubExecutorLinkFileList /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-ExecutorLinkFileList-normal-arm64.txt (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    construct-stub-executor-link-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'CueTV' from project 'CueTVWalk')
+
+Ld /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue normal (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-tvos17.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -O0 -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue-ExecutorLinkFileList-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.app-Simulated.xcent.der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib -Xlinker -no_adhoc_codesign -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue
+
+ExtractAppIntentsMetadata (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.ZDjNWI/Metal.xctoolchain --module-name Cue --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk --xcode-version 17F113 --platform-family tvOS --deployment-target 17.0 --bundle-identifier me.cuetv.appletv --output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app --target-triple arm64-apple-tvos17.0-simulator --binary-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue --dependency-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue_dependency_info.dat --stringsdata-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftFileList --metadata-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyMetadataFileList --static-metadata-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Cue.DependencyStaticMetadataFileList --swift-const-vals-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/Objects-normal/arm64/Cue.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2027-01-02 14:34:51.924 appintentsmetadataprocessor[3455:14516] Starting appintentsmetadataprocessor export
+2027-01-02 14:34:51.932 appintentsmetadataprocessor[3455:14516] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Frameworks --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/PlugIns --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/SystemExtensions --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Extensions --platform appletvsimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.ZDjNWI/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTV.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+CodeSign /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/Cue.debug.dylib
+
+CodeSign /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/__preview.dylib (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app/__preview.dylib
+
+CodeSign /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app
+
+RegisterExecutionPolicyException /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-RegisterExecutionPolicyException /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app
+
+Validate /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-validationUtility /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app (in target 'CueTV' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /usr/bin/touch -c /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/Cue.app
+
+ProcessInfoPlistFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Info.plist /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/empty-CueTVWalk.plist (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-infoPlistUtility /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/empty-CueTVWalk.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform appletvsimulator -additionalcontentfile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/ProductTypeInfoPlistAdditions.plist -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Info.plist
+
+Ld /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/CueTVWalk normal (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-tvos17.0-simulator -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk -O0 -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator -L/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-appletvsimulator -F/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk/Developer/Library/Frameworks -filelist /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/appletvsimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.swiftmodule @/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.xctest-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/CueTVWalk
+
+CopySwiftLibs /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/CueTVWalk --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Frameworks --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/PlugIns --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/SystemExtensions --scan-folder /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Extensions --platform appletvsimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.ZDjNWI/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.ZDjNWI/Metal.xctoolchain --module-name CueTVWalk --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator26.5.sdk --xcode-version 17F113 --platform-family tvOS --deployment-target 17.0 --bundle-identifier me.cuetv.appletv.walk --output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest --target-triple arm64-apple-tvos17.0-simulator --binary-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/CueTVWalk --dependency-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk_dependency_info.dat --stringsdata-file /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftFileList --metadata-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyMetadataFileList --static-metadata-file-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/CueTVWalk.DependencyStaticMetadataFileList --swift-const-vals-list /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Intermediates.noindex/CueTVWalk.build/Debug-appletvsimulator/CueTVWalk.build/Objects-normal/arm64/CueTVWalk.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2027-01-02 14:34:52.369 appintentsmetadataprocessor[3463:14561] Starting appintentsmetadataprocessor export
+2027-01-02 14:34:52.371 appintentsmetadataprocessor[3463:14561] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+MkDir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /bin/mkdir -p /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app
+
+CopyPlistFile /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Info.plist /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME CueTVWalk-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER me.cuetv.appletv.walk.xctrunner --macro-expansion TESTPRODUCTNAME CueTVWalk --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER me.cuetv.appletv.walk --copy-value UIDeviceFamily /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest/Info.plist --outdir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app -- /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+CopyAndPreserveArchs /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/CueTVWalk-Runner (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/CueTVWalk-Runner -extract arm64
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PkgInfo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCUnit.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCTestSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCTestCore.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCTest.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/XCTest.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/XCTest.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+Copy /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/Library/Frameworks/Testing.framework /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/Frameworks
+
+CodeSign /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest
+
+CodeSign /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    builtin-RegisterExecutionPolicyException /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest
+
+Touch /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest (in target 'CueTVWalk' from project 'CueTVWalk')
+    cd /Users/runner/work/cueapp/cueapp/tools/polish/appletv
+    /usr/bin/touch -c /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.QTjJduvsu5/Build/Products/Debug-appletvsimulator/CueTVWalk-Runner.app/PlugIns/CueTVWalk.xctest
+
+** TEST BUILD SUCCEEDED **
+
